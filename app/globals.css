@@ -3218,6 +3218,12 @@ body {
   .bd .drive-folders button > svg:first-child { color: var(--magenta); flex-shrink: 0; }
   .bd .drive-folders button span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .bd .drive-folders button b { font-size: 13px; font-weight: 600; color: var(--magenta); }
+  .bd .drive-folders li { display: flex; align-items: center; }
+  .bd .drive-folders li > button:first-child { flex: 1; min-width: 0; }
+  .bd .drive-folders li > .act-btn { display: inline-flex; width: auto; flex-shrink: 0; margin-right: 10px; padding: 6px 10px; gap: 6px; border: 1px solid var(--line); font-size: 12.5px; }
+  .bd .drive-folders li > .act-btn svg { color: inherit; }
+  .bd .drive-folders li > .act-btn span { flex: none; }
+  .bd .bd-note { margin: 0 0 10px; font-size: 13px; }
   .bd .drive-search { margin: 0; }
   .bd .bd-busy { margin: 16px 0 0; }
   .bd > .form-error { margin: 14px 0 0; }

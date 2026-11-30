@@ -199,6 +199,9 @@ paths:
   que rearme `data` tiene que conservar `data.drive`. Se sirven en vivo con token
   HMAC (`lib/brand-file.ts`, 6 h; `/api/marca/archivo` y `/mi-empresa/marca/archivo`):
   imágenes de más de 600 KB con la vista previa de Drive a 2000 px, descarga original.
+  Cada carpeta se toma entera, con sus subcarpetas (`walk`); un logo se identifica por
+  su ruta sin las carpetas de formato (`designKey`), así "Negro" en Principal y en
+  Isotipo son dos, y el nombre repetido lleva el de su carpeta.
   Logos: SVG o PNG al panel, AI/PDF a Recursos → Logos editables. Redes: posteos e
   historias a la mesa; avatares y editables a Recursos. Imágenes: Claude clasifica
   las miniaturas una vez (`classifyBrandImages`, guardado en `data.drive.classes`) en

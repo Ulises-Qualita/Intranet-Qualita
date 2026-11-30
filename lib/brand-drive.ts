@@ -21,7 +21,7 @@ import { createAdminClient } from "./supabase/server";
 
 type Found = DriveItem & { path: string };
 
-const MAX_DEPTH = 6;
+const MAX_DEPTH = 12;
 const MAX_FILES = 400;
 const MAX_IMAGES = 120;
 
@@ -31,6 +31,12 @@ const isSvg = (f: DriveItem) => ext(f.name) === "svg" || f.mimeType === "image/s
 const isFont = (f: DriveItem) => /^(otf|ttf|woff2?|zip)$/.test(ext(f.name));
 const plain = (s: string) => s.normalize("NFD").replace(/\p{M}/gu, "").trim().toLowerCase();
 const stem = (name: string) => plain(name.replace(/\.[^.]+$/, ""));
+
+// Las carpetas que solo separan formatos (…/Isotipo/PNG/Negro.png): no son parte del diseño.
+const FORMAT_DIR = /^(ai|pdf|png|svg|jpe?g|webp|eps|vectores?|editables?)$/;
+const designDirs = (f: Found) => f.path.split("/").slice(1, -1).filter((d) => !FORMAT_DIR.test(plain(d)));
+// El mismo nombre en dos carpetas ("Negro" en Principal y en Isotipo) son dos logos distintos.
+const designKey = (f: Found) => `${designDirs(f).map(plain).join("/")}/${stem(f.name)}`;
 
 // Todos los archivos de una carpeta y sus subcarpetas, sin entrar en las que se
 // eligieron para otra parte (p. ej. Fonts dentro de Manual editable).
@@ -85,7 +91,7 @@ async function checkSlots(raw: BrandDriveSlots): Promise<{ slots: BrandDriveSlot
   return { slots, pdf };
 }
 
-type Asset = { file: Found; kind: AssetKind; category: ResourceCategory };
+type Asset = { file: Found; kind: AssetKind; category: ResourceCategory; name?: string };
 type Book = { pdf_path: string | null; pdf_name: string | null; pdf_size: number | null; data: unknown; status: string };
 
 // Trae las carpetas elegidas (o las ya guardadas, si `chosen` no viene). Quien la
@@ -126,12 +132,17 @@ export async function syncBrandDrive(
 
   // Logos: uno por diseño (el SVG si está, si no el PNG); los demás formatos
   // (AI, PDF, EPS) quedan para descargar en Recursos → Logos editables.
-  const svgs = new Set(logos.filter(isSvg).map((f) => stem(f.name)));
-  const pngs = new Set(logos.filter((f) => ext(f.name) === "png").map((f) => stem(f.name)));
+  const svgs = new Set(logos.filter(isSvg).map(designKey));
+  const pngs = new Set(logos.filter((f) => ext(f.name) === "png").map(designKey));
+  const designs = new Map(logos.map((f) => [designKey(f), stem(f.name)]));
   for (const f of logos) {
-    const key = stem(f.name);
+    const key = designKey(f);
+    // Si el nombre se repite en otra carpeta, va con el de la suya: "Isotipo Negro".
+    const repeated = [...designs.values()].filter((s) => s === stem(f.name)).length > 1;
+    const dir = designDirs(f).at(-1);
+    const name = repeated && dir ? `${dir} ${f.name.replace(/\.[^.]+$/, "")}` : undefined;
     const shown = isSvg(f) || (isRaster(f) && !svgs.has(key) && (ext(f.name) === "png" || !pngs.has(key)));
-    assets.push(shown ? { file: f, kind: "logo", category: "otros" } : { file: f, kind: "otro", category: "logos" });
+    assets.push(shown ? { file: f, kind: "logo", category: "otros", name } : { file: f, kind: "otro", category: "logos", name });
   }
   for (const f of fuentes) if (isFont(f)) assets.push({ file: f, kind: "fuente", category: "tipografias" });
   for (const f of recursos) {
@@ -174,11 +185,11 @@ export async function syncBrandDrive(
   // fondos), se suman las nuevas y se sacan las que ya no están.
   const { data: rows, error: rowsError } = await db
     .from("intranet_brand_assets")
-    .select("id, kind, file_path, file_name, size")
+    .select("id, kind, name, file_path, file_name, size")
     .eq("client_id", clientId)
     .like("file_path", `${DRIVE_PREFIX}%`)
     .limit(1000)
-    .returns<{ id: string; kind: AssetKind; file_path: string; file_name: string; size: number | null }[]>();
+    .returns<{ id: string; kind: AssetKind; name: string; file_path: string; file_name: string; size: number | null }[]>();
   if (rowsError) throw rowsError;
   const before = new Map((rows ?? []).map((r) => [r.file_path, r]));
   const wanted = [...new Map(assets.map((a) => [DRIVE_PREFIX + a.file.id, a])).entries()];
@@ -187,7 +198,7 @@ export async function syncBrandDrive(
   const start = Date.now();
   const fields = (a: Asset) => ({
     kind: a.kind,
-    name: a.file.name.replace(/\.[^.]+$/, "").slice(0, 120) || a.file.name.slice(0, 120),
+    name: (a.name ?? a.file.name.replace(/\.[^.]+$/, "")).slice(0, 120) || a.file.name.slice(0, 120),
     file_name: a.file.name.slice(0, 200),
     mime_type: a.file.mimeType.slice(0, 120),
     size: a.file.size,
@@ -216,7 +227,7 @@ export async function syncBrandDrive(
     const row = before.get(path);
     if (!row) continue;
     const f = fields(a);
-    if (row.kind !== f.kind || row.file_name !== f.file_name || row.size !== f.size) {
+    if (row.kind !== f.kind || row.name !== f.name || row.file_name !== f.file_name || row.size !== f.size) {
       const { error } = await db.from("intranet_brand_assets").update(f).eq("id", row.id);
       if (error) throw error;
     }

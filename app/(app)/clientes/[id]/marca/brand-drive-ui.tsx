@@ -166,6 +166,7 @@ function FoldersDialog({ clientId, clientSlug, slots: initial, onClose }: Button
             clientId={clientId}
             start={picking.at}
             pdf={picking.what === "manual"}
+            auto={picking.what === "auto"}
             onPick={choose}
             onBack={() => {
               setError(null);
@@ -231,12 +232,15 @@ function Browser({
   clientId,
   start,
   pdf,
+  auto,
   onPick,
   onBack,
 }: {
   clientId: string;
   start: string;
   pdf: boolean;
+  // Se elige la carpeta del manual para detectar las demás.
+  auto: boolean;
   onPick: (item: { id: string; name: string }) => Promise<void>;
   onBack: () => void;
 }) {
@@ -307,6 +311,11 @@ function Browser({
           </span>
         ))}
       </nav>
+      {!pdf && !auto && (
+        <p className="bd-note">
+          Se toma <b>todo lo que tiene adentro</b>, también sus subcarpetas. No hace falta elegirlas una por una.
+        </p>
+      )}
       {!state && <p className="muted">Leyendo Drive…</p>}
       {state && "error" in state && <p className="form-error">{state.error}</p>}
       {level &&
@@ -329,6 +338,11 @@ function Browser({
                   <span>{f.name}</span>
                   <Icon name="chevron" size={15} strokeWidth={2} className="chev" />
                 </button>
+                {!pdf && (
+                  <ActionButton icon="check" disabled={busy} onClick={() => choose(f)}>
+                    {auto ? "Elegir" : "Elegir entera"}
+                  </ActionButton>
+                )}
               </li>
             ))}
           </ul>
