@@ -128,10 +128,10 @@ export async function OverviewView({
   ];
 
   // Objetivo de facturación (solo equipo): mensual, contra todo lo facturado en el
-  // período. Las ventas en dólares se pasan a pesos al dólar oficial (venta) del
+  // período. Las ventas en dólares se pasan a pesos al dólar blue (venta) del
   // último día del período: el de hoy si el mes está en curso, el del cierre si ya
   // terminó. Con un rango que no es un mes calendario no hay contra qué comparar.
-  const usd = billingGoals && range.month && billedUsd > 0 ? await getUsdRate(range.until) : null;
+  const usd = billingGoals && range.month && billedUsd > 0 ? await getUsdRate(range.until, "blue") : null;
   const billed = c.conn.crm && sales !== null ? billedArs + (usd ? billedUsd * usd.rate : 0) : null;
   // Hay dólares pero no se pudo leer la cotización: se cuentan solo los pesos y se avisa.
   const usdMissing = billedUsd > 0 && !usd;
@@ -215,12 +215,12 @@ export async function OverviewView({
               <p className="goal-note">
                 {usd ? (
                   <>
-                    Las ventas en dólares ({dollars(billedUsd)}) se suman pasadas a pesos al dólar oficial de venta del BNA
+                    Las ventas en dólares ({dollars(billedUsd)}) se suman pasadas a pesos al dólar blue de venta
                     del {shortDate(usd.date)}: <b>{money(usd.rate)}</b> por dólar, o sea {money(billedUsd * usd.rate)}.
                     {month === todayISO().slice(0, 7) ? " Mientras el mes está en curso se usa la cotización de hoy." : ""}
                   </>
                 ) : (
-                  "No se pudo leer la cotización del dólar oficial: el avance cuenta solo las ventas en pesos."
+                  "No se pudo leer la cotización del dólar blue: el avance cuenta solo las ventas en pesos."
                 )}
               </p>
             )}

@@ -21,6 +21,8 @@ import {
 import type { Client } from "@/lib/data";
 import { fileSize, shortDate } from "@/lib/format";
 import { type BoardFile, type BoardFont, BrandBoard } from "./brand-board";
+import { driveConfigured } from "@/lib/drive";
+import { DriveFoldersButton, DriveRefreshButton } from "./brand-drive-ui";
 import { DeleteBookButton, EditBrandButton, ExtractButton, PdfUploader } from "./brand-ui";
 
 // Manual de marca de un cliente: resuelve los datos (fuentes, URLs firmadas) y
@@ -45,7 +47,7 @@ const displayName = (name: string) => {
 const SAMPLE_WEIGHTS = ["Regular", "Bold"];
 
 export async function BrandView({ c, internal }: { c: Client; internal: boolean }) {
-  const [book, assets] = await Promise.all([getBrandBook(c.id), getBrandAssets(c.id)]);
+  const [book, assets] = await Promise.all([getBrandBook(c.id), getBrandAssets(c.id, internal)]);
   const header = !internal && <Topbar crumb={c.name} title="Manual de marca" />;
 
   if (book === null) {
@@ -75,7 +77,11 @@ export async function BrandView({ c, internal }: { c: Client; internal: boolean 
         {header}
         <section className="view">
           {internal ? (
-            <PdfUploader clientId={c.id} clientSlug={c.slug} hero />
+            driveConfigured() ? (
+              <DriveFoldersButton clientId={c.id} clientSlug={c.slug} slots={{}} hero />
+            ) : (
+              <PdfUploader clientId={c.id} clientSlug={c.slug} hero />
+            )
           ) : (
             <Card title="Manual de marca">
               <EmptyState label="Sin manual">Todavía no hay un manual de marca cargado.</EmptyState>
@@ -86,14 +92,22 @@ export async function BrandView({ c, internal }: { c: Client; internal: boolean 
     );
   }
 
-  const [pdfView, pdfDownload] = book?.hasPdf ? await Promise.all([brandPdfUrl(c.id, false), brandPdfUrl(c.id, true)]) : [null, null];
+  const [pdfView, pdfDownload] = book?.hasPdf ? await Promise.all([brandPdfUrl(c.id, false, internal), brandPdfUrl(c.id, true, internal)]) : [null, null];
   const data: BrandData = book?.data ?? EMPTY_BRAND;
-  const media = await brandApplicationMedia(data);
+  const media = await brandApplicationMedia(data, internal);
   const byKind = (k: AssetKind) => assets.filter((a) => a.kind === k);
-  const [logos, fontFiles, others] = [byKind("logo"), byKind("fuente"), byKind("otro")];
+  // Con logos de Drive, los recortados del PDF o subidos no se muestran (quedan guardados).
+  const driveLogos = byKind("logo").filter((l) => l.drive);
+  const [logos, fontFiles, others] = [driveLogos.length ? driveLogos : byKind("logo"), byKind("fuente"), byKind("otro")];
 
   // Fuentes: Google por hoja de estilos (una por peso), las subidas por @font-face.
-  const faceFor = (family: string) => fontFiles.find((f) => isWebFont(f) && f.url && fontKey(f.fileName).startsWith(fontKey(family)));
+  const facesFor = (family: string) => fontFiles.filter((f) => isWebFont(f) && f.fileUrl && fontKey(f.fileName).startsWith(fontKey(family)));
+  const faceFor = (family: string) => facesFor(family)[0];
+  // Cada archivo con su peso y estilo, para que el probador use el que corresponde.
+  const fontFace = (family: string, file: BrandAsset) => {
+    const weight = /variable|wght/i.test(file.fileName) ? "100 900" : (weightOf(file.fileName.replace(/[-_]/g, " ")) ?? 400);
+    return `@font-face{font-family:"brand-${fontKey(family)}";src:url("${file.fileUrl}");font-weight:${weight};font-style:${isItalic(file.fileName) ? "italic" : "normal"};font-display:swap;}`;
+  };
   const fileFor = (family: string) => fontFiles.find((f) => fontKey(f.fileName).startsWith(fontKey(family)) || fontKey(f.name).startsWith(fontKey(family)));
   const cssFamily = (f: BrandFont) => (f.google ? `"${f.family}"` : faceFor(f.family) ? `"brand-${fontKey(f.family)}"` : `"${f.family}"`);
   const weightsOf = (f: BrandFont) => {
@@ -109,7 +123,8 @@ export async function BrandView({ c, internal }: { c: Client; internal: boolean 
     name: displayName(a.name),
     fileName: a.fileName,
     url: a.url,
-    download: a.url ? downloadUrl(a.url, a.fileName) : null,
+    download: a.fileUrl ? downloadUrl(a.fileUrl, a.fileName) : null,
+    drive: a.drive,
     image: isImage(a),
     negative: isNegative(a),
     backgrounds: a.kind === "logo" ? (data.logo.allowed?.[a.id] ?? []) : [],
@@ -126,8 +141,8 @@ export async function BrandView({ c, internal }: { c: Client; internal: boolean 
       usage: f.usage ?? null,
       css: `${cssFamily(f)}, var(--font-display), sans-serif`,
       weights: weightsOf(f),
-      download: file?.url
-        ? { href: downloadUrl(file.url, file.fileName), external: false, label: "Descargar" }
+      download: file?.fileUrl
+        ? { href: downloadUrl(file.fileUrl, file.fileName), external: false, label: "Descargar" }
         : f.google
           ? { href: googleFontPage(f.family), external: true, label: "Google Fonts" }
           : null,
@@ -144,7 +159,7 @@ export async function BrandView({ c, internal }: { c: Client; internal: boolean 
         <style>
           {data.fonts
             .filter((f) => !f.google && faceFor(f.family))
-            .map((f) => `@font-face{font-family:"brand-${fontKey(f.family)}";src:url("${faceFor(f.family)!.url}");font-display:swap;}`)
+            .flatMap((f) => facesFor(f.family).map((file) => fontFace(f.family, file)))
             .join("\n")}
         </style>
       )}
@@ -159,6 +174,7 @@ export async function BrandView({ c, internal }: { c: Client; internal: boolean 
           hierarchy={data.hierarchy ?? null}
           applications={media.apps}
           appsSearched={data.applications !== undefined && data.applicationsVersion === APPS_VERSION}
+          driveLogos={driveLogos.length > 0}
           backgroundsPending={logos.some((l) => !data.logo.allowed?.[l.id])}
           recropPending={data.applicationsVersion === APPS_VERSION && data.applicationsCrop !== CROP_VERSION && !!data.applications?.some((a) => a.path)}
           name={c.name}
@@ -194,6 +210,7 @@ function AdminBar({ c, book, data, pdfView }: { c: Client; book: BrandBook | und
         ) : (
           <span>Sin PDF</span>
         )}
+        {data.drive && <span>Drive · actualizado el {shortDate(data.drive.syncedAt.slice(0, 10))}</span>}
         {book?.status === "extrayendo" && <span className="bh-admin-status">Leyendo el manual…</span>}
         {book?.status === "sin_extraer" && book.hasPdf && !book.data && <span className="bh-admin-status">Falta leerlo</span>}
       </div>
@@ -205,7 +222,14 @@ function AdminBar({ c, book, data, pdfView }: { c: Client; book: BrandBook | und
         )}
         {book && <EditBrandButton clientId={c.id} data={data} />}
         {book?.hasPdf && <ExtractButton clientSlug={c.slug} status={book.status} />}
-        <PdfUploader clientId={c.id} clientSlug={c.slug} />
+        {driveConfigured() ? (
+          <>
+            {data.drive && <DriveRefreshButton clientSlug={c.slug} />}
+            <DriveFoldersButton clientId={c.id} clientSlug={c.slug} slots={data.drive?.slots ?? {}} />
+          </>
+        ) : (
+          <PdfUploader clientId={c.id} clientSlug={c.slug} />
+        )}
         {book && <DeleteBookButton clientId={c.id} />}
       </div>
       {book?.status === "error" && <p className="form-error bh-admin-error">{book.error ?? "No se pudo leer el manual."}</p>}

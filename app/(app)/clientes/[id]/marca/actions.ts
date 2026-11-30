@@ -4,7 +4,21 @@ import { randomUUID } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { getAreaSession } from "@/lib/auth";
 import { checkGoogleFonts, hierarchyTexts, normalizeBrand } from "@/lib/brand";
-import { APPS_VERSION, ASSET_MAX, CROP_VERSION, type AssetKind, type BrandApplication, BRAND_BUCKET, BRAND_PDF_MAX, BRAND_PDF_MAX_LABEL, isAssetKind, isResourceCategory } from "@/lib/brand-shared";
+import { detectBrandSlots } from "@/lib/brand-drive";
+import { type BrandDriveSlots, DRIVE_PREFIX, APPS_VERSION, ASSET_MAX, CROP_VERSION, type AssetKind, type BrandApplication, BRAND_BUCKET, BRAND_PDF_MAX, BRAND_PDF_MAX_LABEL, isAssetKind, isResourceCategory } from "@/lib/brand-shared";
+import { getClient } from "@/lib/data";
+import {
+  type DriveCrumb,
+  driveConfigured,
+  driveErrorMessage,
+  isDriveId,
+  listFolder,
+  listMyDriveFolders,
+  listSharedDrives,
+  listSharedWithMe,
+  pathFrom,
+  searchFolders,
+} from "@/lib/drive";
 import { createAdminClient, createClient, isMissingTable } from "@/lib/supabase/server";
 
 // Manual de marca: solo el equipo con el área Clientes que ve al cliente (la RLS
@@ -105,7 +119,7 @@ export async function brandPdfUploaded(clientId: string, path: string, fileName:
     await bucket().remove([path]);
     return fail("guardar pdf", error, "No se pudo guardar el PDF.");
   }
-  if (previous?.pdf_path && previous.pdf_path !== path) await bucket().remove([previous.pdf_path]);
+  if (previous?.pdf_path && previous.pdf_path !== path && !previous.pdf_path.startsWith(DRIVE_PREFIX)) await bucket().remove([previous.pdf_path]);
   revalidatePath(`/clientes/${team.slug}/marca`);
   return { ok: true, error: null };
 }
@@ -141,6 +155,8 @@ export async function deleteBrandAsset(clientId: string, id: string): Promise<Br
     .from("intranet_brand_assets")
     .delete()
     .eq("id", id)
+    // Lo de Drive se borra en Drive (acá volvería al actualizar).
+    .not("file_path", "like", `${DRIVE_PREFIX}%`)
     .eq("client_id", clientId)
     .select("file_path")
     .returns<{ file_path: string }[]>();
@@ -164,7 +180,11 @@ export async function deleteBrandBook(clientId: string): Promise<BrandResult> {
   const row = data?.[0];
   const saved = row?.data ? normalizeBrand(row.data) : null;
   const images = [...(saved?.applications ?? []).flatMap((a) => (a.path ? [a.path] : [])), ...(saved?.applicationPages ?? []).map((p) => p.path)];
-  const paths = [...(row?.pdf_path ? [row.pdf_path] : []), ...images];
+  const oldPdf = saved?.drive?.oldPdf?.path;
+  const paths = [...(row?.pdf_path ? [row.pdf_path] : []), ...(oldPdf ? [oldPdf] : []), ...images].filter((p) => !p.startsWith(DRIVE_PREFIX));
+  // Los archivos de Drive solo se desvinculan (en Drive no se toca nada).
+  const unlinked = await team.supabase.from("intranet_brand_assets").delete().eq("client_id", clientId).like("file_path", `${DRIVE_PREFIX}%`);
+  if (unlinked.error) console.error("[marca] desvincular drive", unlinked.error);
   if (paths.length) await bucket().remove(paths);
   revalidatePath(`/clientes/${team.slug}/marca`);
   return { ok: true, error: null };
@@ -194,6 +214,7 @@ export async function saveBrandData(clientId: string, raw: unknown): Promise<Bra
   data.voice.examples = saved?.voice.examples;
   data.hierarchy = saved?.hierarchy;
   data.resources = saved?.resources;
+  data.drive = saved?.drive;
   const { error } = await team.supabase.from("intranet_brand_books").upsert({
     client_id: clientId,
     data,
@@ -354,4 +375,70 @@ export async function deleteBrandApplication(clientId: string, index: number): P
   if (gone.path) await bucket().remove([gone.path]);
   revalidatePath(`/clientes/${team.slug}/marca`);
   return { ok: true, error: null };
+}
+
+// ---------- Carpetas de Drive ----------
+
+export type DriveLevel = { crumbs: DriveCrumb[]; folders: DriveCrumb[]; pdfs: DriveCrumb[] };
+
+// Un nivel de Drive para elegir carpetas. `at`: un id, "inicio" (la carpeta de
+// Drive del cliente, si tiene) o "todo" (lo que ve la cuenta del estudio, igual que
+// al vincular la carpeta del cliente).
+export async function browseBrandDrive(
+  clientId: string,
+  at: string,
+  term = "",
+): Promise<{ ok: true; level: DriveLevel } | { ok: false; error: string }> {
+  const team = await teamFor(clientId);
+  if (!team) return NO_ACCESS as { ok: false; error: string };
+  if (!driveConfigured()) return { ok: false, error: "Drive no está configurado." };
+  const ref = (f: DriveCrumb) => ({ id: f.id, name: f.name });
+  try {
+    const search = term.trim().slice(0, 100);
+    if (search) return { ok: true, level: { crumbs: [], folders: (await searchFolders(search)).map(ref), pdfs: [] } };
+    let id = isDriveId(at) ? at : null;
+    if (at === "inicio") {
+      const drive = (await getClient(team.slug))?.integrations.drive;
+      if (drive?.connected && isDriveId(drive.accountRef)) id = drive.accountRef;
+    }
+    if (!id) {
+      const lists = await Promise.all([listSharedWithMe(), listMyDriveFolders(), listSharedDrives()]);
+      return { ok: true, level: { crumbs: [], folders: lists.flat().map(ref), pdfs: [] } };
+    }
+    const [crumbs, items] = await Promise.all([pathFrom(null, id), listFolder(id)]);
+    return {
+      ok: true,
+      level: {
+        crumbs: crumbs ?? [],
+        folders: items.filter((f) => f.isFolder).map(ref),
+        pdfs: items.filter((f) => f.mimeType === "application/pdf").map(ref),
+      },
+    };
+  } catch (e) {
+    return { ok: false, error: driveErrorMessage(e) };
+  }
+}
+
+// Propone qué es cada cosa dentro de la carpeta "Manual de marca" del cliente.
+export async function detectBrandFolders(
+  clientId: string,
+  folderId: string,
+): Promise<{ ok: true; slots: BrandDriveSlots } | { ok: false; error: string }> {
+  if (!(await teamFor(clientId))) return NO_ACCESS as { ok: false; error: string };
+  if (!driveConfigured() || !isDriveId(folderId)) return { ok: false, error: "Elegí una carpeta de Drive." };
+  try {
+    return { ok: true, slots: await detectBrandSlots(folderId) };
+  } catch (e) {
+    return { ok: false, error: driveErrorMessage(e) };
+  }
+}
+
+// La carpeta que contiene lo ya elegido: ahí arranca el selector al cambiarlo.
+export async function brandSlotParent(clientId: string, id: string): Promise<string | null> {
+  if (!(await teamFor(clientId)) || !driveConfigured() || !isDriveId(id)) return null;
+  try {
+    return (await pathFrom(null, id))?.at(-2)?.id ?? null;
+  } catch {
+    return null;
+  }
 }

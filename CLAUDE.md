@@ -115,7 +115,7 @@ No hay framework de tests configurado todavía.
   (`docs/sql/2026-11-02-objetivo-facturacion.sql`), cargado a mano con "Editar
   objetivo" (`saveBillingGoal`). Un mes sin objetivo propio hereda el del último mes
   cargado antes (`goalFor` en `lib/billing-goals.ts`). Se compara con la facturación
-  del recorrido, con los dólares pasados a pesos al oficial de venta (`lib/usd-rate.ts`:
+  del recorrido, con los dólares pasados a pesos al **blue** de venta (pedido 2026-11-30; las alertas siguen con el oficial; `lib/usd-rate.ts`:
   dolarapi.com hoy, argentinadatos.com para el cierre de un mes pasado); con un rango
   que no es un mes calendario no se muestra.
 - Pestaña Equipo de cada cliente (`/clientes/[slug]/equipo` y `/mi-empresa/equipo`,

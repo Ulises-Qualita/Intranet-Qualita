@@ -36,6 +36,8 @@ export type BoardFile = {
   url: string | null;
   download: string | null;
   image: boolean;
+  // Vive en Drive: se cambia o se borra allá.
+  drive: boolean;
   negative: boolean;
   // Fondos que permite el manual para este logo, en su orden (data.logo.allowed;
   // vacío = el manual no los define o todavía no se buscaron: va el automático).
@@ -54,7 +56,10 @@ export type BoardApp = {
   kind: "redes" | "aplicacion" | "estilo" | "recurso";
   category: ResourceCategory | null | undefined;
   url: string;
-  path: string; page: number; x: number; y: number; w: number; h: number };
+  path: string; page: number; x: number; y: number; w: number; h: number;
+  // Recorte del PDF que no se muestra porque está el original de Drive.
+  hidden?: boolean;
+};
 
 export type BoardProps = {
   clientId: string;
@@ -68,6 +73,8 @@ export type BoardProps = {
   applications: BoardApp[];
   // false: todavía no se buscaron en el PDF (manual leído antes); se buscan solas.
   appsSearched: boolean;
+  // Los logos salen de Drive: no se suben ni se recortan del PDF.
+  driveLogos: boolean;
   // Hay logos a los que todavía no se les buscaron los fondos en el manual; se buscan solos.
   backgroundsPending: boolean;
   // Las aplicaciones se recortaron con un criterio de calidad anterior; se rehacen solas.
@@ -208,7 +215,7 @@ export function BrandBoard(props: BoardProps) {
   // Aplicada: las piezas reales del PDF; sin ellas, piezas de muestra (con color principal).
   // Las muestras de estilo (kind "estilo") van al panel Estilo visual y los
   // elementos gráficos sueltos (kind "recurso"), a Recursos; ninguno a la mesa.
-  const realApps = p.applications.filter((a) => a.kind !== "estilo" && a.kind !== "recurso");
+  const realApps = p.applications.filter((a) => a.kind !== "estilo" && a.kind !== "recurso" && !a.hidden);
   const styleShots = p.applications.filter((a) => a.kind === "estilo");
   const resShots = p.applications.filter((a) => a.kind === "recurso");
   // Un tema del estilo visual que tiene un recurso (Huella, Iconografía, Emojis…)
@@ -222,8 +229,8 @@ export function BrandBoard(props: BoardProps) {
   );
   const heads = styleList.map((t) => t.title).filter((t) => t !== "General").slice(0, 5);
   const extras = [!!display && !!(p.hierarchy?.text || lead) && "jerarquia", heads.length >= 2 && "estilo"].filter(Boolean) as string[];
-  const showFiles = p.files.length > 0 || resShots.length > 0 || p.internal;
-  const fileCount = p.files.length + resShots.length;
+  const showFiles = p.files.length > 0 || resShots.some((a) => !a.hidden) || p.internal;
+  const fileCount = p.files.length + resShots.filter((a) => !a.hidden).length;
   const hasExamples = realApps.length > 0 || !!primary || (p.internal && !!p.pdf);
   // Vista previa del bloque: hasta 5 piezas en abanico, alternando aplicaciones y
   // redes, las que entran enteras a lo ancho.
@@ -564,7 +571,7 @@ export function BrandBoard(props: BoardProps) {
               {!realApps.length && primary && <ExamplesPanel {...p} primary={primary} display={display} body={body} logo={examplesLogo} />}
             </>
           )}
-          {panel === "recursos" && <FilesPanel clientId={p.clientId} files={p.files} extracted={resShots} guides={guides} internal={p.internal} />}
+          {panel === "recursos" && <FilesPanel clientId={p.clientId} files={p.files} extracted={resShots.filter((a) => !a.hidden)} guides={guides} internal={p.internal} />}
         </Sheet>
       )}
     </>
@@ -616,7 +623,7 @@ function useAutoRecrop(pdfUrl: string | undefined, clientId: string, apps: Board
   useEffect(() => {
     if (!pdfUrl || autoRecrop.has(clientId)) return;
     autoRecrop.add(clientId);
-    const boxes = apps.map(({ name, kind, category, path, page, x, y, w, h }) => ({ name, kind, category, path, page, x, y, w, h }));
+    const boxes = apps.filter((a) => a.index >= 0).map(({ name, kind, category, path, page, x, y, w, h }) => ({ name, kind, category, path, page, x, y, w, h }));
     void saveApplicationsFromPdf(clientId, pdfUrl, boxes, true)
       .then((error) => {
         if (error) console.warn("[marca] recortar de nuevo", error);
@@ -961,6 +968,7 @@ function LogoPanel({
   clientId,
   clientSlug,
   logoSources,
+  driveLogos,
   pdf,
   primary,
   displayCss,
@@ -1002,7 +1010,7 @@ function LogoPanel({
                 {internal && (
                   <div className="bb-logo-tools">
                     {i > 0 && <MainLogoButton clientId={clientId} id={l.id} />}
-                    <DeleteAssetButton clientId={clientId} id={l.id} name={l.name} />
+                    {!l.drive && <DeleteAssetButton clientId={clientId} id={l.id} name={l.name} />}
                   </div>
                 )}
               </figure>
@@ -1027,7 +1035,7 @@ function LogoPanel({
         </div>
       )}
 
-      {internal && (
+      {internal && !driveLogos && (
         <div className="bb-actions">
           {pdf && logos.length > 0 && <LogoFromPdf clientId={clientId} clientSlug={clientSlug} pdfUrl={pdf.view} sources={logoSources} />}
           <AssetUploader clientId={clientId} kind="logo" label="Subir logos" />
@@ -1761,7 +1769,7 @@ function RealAppsPanel({
 
       {internal && (
         <div className="bb-real-admin">
-          {apps.map((a) => (
+          {apps.filter((a) => a.index >= 0).map((a) => (
             <span key={a.index} className="bb-deck-chip">
               <span>{a.name}</span>
               <DeleteApplicationButton clientId={clientId} index={a.index} name={a.name} />
@@ -2401,7 +2409,7 @@ function FilesPanel({
                         <Icon name="download" size={14} strokeWidth={2} />
                       </a>
                     )}
-                    {internal && <DeleteAssetButton clientId={clientId} id={a.id} name={a.name} />}
+                    {internal && !a.drive && <DeleteAssetButton clientId={clientId} id={a.id} name={a.name} />}
                   </span>
                 </div>
               </div>

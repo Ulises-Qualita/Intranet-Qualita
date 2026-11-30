@@ -120,7 +120,7 @@ export async function uploadFile(clientId: string, target: "pdf" | AssetKind, fi
 
 // Lee el manual y, si el cliente no tenía logos, los recorta del PDF y los guarda
 // (onLogos avisa ese segundo paso para mostrarlo).
-async function runExtraction(clientSlug: string, onLogos?: () => void): Promise<string | null> {
+export async function runExtraction(clientSlug: string, onLogos?: () => void): Promise<string | null> {
   const res = await fetch("/api/marca/extraer", {
     method: "POST",
     headers: { "Content-Type": "application/json" },

@@ -9,6 +9,11 @@ import {
   type BrandAsset,
   type BrandBook,
   type BrandData,
+  type BrandDrive,
+  type BrandDriveSlots,
+  type BrandImageClass,
+  BRAND_SLOTS,
+  DRIVE_PREFIX,
   type BrandStatus,
   APPS_VERSION,
   EMPTY_BRAND,
@@ -20,6 +25,8 @@ import {
   isResourceCategory,
   normalizeHex,
 } from "./brand-shared";
+import { brandFileUrls } from "./brand-file";
+import { type DriveItem, fetchMedia, fetchThumbnail, isDriveId } from "./drive";
 import { createAdminClient, createClient, isMissingTable } from "./supabase/server";
 
 type BookRow = {
@@ -47,6 +54,21 @@ type AssetRow = {
 
 const bucket = () => createAdminClient().storage.from(BRAND_BUCKET);
 
+const driveId = (path: string) => (path.startsWith(DRIVE_PREFIX) ? path.slice(DRIVE_PREFIX.length) : null);
+
+// El PDF del manual, esté en Drive o subido al bucket.
+async function loadPdf(path: string): Promise<Blob> {
+  const id = driveId(path);
+  if (id) {
+    const res = await fetchMedia(id);
+    if (!res.ok) throw new Error("No se pudo bajar el PDF de Drive. Revisá que siga en su carpeta.");
+    return res.blob();
+  }
+  const { data, error } = await bucket().download(path);
+  if (error || !data) throw new Error("No se encontró el PDF subido.");
+  return data;
+}
+
 // Con la sesión (RLS). null si las tablas todavía no existen; undefined si el
 // cliente todavía no tiene manual.
 export async function getBrandBook(clientId: string): Promise<BrandBook | null | undefined> {
@@ -71,7 +93,7 @@ export async function getBrandBook(clientId: string): Promise<BrandBook | null |
 }
 
 // Recursos con su URL firmada (válida 2 horas: lo que dura una visita larga).
-export async function getBrandAssets(clientId: string): Promise<BrandAsset[]> {
+export async function getBrandAssets(clientId: string, internal = true): Promise<BrandAsset[]> {
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("intranet_brand_assets")
@@ -85,11 +107,20 @@ export async function getBrandAssets(clientId: string): Promise<BrandAsset[]> {
   }
   const rows = data ?? [];
   if (!rows.length) return [];
-  const { data: signed } = await bucket().createSignedUrls(
-    rows.map((r) => r.file_path),
-    2 * 60 * 60,
-  );
+  const stored = rows.filter((r) => !driveId(r.file_path));
+  const { data: signed } = stored.length
+    ? await bucket().createSignedUrls(
+        stored.map((r) => r.file_path),
+        2 * 60 * 60,
+      )
+    : { data: [] };
   const urlOf = new Map((signed ?? []).map((s) => [s.path, s.signedUrl]));
+  const urlsOf = (r: AssetRow) => {
+    const id = driveId(r.file_path);
+    if (id) return brandFileUrls(id, r.file_name, r.mime_type, r.size, internal);
+    const url = urlOf.get(r.file_path) ?? null;
+    return { view: url, file: url };
+  };
   return rows.map((r) => ({
     id: r.id,
     kind: r.kind,
@@ -97,13 +128,15 @@ export async function getBrandAssets(clientId: string): Promise<BrandAsset[]> {
     fileName: r.file_name,
     mimeType: r.mime_type,
     size: r.size,
-    url: urlOf.get(r.file_path) ?? null,
+    url: urlsOf(r).view,
+    fileUrl: urlsOf(r).file,
+    drive: !!driveId(r.file_path),
     createdAt: r.created_at,
   }));
 }
 
 // Link para ver o bajar el PDF (quien llama ya validó el acceso al cliente).
-export async function brandPdfUrl(clientId: string, download: boolean): Promise<string | null> {
+export async function brandPdfUrl(clientId: string, download: boolean, internal = true): Promise<string | null> {
   const supabase = await createClient();
   const { data } = await supabase
     .from("intranet_brand_books")
@@ -111,6 +144,12 @@ export async function brandPdfUrl(clientId: string, download: boolean): Promise<
     .eq("client_id", clientId)
     .maybeSingle<{ pdf_path: string | null; pdf_name: string | null }>();
   if (!data?.pdf_path) return null;
+  const id = driveId(data.pdf_path);
+  if (id) {
+    const name = data.pdf_name ?? "manual.pdf";
+    const { file } = brandFileUrls(id, name, "application/pdf", null, internal);
+    return download ? `${file}?download=${encodeURIComponent(name)}` : file;
+  }
   const { data: signed } = await bucket().createSignedUrl(data.pdf_path, 60 * 60, download ? { download: data.pdf_name ?? true } : undefined);
   return signed?.signedUrl ?? null;
 }
@@ -208,6 +247,43 @@ function voiceExamples(raw: unknown): VoiceExample[] | undefined {
     .slice(0, 8);
 }
 
+const IMAGE_KINDS = ["aplicacion", "redes", "foto", "descartar"] as const;
+
+function imageClasses(entries: [string, { kind?: unknown; name?: unknown } | null | undefined][]): Record<string, BrandImageClass> {
+  return Object.fromEntries(
+    entries.flatMap(([id, c]): [string, BrandImageClass][] => {
+      const kind = IMAGE_KINDS.find((k) => k === c?.kind);
+      return kind && isDriveId(id) ? [[id, { kind, name: text(c?.name, 80) ?? "" }]] : [];
+    }),
+  );
+}
+
+function brandDrive(raw: unknown): BrandDrive | undefined {
+  if (!raw || typeof raw !== "object") return undefined;
+  const d = raw as Record<string, unknown>;
+  const given = (d.slots ?? {}) as Record<string, { id?: unknown; name?: unknown } | undefined>;
+  const slots: BrandDriveSlots = {};
+  for (const { id } of BRAND_SLOTS) {
+    const ref = given[id];
+    if (ref && isDriveId(ref.id)) slots[id] = { id: ref.id, name: text(ref.name, 200) ?? "" };
+  }
+  if (!Object.keys(slots).length) return undefined;
+  const pieces = (Array.isArray(d.pieces) ? d.pieces : []).flatMap((p: Record<string, unknown>): BrandDrive["pieces"] =>
+    isDriveId(p?.id)
+      ? [{ id: p.id, name: text(p.name, 120) ?? "Pieza", kind: p.kind === "redes" ? "redes" : "aplicacion", size: typeof p.size === "number" ? p.size : null }]
+      : [],
+  );
+  const old = d.oldPdf as { path?: unknown; name?: unknown; size?: unknown } | undefined;
+  return {
+    slots,
+    pieces,
+    classes: imageClasses(Object.entries((d.classes ?? {}) as Record<string, { kind?: unknown; name?: unknown }>)),
+    syncedAt: text(d.syncedAt, 40) ?? "",
+    pdfModified: text(d.pdfModified, 40),
+    oldPdf: typeof old?.path === "string" ? { path: old.path, name: text(old.name, 200), size: typeof old.size === "number" ? old.size : null } : undefined,
+  };
+}
+
 export function normalizeBrand(raw: unknown): BrandData {
   const o = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
   const logo = (o.logo ?? {}) as Record<string, unknown>;
@@ -257,6 +333,7 @@ export function normalizeBrand(raw: unknown): BrandData {
     applicationsVersion: typeof o.applicationsVersion === "number" ? o.applicationsVersion : undefined,
     applicationsCrop: typeof o.applicationsCrop === "number" ? o.applicationsCrop : undefined,
     resources: resourceCategories(o.resources),
+    drive: brandDrive(o.drive),
     hierarchy: hierarchyTexts(o.hierarchy),
   };
 }
@@ -478,6 +555,75 @@ async function askClaude(
   }
 }
 
+// Mira las miniaturas de la carpeta de imágenes y dice qué es cada una.
+export async function classifyBrandImages(files: DriveItem[], userId: string): Promise<Record<string, BrandImageClass>> {
+  const ai = await aiChoice("marca");
+  const client = new Anthropic();
+  const out: Record<string, BrandImageClass> = {};
+  const schema = {
+    type: "object",
+    additionalProperties: false,
+    required: ["images"],
+    properties: {
+      images: {
+        type: "array",
+        items: {
+          type: "object",
+          additionalProperties: false,
+          required: ["n", "kind", "name"],
+          properties: {
+            n: { type: "integer", description: "El número de la imagen." },
+            kind: {
+              type: "string",
+              enum: [...IMAGE_KINDS],
+              description:
+                "aplicacion: mockup o foto de la marca aplicada (papelería, cartelería, indumentaria, packaging, web…). redes: un posteo o historia terminado. foto: fotografía de marca, sin aplicaciones. descartar: capturas, íconos, guías, texturas, partes sueltas o lo que no sirva por sí solo.",
+            },
+            name: { type: "string", description: "Qué muestra, en 1 a 4 palabras en español." },
+          },
+        },
+      },
+    },
+  };
+  for (let i = 0; i < files.length; i += 40) {
+    const shots = await Promise.all(
+      files.slice(i, i + 40).map(async (file, n) => {
+        const res = await fetchThumbnail(file.id, 320).catch(() => null);
+        const type = res?.headers.get("content-type")?.split(";")[0];
+        const media = (["image/jpeg", "image/png", "image/webp", "image/gif"] as const).find((m) => m === type);
+        return res && media ? { n: n + 1, file, media, data: Buffer.from(await res.arrayBuffer()).toString("base64") } : null;
+      }),
+    );
+    const seen = shots.filter((s) => s !== null);
+    if (!seen.length) continue;
+    const stream = client.messages.stream({
+      model: ai.model,
+      max_tokens: 16000,
+      thinking: { type: "adaptive" },
+      output_config: { effort: "low", format: { type: "json_schema", schema } },
+      messages: [
+        {
+          role: "user",
+          content: [
+            ...seen.flatMap((s): Anthropic.Messages.ContentBlockParam[] => [
+              { type: "text", text: `Imagen ${s.n}: ${s.file.name}` },
+              { type: "image", source: { type: "base64", media_type: s.media, data: s.data } },
+            ]),
+            { type: "text", text: "Son las imágenes originales de un manual de marca. Clasificá cada una para mostrarla en el manual digital." },
+          ],
+        },
+      ],
+    });
+    const response = await stream.finalMessage();
+    await recordUsage("marca", userId, null, ai.model, addUsage(emptyTokens(), response.usage));
+    const block = response.content.find((b) => b.type === "text");
+    if (response.stop_reason !== "end_turn" || block?.type !== "text") throw new Error("Claude no devolvió la clasificación.");
+    const list = (JSON.parse(block.text) as { images?: { n?: number; kind?: unknown; name?: unknown }[] }).images ?? [];
+    Object.assign(out, imageClasses(seen.map((s) => [s.file.id, list.find((c) => c.n === s.n)])));
+  }
+  return out;
+}
+
 const extractWithClaude = async (pdf: Blob, fileName: string, userId: string) =>
   normalizeBrand(await askClaude(pdf, fileName, userId, SCHEMA, "Pasá este manual de marca a datos."));
 
@@ -511,8 +657,7 @@ export async function extractBrandBook(
 
   await save({ status: "extrayendo", error: null });
   try {
-    const { data: pdf, error } = await bucket().download(row.pdf_path);
-    if (error || !pdf) throw new Error("No se encontró el PDF subido.");
+    const pdf = await loadPdf(row.pdf_path);
     const data = await checkGoogleFonts(await extractWithClaude(pdf, row.pdf_name ?? "manual.pdf", userId));
     const before = row.data ? normalizeBrand(row.data) : null;
     // Lo que es de los logos subidos (el principal, sus fondos) no sale de esta lectura.
@@ -520,6 +665,7 @@ export async function extractBrandBook(
     data.logo.allowed = before?.logo.allowed;
     data.hierarchy = before?.hierarchy;
     data.resources = before?.resources;
+    data.drive = before?.drive;
     // Las ya recortadas con el criterio actual se conservan; las de uno anterior se rehacen.
     const current = before?.applicationsVersion === APPS_VERSION;
     const cropped = current ? (before?.applications?.filter((a) => a.path) ?? []) : [];
@@ -555,8 +701,7 @@ export async function locateBrandLogos(
     .maybeSingle<{ pdf_path: string | null; pdf_name: string | null; data: BrandData | null }>();
   if (!row?.pdf_path) return { ok: false, error: "Primero subí el PDF del manual." };
   try {
-    const { data: pdf, error } = await bucket().download(row.pdf_path);
-    if (error || !pdf) throw new Error("No se encontró el PDF subido.");
+    const pdf = await loadPdf(row.pdf_path);
     const raw = (await askClaude(
       pdf,
       row.pdf_name ?? "manual.pdf",
@@ -597,8 +742,7 @@ export async function locateLogoBackgrounds(clientId: string, userId: string): P
   const asked = (logos ?? []).filter((l) => !before.logo.allowed?.[l.id]);
   if (!asked.length) return { ok: true };
   try {
-    const { data: pdf, error } = await bucket().download(row.pdf_path);
-    if (error || !pdf) throw new Error("No se encontró el PDF subido.");
+    const pdf = await loadPdf(row.pdf_path);
     const raw = (await askClaude(
       pdf,
       row.pdf_name ?? "manual.pdf",
@@ -662,8 +806,7 @@ export async function locateVoiceExamples(clientId: string, userId: string): Pro
     .maybeSingle<{ pdf_path: string | null; pdf_name: string | null; data: unknown }>();
   if (!row?.pdf_path) return { ok: false, error: "Primero subí el PDF del manual." };
   try {
-    const { data: pdf, error } = await bucket().download(row.pdf_path);
-    if (error || !pdf) throw new Error("No se encontró el PDF subido.");
+    const pdf = await loadPdf(row.pdf_path);
     const raw = (await askClaude(
       pdf,
       row.pdf_name ?? "manual.pdf",
@@ -711,8 +854,7 @@ export async function locateBrandApplications(
   // llamen igual y el panel las junte con su pauta.
   const topics = (before?.imagery ?? []).flatMap((t) => (t.indexOf(":") > 0 && t.indexOf(":") <= 30 ? [t.slice(0, t.indexOf(":"))] : []));
   try {
-    const { data: pdf, error } = await bucket().download(row.pdf_path);
-    if (error || !pdf) throw new Error("No se encontró el PDF subido.");
+    const pdf = await loadPdf(row.pdf_path);
     const raw = (await askClaude(
       pdf,
       row.pdf_name ?? "manual.pdf",
@@ -740,21 +882,40 @@ export async function locateBrandApplications(
 
 // Las aplicaciones ya recortadas, con su URL firmada (2 horas, como los recursos).
 export type ApplicationMedia = {
-  apps: { index: number; name: string; kind: BrandApplication["kind"]; category: BrandApplication["category"]; url: string; path: string; page: number; x: number; y: number; w: number; h: number }[];
+  apps: { index: number; name: string; kind: BrandApplication["kind"]; category: BrandApplication["category"]; url: string; path: string; page: number; x: number; y: number; w: number; h: number; hidden?: boolean }[];
 };
 
-export async function brandApplicationMedia(data: BrandData): Promise<ApplicationMedia> {
+export async function brandApplicationMedia(data: BrandData, internal = true): Promise<ApplicationMedia> {
   const list = (data.applications ?? []).map((a, index) => ({ ...a, index })).filter((a) => a.path);
-  if (!list.length) return { apps: [] };
+  // Las piezas de Drive (originales) van en lugar de los recortes del PDF de ese
+  // tipo: los recortes quedan guardados pero no se muestran (hidden).
+  const pieces = data.drive?.pieces ?? [];
+  const replaced = new Set<string>(pieces.map((p) => p.kind));
+  if (data.drive?.slots.recursos) replaced.add("recurso");
+  const fromDrive: ApplicationMedia["apps"] = pieces.map((p, i) => ({
+    // Negativo: no es una posición de data.applications.
+    index: -1 - i,
+    name: p.name,
+    kind: p.kind,
+    category: null,
+    url: brandFileUrls(p.id, p.name, "image/png", p.size, internal).view,
+    path: DRIVE_PREFIX + p.id,
+    page: 0,
+    x: 0,
+    y: 0,
+    w: 1,
+    h: 1,
+  }));
+  if (!list.length) return { apps: fromDrive };
   const { data: signed } = await bucket().createSignedUrls(
     list.map((a) => a.path!),
     2 * 60 * 60,
   );
   const urlOf = new Map((signed ?? []).map((x) => [x.path, x.signedUrl]));
   return {
-    apps: list.flatMap((a) => {
+    apps: [...fromDrive, ...list.flatMap((a) => {
       const url = urlOf.get(a.path!);
-      return url ? [{ index: a.index, name: a.name, kind: a.kind, category: a.category ?? null, url, path: a.path!, page: a.page, x: a.x, y: a.y, w: a.w, h: a.h }] : [];
-    }),
+      return url ? [{ index: a.index, name: a.name, kind: a.kind, category: a.category ?? null, url, path: a.path!, page: a.page, x: a.x, y: a.y, w: a.w, h: a.h, hidden: replaced.has(a.kind) }] : [];
+    })],
   };
 }

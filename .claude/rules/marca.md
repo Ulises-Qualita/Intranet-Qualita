@@ -186,4 +186,26 @@ paths:
   como principal"); sin elegir, el que se llama "Principal" (Claude pone primero
   el principal, el de la portada, y lo nombra así) o el primero subido. El bloque
   del tablero muestra siempre el principal, sobre su fondo del manual.
+- **Desde carpetas de Drive** (2026-11-30, pedido: "en vez de cargar directamente el
+  brandbook como pdf, los tomemos de archivos de drive", para resolver las imágenes
+  borrosas): `BRAND_SLOTS` (manual = un PDF; logos, fuentes, recursos, redes,
+  imágenes = carpetas), elegidas en "Carpetas de Drive" (`brand-drive-ui.tsx`), una
+  por una o con "Detectar desde la carpeta del manual" (`detectBrandSlots`, por
+  nombre; entra en "Manual editable" por Fonts y Links). `POST /api/marca/drive` →
+  `syncBrandDrive` (`lib/brand-drive.ts`). **No se copia nada ni hay migración**:
+  cada archivo es una fila de `intranet_brand_assets` con `file_path = "drive:<id>"`
+  (el PDF, igual en `pdf_path`) y las piezas van en `data.drive.pieces`. Todo código
+  que toque Storage con un path tiene que excluir ese prefijo (`DRIVE_PREFIX`), y el
+  que rearme `data` tiene que conservar `data.drive`. Se sirven en vivo con token
+  HMAC (`lib/brand-file.ts`, 6 h; `/api/marca/archivo` y `/mi-empresa/marca/archivo`):
+  imágenes de más de 600 KB con la vista previa de Drive a 2000 px, descarga original.
+  Logos: SVG o PNG al panel, AI/PDF a Recursos → Logos editables. Redes: posteos e
+  historias a la mesa; avatares y editables a Recursos. Imágenes: Claude clasifica
+  las miniaturas una vez (`classifyBrandImages`, guardado en `data.drive.classes`) en
+  aplicación / redes / foto / descartar. Lo de Drive **tapa** (`hidden`, sin borrar)
+  los recortes del PDF de ese tipo y los logos viejos; las muestras de estilo siguen
+  saliendo del PDF. El PDF subido antes queda en `data.drive.oldPdf` y vuelve si se
+  saca el de Drive. "Actualizar desde Drive" es manual; si cambió el PDF
+  (`modifiedTime`), lo vuelve a leer. El PDF admite 200 MB. Sin Drive configurado
+  queda la subida del PDF.
 - Pendiente / ideas: logo vectorial (SVG) desde el PDF, miniaturas de las páginas del PDF, y que el agente o los reportes usen la marca.

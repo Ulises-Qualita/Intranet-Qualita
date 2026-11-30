@@ -34,6 +34,7 @@ export const RESOURCE_CATEGORIES = [
   { id: "mockups", label: "Mockups" },
   { id: "plantillas", label: "Plantillas" },
   { id: "tipografias", label: "Tipografías" },
+  { id: "logos", label: "Logos editables" },
   { id: "otros", label: "Otros" },
 ] as const;
 export type ResourceCategory = (typeof RESOURCE_CATEGORIES)[number]["id"];
@@ -75,6 +76,40 @@ export type BrandFont = {
   usage?: string | null;
   // La familia existe en Google Fonts (se verifica al extraer o al editar).
   google?: boolean;
+};
+
+// ---------- Carpetas de Drive ----------
+
+// Los archivos que viven en Drive se guardan con este prefijo en file_path / pdf_path.
+export const DRIVE_PREFIX = "drive:";
+export const DRIVE_PDF_MAX = 200 * 1024 * 1024;
+
+// Lo que entregan las diseñadoras, cada cosa en su carpeta (el manual es un PDF).
+export const BRAND_SLOTS = [
+  { id: "manual", label: "Manual", hint: "El PDF: colores, reglas y tono" },
+  { id: "logos", label: "Logos", hint: "Todas las versiones, en PNG o SVG" },
+  { id: "fuentes", label: "Tipografías", hint: "OTF, TTF o WOFF" },
+  { id: "recursos", label: "Recursos", hint: "Íconos, tramas, elementos gráficos" },
+  { id: "redes", label: "Redes sociales", hint: "Ejemplos de posteos e historias" },
+  { id: "imagenes", label: "Imágenes", hint: "Mockups y fotos originales (carpeta Links)" },
+] as const;
+export type BrandSlot = (typeof BRAND_SLOTS)[number]["id"];
+export type BrandDriveSlots = Partial<Record<BrandSlot, { id: string; name: string }>>;
+
+// Una pieza (aplicación o redes) que es un archivo de Drive, en su calidad original.
+export type BrandDrivePiece = { id: string; name: string; kind: "redes" | "aplicacion"; size: number | null };
+export type BrandImageClass = { kind: "aplicacion" | "redes" | "foto" | "descartar"; name: string };
+
+export type BrandDrive = {
+  slots: BrandDriveSlots;
+  pieces: BrandDrivePiece[];
+  // Qué es cada imagen según Claude (id → clase): se pregunta una sola vez.
+  classes: Record<string, BrandImageClass>;
+  syncedAt: string;
+  // modifiedTime del PDF: si cambia en Drive, se vuelve a leer.
+  pdfModified: string | null;
+  // PDF subido a mano antes de usar Drive: vuelve si se saca el de Drive.
+  oldPdf?: { path: string | null; name: string | null; size: number | null };
 };
 
 export type BrandData = {
@@ -122,6 +157,8 @@ export type BrandData = {
   // Con qué recorte se sacaron las imágenes (CROP_VERSION). Uno anterior hace que
   // el tablero del equipo las vuelva a recortar solo, con las mismas cajas.
   applicationsCrop?: number;
+  // Carpetas de Drive de las que sale el manual (lib/brand-drive.ts).
+  drive?: BrandDrive;
   // Categoría elegida a mano para cada recurso (id del recurso → categoría).
   resources?: Record<string, ResourceCategory>;
   // Textos de muestra del panel Jerarquía escritos por el equipo: uno por nivel de
@@ -198,6 +235,10 @@ export type BrandAsset = {
   size: number | null;
   // URL firmada (bucket privado), armada en el server al renderizar.
   url: string | null;
+  // El original, para descargar o usar como fuente (en Drive, `url` puede ser una vista previa).
+  fileUrl: string | null;
+  // Vive en Drive (no en el bucket).
+  drive: boolean;
   createdAt: string;
 };
 

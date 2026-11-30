@@ -3201,6 +3201,26 @@ body {
 
   /* Subida inicial del PDF. */
   .brand-drop { margin-bottom: 16px; }
+  /* Carpetas de Drive del manual */
+  .modal-card.bd { max-width: 640px; max-height: calc(100vh - 48px); overflow-y: auto; }
+  .bd-slots { list-style: none; margin: 14px 0 0; padding: 0; border: 1px solid var(--line); border-radius: 14px; }
+  .bd-slots li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 11px 14px; }
+  .bd-slots li + li { border-top: 1px solid var(--line); }
+  .bd-slots li > div { flex: 1 1 200px; min-width: 0; display: flex; flex-direction: column; gap: 2px; font-size: 13px; color: var(--muted); }
+  .bd-slots b { font-size: 14px; color: var(--ink); }
+  .bd-slots .set { color: var(--magenta); font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .bd .drive-crumbs { margin: 14px 0 10px; }
+  .bd .drive-crumbs button { border: none; background: none; padding: 0; font: inherit; color: inherit; cursor: pointer; }
+  .bd .drive-crumbs button:hover { color: var(--magenta); }
+  .bd .drive-folders { max-height: 320px; overflow-y: auto; margin-bottom: 0; }
+  .bd .drive-folders button { display: flex; width: 100%; align-items: center; gap: 11px; padding: 11px 14px; border: none; background: none; font-family: inherit; font-size: 14px; color: var(--ink); text-align: left; cursor: pointer; }
+  .bd .drive-folders button:hover { background: var(--surface-2); }
+  .bd .drive-folders button > svg:first-child { color: var(--magenta); flex-shrink: 0; }
+  .bd .drive-folders button span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .bd .drive-folders button b { font-size: 13px; font-weight: 600; color: var(--magenta); }
+  .bd .drive-search { margin: 0; }
+  .bd .bd-busy { margin: 16px 0 0; }
+  .bd > .form-error { margin: 14px 0 0; }
   .brand-drop-btn { width: 100%; min-height: 300px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 40px 24px; border: 1.5px dashed var(--line-strong); border-radius: 26px; background: var(--surface); color: var(--muted); font-family: inherit; text-align: center; cursor: pointer; transition: .16s; }
   .brand-drop-btn:hover:not(:disabled) { border-color: var(--ink); }
   .brand-drop-btn:disabled { cursor: wait; }

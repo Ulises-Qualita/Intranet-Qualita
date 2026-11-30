@@ -277,6 +277,14 @@ export async function fetchMediaRange(id: string, range: string | null) {
   });
 }
 
+// El archivo entero, tal cual está en Drive (manual de marca).
+export async function fetchMedia(id: string) {
+  return fetch(`${API}/files/${id}?${q({ alt: "media" })}`, {
+    headers: { Authorization: `Bearer ${await token()}` },
+    cache: "no-store",
+  });
+}
+
 // ---------- Subida ----------
 
 // Abre una sesión de subida reanudable en `folderId` y devuelve su URL. El

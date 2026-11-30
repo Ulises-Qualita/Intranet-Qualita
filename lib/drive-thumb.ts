@@ -12,7 +12,7 @@ const THUMB_TTL_S = 60 * 60;
 // Un video largo se mira de corrido o se deja en pausa un rato: más margen.
 const VIDEO_TTL_S = 6 * 60 * 60;
 
-type Purpose = "thumb" | "video";
+type Purpose = "thumb" | "video" | "brand";
 
 // La clave de la cuenta de servicio ya es un secreto del server: se deriva de ahí
 // en vez de sumar otra variable de entorno. Cada uso tiene su clave, así un link
@@ -31,6 +31,10 @@ function makeToken(purpose: Purpose, ttl: number, fileId: string, now: number) {
 
 export const thumbToken = (fileId: string, now = Date.now()) => makeToken("thumb", THUMB_TTL_S, fileId, now);
 export const videoToken = (fileId: string, now = Date.now()) => makeToken("video", VIDEO_TTL_S, fileId, now);
+
+// Archivos del manual de marca (lib/brand-file.ts): el tablero queda abierto un rato.
+export const brandToken = (fileId: string, now = Date.now()) => makeToken("brand", VIDEO_TTL_S, fileId, now);
+export const verifyBrandToken = (token: string) => verify("brand", token);
 
 function verify(purpose: Purpose, token: string): string | null {
   const [id, exp, sig] = token.split(".");
