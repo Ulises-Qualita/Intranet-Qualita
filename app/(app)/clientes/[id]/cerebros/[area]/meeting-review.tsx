@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { Icon } from "@/components/icons";
 import { type MeetingDraft, RELEVANCE_LABEL } from "@/lib/brain-meetings-shared";
 import { discardBrainMeeting, saveBrainMeeting } from "../actions";
+import { Busy } from "@/components/loader";
 
 // Revisión de los criterios y aprendizajes que Claude sacó de una reunión, antes
 // de sumarlos al cerebro: se corrigen el título, la fecha y cada criterio, se
@@ -137,7 +138,7 @@ export function MeetingReview({ draft, areaName, onClose }: { draft: MeetingDraf
             Descartar
           </button>
           <button type="button" className="btn-secondary btn-primary" onClick={save} disabled={pending || !title.trim() || !filled.length}>
-            {pending ? "Guardando…" : "Sumar al cerebro"}
+            {pending ? <Busy>Guardando</Busy> : "Sumar al cerebro"}
           </button>
         </div>
       </div>

@@ -2,6 +2,7 @@ import Link from "next/link";
 import type { VideoPerformance } from "@/lib/data";
 import { compact, dollars, integer, money, orDash, percent, safeDiv } from "@/lib/format";
 import { AdThumb } from "../meta/ad-preview";
+import { AdStatusPill } from "../meta/ad-status-pill";
 
 type Metric = [label: string, value: string];
 
@@ -74,6 +75,9 @@ export function TopVideos({
               </Link>
             </>
           )}
+          <div className="video-status">
+            <AdStatusPill status={v.delivery} />
+          </div>
           <dl className="video-stats">
             {metrics(v, showWon).map(([label, value]) => (
               <div key={label}>

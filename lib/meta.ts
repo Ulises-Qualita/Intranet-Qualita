@@ -1,4 +1,5 @@
 // Graph API de Meta. Solo server: usa META_APP_SECRET y tokens de usuario.
+import { adStatusFromMeta } from "./ad-status";
 import { createHmac } from "node:crypto";
 import { createAdminClient } from "./supabase/server";
 
@@ -268,12 +269,11 @@ export async function getAdInsights(token: string, accountId: string, since: str
 
 // Estado actual de cada anuncio (insights no lo trae).
 export async function getAdStatuses(token: string, accountId: string) {
-  const rows = await all<{ id: string; effective_status?: string }>(
-    `${accountId}/ads`,
-    { fields: "id,effective_status" },
-    token,
-  );
-  return new Map(rows.map((a) => [a.id, a.effective_status === "ACTIVE" ? "activo" : "pausado"]));
+  const read = (params: Record<string, string>) =>
+    all<{ id: string; effective_status?: string }>(`${accountId}/ads`, { fields: "id,effective_status", ...params }, token);
+  // Los archivados hay que pedirlos aparte; los borrados la API no los lista.
+  const [rows, archived] = await Promise.all([read({}), read({ effective_status: JSON.stringify(["ARCHIVED"]) })]);
+  return new Map([...rows, ...archived].map((a) => [a.id, adStatusFromMeta(a.effective_status)]));
 }
 
 // ---------- Creativos (miniatura y tipo) y vista previa ----------

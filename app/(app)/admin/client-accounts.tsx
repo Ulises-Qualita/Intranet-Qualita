@@ -14,6 +14,7 @@ import {
   setClientAccountActive,
   setClientAccountPassword,
 } from "./actions";
+import { Busy, Loading } from "@/components/loader";
 
 const MIN_PASSWORD = 8;
 
@@ -252,7 +253,7 @@ function AccountDialog({ state, onClose }: { state: DialogState; onClose: () => 
           </>
         ) : mode === "view" ? (
           pending ? (
-            <p className="acc-loading">Buscando la contraseña…</p>
+            <Loading rows={2}>Buscando la contraseña</Loading>
           ) : (
             <>
               {error && <p className="acc-alert">{error}</p>}
@@ -297,7 +298,7 @@ function AccountDialog({ state, onClose }: { state: DialogState; onClose: () => 
                 disabled={pending}
                 onClick={() => run(() => deleteClientAccount(account.userId), () => ref.current?.close())}
               >
-                {pending ? "Borrando…" : "Borrar cuenta"}
+                {pending ? <Busy>Borrando</Busy> : "Borrar cuenta"}
               </button>
             </div>
           </>
@@ -332,8 +333,8 @@ function AccountDialog({ state, onClose }: { state: DialogState; onClose: () => 
               <button type="submit" className="connect-btn" disabled={pending}>
                 {pending
                   ? mode === "create"
-                    ? "Creando…"
-                    : "Guardando…"
+                    ? <Busy>Creando</Busy>
+                    : <Busy>Guardando</Busy>
                   : mode === "create"
                     ? "Crear cuenta"
                     : "Guardar contraseña"}

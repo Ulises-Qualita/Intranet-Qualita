@@ -7,6 +7,7 @@ import { Icon } from "@/components/icons";
 import { Pill } from "@/components/ui";
 import { type BrainSkill, MIN_SKILL_CRITERIA } from "@/lib/brain-skills-shared";
 import { makeZip } from "@/lib/zip";
+import { Busy, Working } from "@/components/loader";
 
 // La skill descargable de un cerebro de área: Claude la arma con todos los
 // criterios guardados (lib/brain-skills.ts) y se descarga en un .zip con la
@@ -78,6 +79,7 @@ export function BrainSkillCard({
         <Icon name="sparkles" size={18} />
       </span>
       <div className="brain-skill-body">
+        <span className="brain-hero-kicker">Skill principal</span>
         <h3>
           Skill de {areaName}
           {skill && <Pill variant="activo">v{skill.version}</Pill>}
@@ -85,10 +87,7 @@ export function BrainSkillCard({
         {missing ? (
           <p>Falta correr docs/sql/2026-11-26-cerebros-skills.sql en Supabase para guardar las skills.</p>
         ) : busy ? (
-          <p className="brain-skill-working">
-            <span className="brain-skill-dot" aria-hidden />
-            Claude está escribiendo la skill con {criteria} criterios… tarda un minuto.
-          </p>
+          <Working title={`Claude está escribiendo la skill con ${criteria} criterios`}>Puede tardar un minuto.</Working>
         ) : skill ? (
           <>
             <p>
@@ -127,7 +126,7 @@ export function BrainSkillCard({
             )}
             {enough && (
               <ActionButton icon={skill ? "refresh" : "sparkles"} disabled={busy} onClick={generate}>
-                {busy ? "Generando…" : skill ? "Generar de nuevo" : "Generar skill"}
+                {busy ? <Busy>Generando</Busy> : skill ? "Generar de nuevo" : "Generar skill"}
               </ActionButton>
             )}
           </div>

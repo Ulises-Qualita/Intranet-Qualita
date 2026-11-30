@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import type { NotionPageRef } from "@/lib/notion";
 import { connectNotionProject } from "../../../actions";
+import { Busy } from "@/components/loader";
 
 export function ProjectPicker({
   clientId,
@@ -82,7 +83,7 @@ export function ProjectPicker({
 
       <div className="form-actions">
         <button type="submit" className="connect-btn" disabled={pending || !projectId}>
-          {pending ? "Vinculando…" : "Vincular este proyecto"}
+          {pending ? <Busy>Vinculando</Busy> : "Vincular este proyecto"}
         </button>
       </div>
     </form>

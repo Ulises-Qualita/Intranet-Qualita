@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { setGuidesFolder } from "../../../actions";
+import { Busy } from "@/components/loader";
 
 export function ChooseGuidesButton({
   clientId,
@@ -38,7 +39,7 @@ export function ChooseGuidesButton({
           })
         }
       >
-        {pending ? "Guardando…" : `Elegir «${folderName}»`}
+        {pending ? <Busy>Guardando</Busy> : `Elegir «${folderName}»`}
       </button>
       {error && <p className="form-error">{error}</p>}
     </>
@@ -62,7 +63,7 @@ export function ClearGuidesButton({ clientId }: { clientId: string }) {
           })
         }
       >
-        {pending ? "Quitando…" : "Quitar carpeta de guías"}
+        {pending ? <Busy>Quitando</Busy> : "Quitar carpeta de guías"}
       </button>
       {error && <p className="form-error">{error}</p>}
     </>

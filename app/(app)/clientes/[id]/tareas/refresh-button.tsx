@@ -3,6 +3,7 @@
 import { useState, useTransition } from "react";
 import { Icon } from "@/components/icons";
 import { refreshNotion } from "../../actions";
+import { Busy } from "@/components/loader";
 
 // Descarta el cache de 60s y vuelve a leer Notion ahora.
 export function RefreshNotionButton() {
@@ -24,7 +25,7 @@ export function RefreshNotionButton() {
         }
       >
         <Icon name="refresh" size={15} strokeWidth={2} />
-        {pending ? "Actualizando…" : "Actualizar"}
+        {pending ? <Busy>Actualizando</Busy> : "Actualizar"}
       </button>
       {error && <p className="form-error">{error}</p>}
     </>

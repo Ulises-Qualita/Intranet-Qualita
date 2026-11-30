@@ -24,6 +24,7 @@ import {
   saveCriterion,
   setCriterionActive,
 } from "./criteria-actions";
+import { Busy } from "@/components/loader";
 
 type Editing = { id: string | null; kind: AdCriterion["kind"]; title: string; content: string };
 
@@ -169,7 +170,11 @@ export function CriteriaAdmin({
         </ul>
       )}
 
-      {uploading && <p className="hint-text crit-status">Subiendo {uploading}…</p>}
+      {uploading && (
+        <p className="hint-text crit-status">
+          <Busy brand>Subiendo {uploading}</Busy>
+        </p>
+      )}
       {error && <p className="form-error">{error}</p>}
 
       {canEdit ? (
@@ -315,7 +320,7 @@ function CriterionDialog({
               Cancelar
             </button>
             <button type="submit" className="connect-btn" disabled={pending}>
-              {pending ? "Guardando…" : "Guardar"}
+              {pending ? <Busy>Guardando</Busy> : "Guardar"}
             </button>
           </div>
         </form>

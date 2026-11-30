@@ -4,6 +4,7 @@ import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { PROJECT_STAGES, type PortalPhase, type StageId, phasePercent } from "@/lib/portal";
 import { savePortalPhase } from "../../actions";
+import { Busy } from "@/components/loader";
 
 // Editar portal → Etapas: las tres etapas son fijas; acá se elige en cuál está el
 // cliente (las anteriores cuentan como completadas) y cuánto lleva de ella. De acá
@@ -110,7 +111,7 @@ export function StagesEditor({
           Cancelar
         </button>
         <button type="button" className="btn-primary" onClick={() => save(next)} disabled={pending || !next}>
-          {pending ? "Guardando…" : "Guardar"}
+          {pending ? <Busy>Guardando</Busy> : "Guardar"}
         </button>
       </div>
     </>

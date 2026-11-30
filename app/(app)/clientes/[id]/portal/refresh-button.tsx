@@ -16,7 +16,7 @@ export function RefreshPortalButton({ href }: { href: string }) {
   if (pathname !== href) return null;
 
   // Sin lugar para un mensaje en el encabezado: el error va en el ícono (rojo) y su título.
-  const label = pending ? "Actualizando…" : (error ?? "Actualizar etapas y reuniones");
+  const label = pending ? "Actualizando" : (error ?? "Actualizar etapas y reuniones");
 
   return (
     <button

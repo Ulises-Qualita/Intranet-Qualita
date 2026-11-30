@@ -4,6 +4,7 @@ import { useActionState } from "react";
 import { Card } from "@/components/ui";
 import type { Client } from "@/lib/data";
 import { updateClient, type FormState } from "../../actions";
+import { Busy } from "@/components/loader";
 
 const INITIAL: FormState = { ok: false, error: null };
 
@@ -33,7 +34,7 @@ export function ClientEditForm({ client }: { client: Pick<Client, "id" | "name" 
         </label>
         <div className="form-actions">
           <button type="submit" className="connect-btn" disabled={pending}>
-            {pending ? "Guardando…" : "Guardar cambios"}
+            {pending ? <Busy>Guardando</Busy> : "Guardar cambios"}
           </button>
           {state.error && <span className="form-error">{state.error}</span>}
           {state.ok && !pending && <span className="form-ok">Guardado.</span>}

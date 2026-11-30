@@ -12,6 +12,7 @@ import {
   unlinkTelegram,
   verifyTelegramLink,
 } from "./alerts-actions";
+import { Busy } from "@/components/loader";
 
 type Member = { id: string; name: string; email: string; role: string; chat: string | null; pending: boolean };
 
@@ -118,7 +119,7 @@ export function TelegramLinks({ members, canEdit }: { members: Member[]; canEdit
                       <a href={links[m.id]} target="_blank" rel="noopener noreferrer">
                         {links[m.id]}
                       </a>
-                      <span className="alerts-waiting">Esperando que toques «Iniciar» en Telegram…</span>
+                      <span className="alerts-waiting"><Busy brand>Esperando que toques «Iniciar» en Telegram</Busy></span>
                     </div>
                   )}
                   {notice?.id === m.id && <div className={notice.ok ? "form-ok" : "form-error"}>{notice.text}</div>}
@@ -162,7 +163,7 @@ export function TelegramLinks({ members, canEdit }: { members: Member[]; canEdit
         <ConfirmDialog
           title="Desvincular Telegram"
           confirmLabel="Desvincular"
-          pendingLabel="Desvinculando…"
+          pendingLabel="Desvinculando"
           icon="close"
           onConfirm={async () => {
             const r = await unlinkTelegram(unlinking.id);
@@ -237,7 +238,7 @@ export function AlertRecipients({
               })
             }
           >
-            {pending ? "Guardando…" : "Guardar"}
+            {pending ? <Busy>Guardando</Busy> : "Guardar"}
           </button>
           {state && !state.ok && <span className="form-error">{state.error}</span>}
           {state?.ok && !pending && <span className="form-ok">Guardado.</span>}

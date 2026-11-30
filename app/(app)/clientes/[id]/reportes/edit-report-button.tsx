@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { Icon } from "@/components/icons";
 import type { EditEvent } from "@/app/api/reportes/[id]/editar/route";
 import { undoReport } from "./actions";
+import { Busy, Spinner } from "@/components/loader";
 
 type Message = { role: "user" | "assistant"; content: string; applied?: number; error?: boolean };
 
@@ -151,7 +152,7 @@ export function EditReportButton({ clientSlug, id, period }: { clientSlug: strin
             {busy && (
               <div className="report-thinking redit-thinking">
                 <div className="report-thinking-head">
-                  <i />
+                  <Spinner size={13} brand />
                   Claude está pensando
                 </div>
                 {thinking && <div className="report-thinking-text">{thinking}</div>}
@@ -191,7 +192,7 @@ export function EditReportButton({ clientSlug, id, period }: { clientSlug: strin
             </a>
             <button type="button" className="report-act" onClick={undo} disabled={busy || undoing}>
               <Icon name="refresh" size={16} />
-              <span>{undoing ? "Deshaciendo…" : "Deshacer último cambio"}</span>
+              <span>{undoing ? <Busy>Deshaciendo</Busy> : "Deshacer último cambio"}</span>
             </button>
             {undoError && <span className="redit-undo-error">{undoError}</span>}
           </div>

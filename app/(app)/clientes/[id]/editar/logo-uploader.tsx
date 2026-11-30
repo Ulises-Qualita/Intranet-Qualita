@@ -8,6 +8,7 @@ import type { Client } from "@/lib/data";
 import { LOGO_TYPES } from "@/lib/logos";
 import { removeLogo } from "../../actions";
 import { uploadClientLogo } from "../../upload-logo";
+import { Busy } from "@/components/loader";
 
 export function LogoUploader({ client }: { client: Pick<Client, "id" | "name" | "initials" | "logoUrl"> }) {
   const inputRef = useRef<HTMLInputElement>(null);
@@ -51,7 +52,7 @@ export function LogoUploader({ client }: { client: Pick<Client, "id" | "name" | 
             }}
           />
           <button type="button" className="connect-btn" disabled={pending} onClick={() => inputRef.current?.click()}>
-            {pending ? "Procesando…" : client.logoUrl ? "Cambiar logo" : "Subir logo"}
+            {pending ? <Busy>Procesando</Busy> : client.logoUrl ? "Cambiar logo" : "Subir logo"}
           </button>
           {client.logoUrl && (
             <button type="button" className="link-connect" disabled={pending} onClick={remove}>

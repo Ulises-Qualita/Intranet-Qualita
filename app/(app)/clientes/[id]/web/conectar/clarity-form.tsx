@@ -3,6 +3,7 @@
 import { useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { connectClarity, disconnectClarity } from "../actions";
+import { Busy } from "@/components/loader";
 
 export function ClarityForm({ clientId, connected }: { clientId: string; connected: boolean }) {
   const [error, setError] = useState<string | null>(null);
@@ -61,7 +62,7 @@ export function ClarityForm({ clientId, connected }: { clientId: string; connect
 
         <div className="form-actions">
           <button type="submit" className="connect-btn" disabled={pending}>
-            {pending ? "Probando el token…" : connected ? "Reemplazar token" : "Conectar Clarity"}
+            {pending ? <Busy>Probando el token</Busy> : connected ? "Reemplazar token" : "Conectar Clarity"}
           </button>
           {connected && (
             <button type="button" className="forum-del" onClick={disconnect} disabled={pending}>

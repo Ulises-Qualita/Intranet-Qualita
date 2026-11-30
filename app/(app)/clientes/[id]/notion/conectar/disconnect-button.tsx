@@ -2,6 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { setIntegration } from "../../../actions";
+import { Busy } from "@/components/loader";
 
 export function DisconnectNotionButton({ clientId }: { clientId: string }) {
   const [error, setError] = useState<string | null>(null);
@@ -20,7 +21,7 @@ export function DisconnectNotionButton({ clientId }: { clientId: string }) {
           })
         }
       >
-        {pending ? "Desvinculando…" : "Desvincular proyecto"}
+        {pending ? <Busy>Desvinculando</Busy> : "Desvincular proyecto"}
       </button>
       {error && <p className="form-error">{error}</p>}
     </>

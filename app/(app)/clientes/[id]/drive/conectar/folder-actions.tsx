@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { connectDriveFolder, setIntegration } from "../../../actions";
+import { Busy } from "@/components/loader";
 
 export function ChooseFolderButton({
   clientId,
@@ -38,7 +39,7 @@ export function ChooseFolderButton({
           })
         }
       >
-        {pending ? "Vinculando…" : `Elegir «${folderName}»`}
+        {pending ? <Busy>Vinculando</Busy> : `Elegir «${folderName}»`}
       </button>
       {error && <p className="form-error">{error}</p>}
     </>
@@ -62,7 +63,7 @@ export function DisconnectDriveButton({ clientId }: { clientId: string }) {
           })
         }
       >
-        {pending ? "Desvinculando…" : "Desvincular carpeta"}
+        {pending ? <Busy>Desvinculando</Busy> : "Desvincular carpeta"}
       </button>
       {error && <p className="form-error">{error}</p>}
     </>

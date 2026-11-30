@@ -4,6 +4,7 @@ import { useState, useTransition } from "react";
 import { Card } from "@/components/ui";
 import { AI_EFFORTS, AI_MODELS, AI_TASKS, type AiConfig, type AiEffort, type AiTask } from "@/lib/ai-models";
 import { saveAiConfig } from "./actions";
+import { Busy } from "@/components/loader";
 
 // Modelo y esfuerzo de cada uso de Claude. Lo ve quien tiene el área admin, pero
 // solo lo cambia un rol admin (la RLS de intranet_settings lo vuelve a validar).
@@ -79,7 +80,7 @@ export function AiSettings({ config, canEdit }: { config: AiConfig; canEdit: boo
         {canEdit ? (
           <div className="form-actions">
             <button type="submit" className="btn-secondary btn-primary" disabled={pending}>
-              {pending ? "Guardando…" : "Guardar"}
+              {pending ? <Busy>Guardando</Busy> : "Guardar"}
             </button>
             {error && <p className="form-error">{error}</p>}
             {saved && !error && <p className="form-ok">Guardado. Rige desde la próxima consulta.</p>}

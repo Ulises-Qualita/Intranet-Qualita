@@ -2,6 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { removeCrmSalesSheet, setCrmSalesSheet } from "../../../actions";
+import { Busy } from "@/components/loader";
 
 // Planilla de Google Sheets con las ventas confirmadas. Se pega el link; las
 // columnas se reconocen por el encabezado (lib/sales-sheet.ts).
@@ -38,7 +39,7 @@ export function SalesSheet({ clientId, current }: { clientId: string; current: s
           disabled={pending || !link.trim()}
           onClick={() => run(() => setCrmSalesSheet(clientId, link))}
         >
-          {pending ? "Leyendo la planilla…" : current ? "Guardar y releer" : "Conectar planilla"}
+          {pending ? <Busy>Leyendo la planilla</Busy> : current ? "Guardar y releer" : "Conectar planilla"}
         </button>
         {current && (
           <button

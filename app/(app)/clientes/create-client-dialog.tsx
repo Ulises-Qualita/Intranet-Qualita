@@ -7,6 +7,7 @@ import { CLIENT_STATUSES } from "@/lib/client-status";
 import { LOGO_TYPES } from "@/lib/logos";
 import { addClient } from "./actions";
 import { uploadClientLogo, validateLogo } from "./upload-logo";
+import { Busy } from "@/components/loader";
 
 export function CreateClientDialog() {
   const dialogRef = useRef<HTMLDialogElement>(null);
@@ -181,7 +182,7 @@ export function CreateClientDialog() {
               {createdId ? "Cerrar" : "Cancelar"}
             </button>
             <button type="submit" className="btn-primary" disabled={pending}>
-              {pending ? "Guardando…" : createdId ? "Reintentar logo" : "Crear cliente"}
+              {pending ? <Busy>Guardando</Busy> : createdId ? "Reintentar logo" : "Crear cliente"}
             </button>
           </div>
         </form>

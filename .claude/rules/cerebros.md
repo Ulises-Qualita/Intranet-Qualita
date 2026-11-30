@@ -92,13 +92,16 @@ paths:
   documento / participantes ("✓ Ya cargada" en verde al principio de esa línea) y
   el botón **Cargar** (pedido: "no sé si la palabra sería interpretar sino
   cargar al cerebro"; "Recargar", gris, si ya está), siempre visible y en su
-  lugar: antes aparecía flotando al pasar el mouse y tapaba el texto. Mientras carga: `.brain-spinner` (anillo
-  con el degradado que gira), puntos que laten y filas esqueleto con brillo
+  lugar: antes aparecía flotando al pasar el mouse y tapaba el texto. Mientras carga: `Spinner` de `components/loader.tsx` (anillo
+  con el degradado que gira) y filas esqueleto con brillo
   (`brain-shimmer`); el spinner también en "Claude está interpretando" y al leer
   un archivo. Se guarda en `drive_ids` como
   `notion:<id>` (`notionRef`). Hace falta
   `docs/sql/2026-11-27-cerebros-reuniones-notion.sql` (suma `notion` al check
   de `source`).
+- Tracking es un cerebro más (2026-11-30, séptima área): con cantidad impar, la última va
+  debajo del cerebro (`.brain-card.bottom`) y las demás quedan en dos columnas iguales, sin
+  achicarse (pedido: "las cards como estaban antes").
 - Áreas: `BRAIN_AREAS` en `lib/brains.ts` (clave, nombre, descripción, ícono,
   qué material le sirve). Sumar un área = una entrada ahí; el mapa reparte las
   tarjetas en dos columnas para cualquier cantidad.
@@ -147,8 +150,9 @@ paths:
 - Pantalla de un área (`cerebros/[area]/page.tsx`): volver + saltar a otra área,
   encabezado con fuentes (reuniones + archivos) / reuniones / archivos (pedido;
   antes era skills; archivos cuenta 0 hasta que se guarden),
-  "Lo que sabe", "Cargar información" (`brain-uploader.tsx`: reunión, archivos o
-  nota) y abajo dos tarjetas: Reuniones automáticas (próximamente) y la **Skill**.
+  solapas Cerebro / Biblioteca (`brain-tabs.tsx`, ver `skills.md`). En Cerebro: la
+  **skill principal** arriba, "Lo que sabe", "Cargar información"
+  (`brain-uploader.tsx`: reunión, archivos o nota) y Reuniones automáticas (próximamente).
 - **Skill descargable** (2026-11-26, pedido: "armar la parte de generar el skill descargable"): `BrainSkillCard` (`[area]/brain-skill.tsx`) → `POST /api/cerebros/skill` → `generateBrainSkill` (`lib/brain-skills.ts`, tarea de IA `cerebro`, consumo `cerebro`): Claude escribe un **SKILL.md** (formato Agent Skills: frontmatter `name` = `qualita-<área>` y `description` con cuándo usarla; cuerpo en rioplatense con "Cómo trabajamos" por tema, "Antes de entregar" en checklist y "Cuando hay dudas") **solo con los criterios guardados** del área (con su fecha: si se contradicen, gana el más reciente; sin nombres de personas, clientes ni reuniones). Hacen falta al menos `MIN_SKILL_CRITERIA` (3). Cada generación es una versión nueva en `intranet_brain_skills` (`docs/sql/2026-11-26-cerebros-skills.sql`, RLS sin políticas) con cuántos criterios y reuniones usó; la tarjeta muestra la última (vN, fecha) y, comparando `criteria_keys` (huella de cada criterio, `criterionKey`) con los de hoy, avisa "Desde esta versión: N criterios nuevos y M borrados" (editar uno cuenta como los dos). Una sola skill por área: generar de nuevo la reescribe entera con todos los criterios vigentes; lo instalado en Claude no se actualiza solo. Descargas en el navegador (pedido: el botón principal baja el **.md**): "Descargar .md" baja `SKILL.md`; "Ver" abre el SKILL.md en un modal con cómo instalarlo y "Descargar .zip" (`qualita-<área>/SKILL.md`, `lib/zip.ts`, zip sin comprimir hecho a mano, probado con Expand-Archive), que es lo que pide Claude (Configuración → Capacidades → Skills).
 - Estilos: bloque "Cerebros internos de Qualita" al final de `app/globals.css`
   (clases `brain-*` / `brains-*`).

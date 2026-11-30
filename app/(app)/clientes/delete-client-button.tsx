@@ -3,6 +3,7 @@
 import { useRef, useState, useTransition } from "react";
 import { Icon } from "@/components/icons";
 import { deleteClient } from "./actions";
+import { Busy } from "@/components/loader";
 
 export function DeleteClientButton({ clientId, name }: { clientId: string; name: string }) {
   const dialogRef = useRef<HTMLDialogElement>(null);
@@ -85,7 +86,7 @@ export function DeleteClientButton({ clientId, name }: { clientId: string; name:
               Cancelar
             </button>
             <button type="button" className="btn-danger" onClick={confirm} disabled={pending || !matches}>
-              {pending ? "Borrando…" : "Sí, borrar cliente"}
+              {pending ? <Busy>Borrando</Busy> : "Sí, borrar cliente"}
             </button>
           </div>
         </div>

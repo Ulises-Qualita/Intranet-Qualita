@@ -3,6 +3,7 @@
 import { useActionState, useState } from "react";
 import { CRM_PROVIDERS, type CrmProvider } from "@/lib/crm-shared";
 import { connectCrm, type FormState } from "../../../actions";
+import { Busy } from "@/components/loader";
 
 const INITIAL: FormState = { ok: false, error: null };
 
@@ -65,7 +66,7 @@ export function CrmForm({ clientId, current }: { clientId: string; current: CrmP
 
       <div className="form-actions">
         <button type="submit" className="connect-btn" disabled={pending}>
-          {pending ? "Conectando…" : "Conectar y sincronizar"}
+          {pending ? <Busy>Conectando</Busy> : "Conectar y sincronizar"}
         </button>
         {state.error && <span className="form-error">{state.error}</span>}
         {state.ok && !pending && <span className="form-ok">Conectado.</span>}

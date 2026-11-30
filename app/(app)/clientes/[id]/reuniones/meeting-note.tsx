@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { Icon } from "@/components/icons";
 import { saveMeetingNote } from "./actions";
+import { Busy } from "@/components/loader";
 
 const MAX = 4000;
 
@@ -85,7 +86,7 @@ export function MeetingNote({
           Cancelar
         </button>
         <button type="submit" className="connect-btn" disabled={pending}>
-          {pending ? "Guardando…" : "Guardar"}
+          {pending ? <Busy>Guardando</Busy> : "Guardar"}
         </button>
       </div>
     </form>

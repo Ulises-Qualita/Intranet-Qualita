@@ -8,6 +8,7 @@ import type { ReportMetrics } from "@/lib/report/metrics";
 import { createClient } from "@/lib/supabase/client";
 import { createReportUpload, discardReportUpload, saveManualReport } from "./actions";
 import { MetricsEditor } from "./metrics-editor";
+import { Busy, Spinner } from "@/components/loader";
 
 type Read = { path: string; fileName: string; since: string; until: string; metrics: ReportMetrics };
 
@@ -151,15 +152,15 @@ export function ManualReport({ clientSlug }: { clientSlug: string }) {
         <div>
           <button type="button" className="connect-btn" disabled={!file || busy} onClick={upload}>
             <Icon name="upload" size={17} />
-            {busy ? "Leyendo…" : "Subir y leer"}
+            {busy ? <Busy>Leyendo</Busy> : "Subir y leer"}
           </button>
         </div>
       </div>
 
       <dialog ref={reading} className="modal" aria-labelledby="manual-reading-title" onCancel={(e) => e.preventDefault()}>
         <div className="modal-card report-run">
-          <div className="modal-ico report-run-ico">
-            <Icon name="sparkles" />
+          <div className="modal-ico report-run-ico" role="status">
+            <Spinner size={30} brand />
           </div>
           <h2 id="manual-reading-title">Leyendo el reporte</h2>
           <p>Claude está sacando los números del archivo. Puede tardar un minuto.</p>

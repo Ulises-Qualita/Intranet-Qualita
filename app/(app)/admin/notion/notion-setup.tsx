@@ -14,6 +14,7 @@ import {
 } from "@/lib/notion-map";
 import type { TaskPriority, TaskStatus } from "@/lib/tasks";
 import { loadNotionProperties, saveNotionConfig } from "../actions";
+import { Busy, Loading } from "@/components/loader";
 
 const STATUS_LABELS: { value: TaskStatus; label: string }[] = [
   { value: "todo", label: "Pendientes" },
@@ -166,7 +167,7 @@ export function NotionSetup({
         </select>
       </label>
 
-      {loadingProps && <p className="muted">Leyendo las propiedades de la database…</p>}
+      {loadingProps && <Loading rows={3}>Leyendo las propiedades de la database</Loading>}
 
       {properties.length > 0 && (
         <>
@@ -294,7 +295,7 @@ export function NotionSetup({
 
       <div className="form-actions">
         <button type="submit" className="btn-primary" disabled={pending || loadingProps || !ticketsId || !props.project}>
-          {pending ? "Guardando…" : "Guardar configuración"}
+          {pending ? <Busy>Guardando</Busy> : "Guardar configuración"}
         </button>
       </div>
     </form>

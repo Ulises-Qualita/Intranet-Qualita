@@ -6,6 +6,7 @@
 // abrir la vista si los datos quedaron viejos (syncMetaIfStale).
 import { randomUUID } from "node:crypto";
 import { after } from "next/server";
+import type { AdStatus } from "./ad-status";
 import {
   getAccountInsights,
   getAdCreatives,
@@ -44,7 +45,7 @@ export async function syncMetaClient(clientId: string, accountRef: string | null
     const [daily, ads, statuses, creatives] = await Promise.all([
       getAccountInsights(secrets.access_token, accountRef, since, until),
       getAdInsights(secrets.access_token, accountRef, since, until),
-      getAdStatuses(secrets.access_token, accountRef).catch(() => new Map<string, string>()),
+      getAdStatuses(secrets.access_token, accountRef).catch(() => new Map<string, AdStatus>()),
       // Las miniaturas son un extra: si fallan, las métricas se guardan igual.
       getAdCreatives(secrets.access_token, accountRef).catch((e) => {
         console.error("[meta] creativos", clientId, e instanceof Error ? e.message : e);
@@ -71,7 +72,7 @@ export async function syncMetaClient(clientId: string, accountRef: string | null
           name: a.name,
           campaign_external_id: a.campaignId,
           campaign_name: a.campaignName,
-          status: statuses.get(a.adId) ?? "pausado",
+          status: statuses.get(a.adId) === "activo" ? "activo" : "pausado",
           spend: a.spend,
           leads: a.leads,
           clicks: a.clicks,
@@ -109,6 +110,9 @@ export async function syncMetaClient(clientId: string, accountRef: string | null
       if (error && !isMissingTable(error)) throw error;
     }
 
+    // El estado es un extra: si falla, las métricas ya quedaron guardadas.
+    await saveAdStatuses(clientId, statuses).catch((e) => console.error("[meta] estados", clientId, e));
+
     await saveMetaSecrets(clientId, { ...secrets, synced_at: new Date().toISOString(), sync_error: null });
     return { clientId, ok: true, days: daily.length, ads: ads.length };
   } catch (e) {
@@ -120,6 +124,50 @@ export async function syncMetaClient(clientId: string, accountRef: string | null
       : detail || "No se pudieron leer las métricas de Meta.";
     await saveMetaSecrets(clientId, { ...secrets, sync_error: message }).catch(() => {});
     return fail(message);
+  }
+}
+
+// Estado actual de todos los anuncios de la cuenta, hayan tenido entrega o no. Uno
+// que teníamos y Meta ya no lista (ni archivado) está borrado. Sin la columna
+// (docs/sql/2026-11-30-meta-estado-anuncio.sql) no se guarda nada.
+async function saveAdStatuses(clientId: string, statuses: Map<string, AdStatus>) {
+  // Vacío = no se pudieron leer: no es que se borraron todos.
+  if (!statuses.size) return;
+  const db = createAdminClient();
+  const { error } = await db
+    .from("intranet_meta_creatives")
+    .upsert(
+      [...statuses].map(([id, status]) => ({ client_id: clientId, ad_external_id: id, delivery_status: status })),
+      { onConflict: "client_id,ad_external_id" },
+    );
+  if (error) {
+    if (isMissingTable(error) || error.code === "PGRST204" || error.code === "42703") return;
+    throw error;
+  }
+
+  // Con el tope de páginas de la API la lista puede venir cortada: no se marca nada.
+  if (statuses.size >= 4000) return;
+  const known: string[] = [];
+  for (let from = 0; ; from += 1000) {
+    const { data, error: readError } = await db
+      .from("intranet_meta_creatives")
+      .select("ad_external_id")
+      .eq("client_id", clientId)
+      .order("ad_external_id")
+      .range(from, from + 999)
+      .returns<{ ad_external_id: string }[]>();
+    if (readError) throw readError;
+    known.push(...(data ?? []).map((r) => r.ad_external_id));
+    if ((data?.length ?? 0) < 1000) break;
+  }
+  const gone = known.filter((id) => !statuses.has(id));
+  for (let i = 0; i < gone.length; i += 100) {
+    const { error: goneError } = await db
+      .from("intranet_meta_creatives")
+      .update({ delivery_status: "borrado" })
+      .eq("client_id", clientId)
+      .in("ad_external_id", gone.slice(i, i + 100));
+    if (goneError) throw goneError;
   }
 }
 

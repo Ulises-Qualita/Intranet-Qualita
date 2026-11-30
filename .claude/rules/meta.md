@@ -16,6 +16,13 @@ paths:
   El token de usuario de larga duración (~60 días) va en `intranet_integration_secrets`
   (provider `meta`) y `account_ref` guarda el `act_…`. Graph API en `lib/meta.ts`. Env:
   `META_APP_ID`, `META_APP_SECRET`, opcionales `META_LOGIN_CONFIG_ID`, `META_GRAPH_VERSION`.
+- Estado del anuncio (pill, 2026-11-30): `intranet_meta_creatives.delivery_status`
+  (`docs/sql/2026-11-30-meta-estado-anuncio.sql`), que el sync pisa para todos los
+  anuncios (`saveAdStatuses`); valores y textos en `lib/ad-status.ts`. Los archivados
+  se piden aparte; la API no lista los borrados (`DELETED` da Invalid parameter): uno
+  guardado que ya no aparece queda `borrado`. `MetaAd.delivery` lo lleva a Campañas y
+  anuncios, videos y CRM → Por anuncio; `status` sigue siendo activo / pausado (la
+  tabla `intranet_meta_ads` tiene un check).
 - **Analizar plataforma** (solapas META y GADS, solo equipo con área `meta`; lo de Google Ads está en `.claude/rules/google-ads.md`).
   **Desactivada por defecto**: la prende un admin en Administración → Funciones en
   prueba (`lib/features.ts`, fila `features` de `intranet_settings`, clave

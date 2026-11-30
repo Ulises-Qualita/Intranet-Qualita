@@ -2,6 +2,7 @@
 
 import { useActionState } from "react";
 import { type PasswordLoginState, signInWithPassword } from "@/app/auth/actions";
+import { Busy } from "@/components/loader";
 
 // Ingreso de clientes con mail y contraseña (el equipo usa Google, arriba).
 export function PasswordForm() {
@@ -19,7 +20,7 @@ export function PasswordForm() {
       </label>
       {state.error && <p className="login-err">{state.error}</p>}
       <button type="submit" className="login-submit" disabled={pending}>
-        {pending ? "Ingresando…" : "Ingresar"}
+        {pending ? <Busy>Ingresando</Busy> : "Ingresar"}
       </button>
     </form>
   );

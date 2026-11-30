@@ -5,6 +5,7 @@ import { useRef, useState, useTransition } from "react";
 import { setIntegration } from "@/app/(app)/clientes/actions";
 import { connectPath, integrationMeta, type Integration, type IntegrationState } from "@/lib/integrations";
 import { Icon } from "./icons";
+import { Busy } from "./loader";
 
 type Trigger = "pill" | "button" | "link";
 
@@ -166,7 +167,7 @@ export function IntegrationDialog({
               </button>
             )}
             <button type="submit" className="btn-primary" disabled={pending}>
-              {pending ? "Guardando…" : state.connected ? "Guardar cambios" : "Conectar"}
+              {pending ? <Busy>Guardando</Busy> : state.connected ? "Guardar cambios" : "Conectar"}
             </button>
           </div>
         </form>

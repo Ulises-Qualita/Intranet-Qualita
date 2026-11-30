@@ -24,6 +24,7 @@ import {
 } from "../../actions";
 import { BannerCrop } from "./banner-crop";
 import { StagesEditor } from "./stages-editor";
+import { Busy } from "@/components/loader";
 
 const TABS = [
   { id: "general", label: "General" },
@@ -279,7 +280,7 @@ export function PortalEditor({
                 Cancelar
               </button>
               <button type="submit" className="btn-primary" disabled={pending}>
-                {pending ? "Guardando…" : "Guardar"}
+                {pending ? <Busy>Guardando</Busy> : "Guardar"}
               </button>
             </div>
           </form>

@@ -8,6 +8,9 @@ import { getBrainSkill } from "@/lib/brain-skills";
 import { criterionKey } from "@/lib/brain-skills-shared";
 import { BRAIN_AREAS, brainArea } from "@/lib/brains";
 import { getClient } from "@/lib/data";
+import { getSkills } from "@/lib/skills";
+import { LibraryPanel } from "../biblioteca/library-panel";
+import { BrainTabs } from "../brain-tabs";
 import { BrainKnowledge } from "./brain-knowledge";
 import { BrainSkillCard } from "./brain-skill";
 import { BrainUploader } from "./brain-uploader";
@@ -15,14 +18,28 @@ import { BrainUploader } from "./brain-uploader";
 // Un cerebro de área (Redes, SEO…): lo que sabe, cargar más información, y lo que
 // viene (carga automática de reuniones), y la skill descargable del área. Las reuniones ya se guardan
 // (lib/brain-meetings.ts); documentos y notas siguen siendo solo interfaz.
-export default async function BrainAreaPage({ params }: { params: Promise<{ id: string; area: string }> }) {
-  const { id, area: key } = await params;
+export default async function BrainAreaPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string; area: string }>;
+  searchParams: Promise<{ ver?: string }>;
+}) {
+  const [{ id, area: key }, { ver }] = await Promise.all([params, searchParams]);
   const [session, client] = await Promise.all([getAreaSession("clientes"), getClient(id)]);
   if (!session) return <NoAccess />;
   const area = brainArea(key);
   if (!client?.internal || !area) notFound();
 
-  const [loaded, skill] = await Promise.all([getBrainMeetings(area.key), getBrainSkill(area.key)]);
+  const [loaded, skill, library] = await Promise.all([
+    getBrainMeetings(area.key),
+    getBrainSkill(area.key),
+    getSkills(session).catch((e) => {
+      console.error("[skills] leer", e);
+      return undefined;
+    }),
+  ]);
+  const skills = library?.filter((s) => s.area === area.key) ?? (library === null ? null : undefined);
   const meetings = loaded ?? [];
   // Archivos todavía no se guardan (brain-uploader.tsx): cuentan 0 reales hasta que se conecten.
   const files = 0;
@@ -75,6 +92,21 @@ export default async function BrainAreaPage({ params }: { params: Promise<{ id: 
         </dl>
       </header>
 
+      <BrainTabs
+        key={area.key}
+        main={{ label: "Cerebro", icon: "sparkles" }}
+        count={skills?.length ?? null}
+        initial={ver === "biblioteca"}
+        library={<LibraryPanel skills={skills} only={area.key} />}
+      >
+      <BrainSkillCard
+        area={area.key}
+        areaName={area.name}
+        skill={skill ?? null}
+        keys={meetings.flatMap((m) => m.insights.learnings.map(criterionKey))}
+        missing={skill === undefined}
+      />
+
       <div className="brain-grid">
         <BrainKnowledge meetings={meetings} areaName={area.name} missing={loaded === null} />
 
@@ -93,14 +125,8 @@ export default async function BrainAreaPage({ params }: { params: Promise<{ id: 
             <p>Que las reuniones se carguen solas según su nombre o quiénes participan. Por ahora se cargan a mano desde “Reunión”.</p>
           </div>
         </div>
-        <BrainSkillCard
-          area={area.key}
-          areaName={area.name}
-          skill={skill ?? null}
-          keys={meetings.flatMap((m) => m.insights.learnings.map(criterionKey))}
-          missing={skill === undefined}
-        />
       </div>
+      </BrainTabs>
     </section>
   );
 }

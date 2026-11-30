@@ -10,6 +10,7 @@ import { useEffect, useRef, useState } from "react";
 import { Icon } from "../icons";
 import { TOOL_LABELS, useAgent, type Message } from "./agent-store";
 import { RichText } from "./rich-text";
+import { Busy } from "@/components/loader";
 
 type Thread = { id: string; title: string; updated_at: string };
 
@@ -219,8 +220,7 @@ export function AgentConversation({
 
           {activity && (
             <div className="agent-activity">
-              <i />
-              {activity}…
+              <Busy brand>{activity}</Busy>
             </div>
           )}
           {error && <p className="agent-error">{error}</p>}

@@ -14,6 +14,7 @@ import {
 import { listNotionMeetingsAction, listRecordedMeetings } from "../actions";
 import { meetingFileText } from "./extract-text";
 import { MeetingReview } from "./meeting-review";
+import { Spinner } from "@/components/loader";
 
 // Cargar una reunión a un cerebro: subir el archivo (export de Claude meetings,
 // transcripción, Word o PDF), pegar el texto, elegirla del calendario propio (un
@@ -89,7 +90,7 @@ export function MeetingLoader({ area, areaName }: { area: string; areaName: stri
 
       {busy ? (
         <div className="brain-working" role="status">
-          <BrainSpinner />
+          <Spinner size={34} brand />
           <div>
             <b>Claude está interpretando {busy}</b>
             <span>Lee la reunión entera y saca los criterios de {areaName}. Puede tardar un minuto.</span>
@@ -125,11 +126,6 @@ export function MeetingLoader({ area, areaName }: { area: string; areaName: stri
       {draft && <MeetingReview draft={draft} areaName={areaName} onClose={() => setDraft(null)} />}
     </div>
   );
-}
-
-// Anillo con el degradado de marca que gira, con un punto que late al medio.
-function BrainSpinner({ small = false }: { small?: boolean }) {
-  return <span className={`brain-spinner${small ? " sm" : ""}`} aria-hidden />;
 }
 
 function FileMode({ onText, onError }: { onText: (text: string, fileName: string) => void; onError: (e: string | null) => void }) {
@@ -172,8 +168,8 @@ function FileMode({ onText, onError }: { onText: (text: string, fileName: string
         take(e.dataTransfer.files);
       }}
     >
-      <span className="brain-drop-ico">{reading ? <BrainSpinner small /> : <Icon name="upload" size={22} />}</span>
-      <b>{reading ? "Leyendo el archivo…" : "Arrastrá la reunión o hacé clic"}</b>
+      <span className="brain-drop-ico">{reading ? <Spinner size={18} /> : <Icon name="upload" size={22} />}</span>
+      <b>{reading ? "Leyendo el archivo" : "Arrastrá la reunión o hacé clic"}</b>
       <span>Export de Claude meetings (.md), transcripción (.txt, .vtt), Word o PDF</span>
       <input ref={input} type="file" accept={MEETING_ACCEPT} hidden onChange={(e) => take(e.target.files)} />
     </button>
@@ -300,15 +296,8 @@ function MeetingPicker<T>({
     return (
       <div className="brain-list-loading" role="status" aria-live="polite">
         <div className="brain-list-status">
-          <BrainSpinner small />
-          <span>
-            {loadingText}
-            <i className="brain-dots" aria-hidden>
-              <b />
-              <b />
-              <b />
-            </i>
-          </span>
+          <Spinner size={18} />
+          <span>{loadingText}</span>
         </div>
         <ul className="brain-skel" aria-hidden>
           {[0, 1, 2, 3, 4].map((i) => (

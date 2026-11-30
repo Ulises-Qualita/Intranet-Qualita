@@ -3,8 +3,10 @@
 import Link from "next/link";
 import { useState } from "react";
 import { Icon } from "@/components/icons";
+import type { AdStatus } from "@/lib/ad-status";
 import type { AdStats } from "@/lib/data";
 import { dollars, integer, money } from "@/lib/format";
+import { AdStatusPill } from "../meta/ad-status-pill";
 
 // Cuántos anuncios se ven antes de pedir el resto.
 const PREVIEW = 4;
@@ -19,11 +21,15 @@ export function AdsTable({
   base,
   query,
   showWon = true,
+  statuses,
 }: {
   ads: AdStats[];
   base: string;
   query: string;
   showWon?: boolean;
+  // Estado en Meta por nombre de anuncio; null si no se puede ver Meta. Los que no
+  // están (Google Ads, sin entrega en el período) van con "—".
+  statuses: Record<string, AdStatus> | null;
 }) {
   const [expanded, setExpanded] = useState(false);
   const visible = expanded ? ads : ads.slice(0, PREVIEW);
@@ -36,6 +42,7 @@ export function AdsTable({
           <thead>
             <tr>
               <th>Anuncio</th>
+              {statuses && <th>Estado</th>}
               <th>Leads</th>
               {showWon && (
                 <>
@@ -56,6 +63,7 @@ export function AdsTable({
                       <b>{ad.name}</b>
                     </Link>
                   </td>
+                  {statuses && <td>{Object.hasOwn(statuses, ad.name) ? <AdStatusPill status={statuses[ad.name]} /> : "—"}</td>}
                   <td className="num">{integer(ad.leads)}</td>
                   {showWon && (
                     <>

@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, useTransition } from "react";
 import { Icon, type IconName } from "./icons";
+import { Busy } from "./loader";
 
 // Botones de acción de una fila (Abrir, Editar, Borrar…): siempre con ícono y
 // borde, nunca texto plano. `danger` para borrar. Usarlos en toda acción nueva.
@@ -63,7 +64,7 @@ export function ConfirmDialog({
   title,
   children,
   confirmLabel,
-  pendingLabel = "Borrando…",
+  pendingLabel = "Borrando",
   icon = "trash",
   danger = true,
   onConfirm,
@@ -123,7 +124,7 @@ export function ConfirmDialog({
             Cancelar
           </button>
           <button type="button" className={danger ? "btn-danger" : "btn-secondary btn-primary"} onClick={confirm} disabled={pending}>
-            {pending ? pendingLabel : confirmLabel}
+            {pending ? <Busy>{pendingLabel}</Busy> : confirmLabel}
           </button>
         </div>
       </div>

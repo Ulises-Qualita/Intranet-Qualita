@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import type { GscSite } from "@/lib/search-console";
 import { connectSearchConsoleSite, setIntegration } from "../../../actions";
+import { Busy } from "@/components/loader";
 
 const PERMISSIONS: Record<string, string> = {
   siteOwner: "propietario",
@@ -100,7 +101,7 @@ export function SitePicker({
 
       <div className="form-actions">
         <button type="submit" className="connect-btn" disabled={pending || !siteUrl}>
-          {pending ? "Vinculando…" : "Vincular esta propiedad"}
+          {pending ? <Busy>Vinculando</Busy> : "Vincular esta propiedad"}
         </button>
       </div>
     </form>
@@ -124,7 +125,7 @@ export function DisconnectSearchConsoleButton({ clientId }: { clientId: string }
           })
         }
       >
-        {pending ? "Desvinculando…" : "Desvincular propiedad"}
+        {pending ? <Busy>Desvinculando</Busy> : "Desvincular propiedad"}
       </button>
       {error && <p className="form-error">{error}</p>}
     </>

@@ -1,3 +1,4 @@
+import { type AdStatus, mainAdStatus } from "@/lib/ad-status";
 import { StageBars } from "@/components/charts";
 import { RangePicker } from "@/components/range-picker";
 import { SyncStatus } from "@/components/sync-status";
@@ -98,6 +99,14 @@ export async function CrmView({
   // El CRM puede guardar el anuncio con un nombre corto: se pasa al nombre de Meta
   // para que la tabla y los videos crucen con lo que muestra la solapa META.
   const ads = campaigns ? withMetaAdNames(crmAds, campaigns.flatMap((cp) => cp.ads)) : crmAds;
+  // Estado de cada anuncio en Meta, por nombre (activo si alguna copia lo está).
+  const adStatuses: Record<string, AdStatus> | null = campaigns && {};
+  if (adStatuses) {
+    for (const ad of campaigns?.flatMap((cp) => cp.ads) ?? []) {
+      const name = ad.name.trim();
+      adStatuses[name] = mainAdStatus([ad.delivery, adStatuses[name] ?? ad.delivery]) ?? ad.delivery;
+    }
+  }
   const periodo = range.label;
   // Oportunidades por origen: Meta y Google Ads con lo que reporta cada plataforma.
   const sourceRows = sourcesWithAdLeads(
@@ -389,7 +398,7 @@ export async function CrmView({
               {ads.length === 0 ? (
                 <EmptyState label="Sin datos">Ninguna oportunidad del período tiene el anuncio cargado en el CRM.</EmptyState>
               ) : (
-                <AdsTable ads={ads} base={base} query={periodQuery(range)} showWon={!salesOff} />
+                <AdsTable ads={ads} base={base} query={periodQuery(range)} showWon={!salesOff} statuses={adStatuses} />
               )}
             </Card>
           </div>

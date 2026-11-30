@@ -2,6 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { setCrmSalesOff } from "../../../actions";
+import { Busy } from "@/components/loader";
 
 // Para clientes que registran las ventas fuera del CRM (Amarante: en Notion). Con
 // la opción activa, nada del CRM cuenta como venta y los montos quedan vacíos. En
@@ -61,7 +62,7 @@ export function SalesOff({
             })
           }
         >
-          {pending ? "Guardando y releyendo…" : "Guardar"}
+          {pending ? <Busy>Guardando y releyendo</Busy> : "Guardar"}
         </button>
         {state.error && <span className="form-error">{state.error}</span>}
         {state.ok && !pending && <span className="form-ok">Guardado.</span>}

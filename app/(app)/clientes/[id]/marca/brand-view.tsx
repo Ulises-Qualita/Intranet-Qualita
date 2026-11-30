@@ -24,6 +24,7 @@ import { type BoardFile, type BoardFont, BrandBoard } from "./brand-board";
 import { driveConfigured } from "@/lib/drive";
 import { DriveFoldersButton, DriveRefreshButton } from "./brand-drive-ui";
 import { DeleteBookButton, EditBrandButton, ExtractButton, PdfUploader } from "./brand-ui";
+import { Busy } from "@/components/loader";
 
 // Manual de marca de un cliente: resuelve los datos (fuentes, URLs firmadas) y
 // dibuja el tablero interactivo (brand-board.tsx). La usan el equipo
@@ -211,7 +212,7 @@ function AdminBar({ c, book, data, pdfView }: { c: Client; book: BrandBook | und
           <span>Sin PDF</span>
         )}
         {data.drive && <span>Drive · actualizado el {shortDate(data.drive.syncedAt.slice(0, 10))}</span>}
-        {book?.status === "extrayendo" && <span className="bh-admin-status">Leyendo el manual…</span>}
+        {book?.status === "extrayendo" && <span className="bh-admin-status"><Busy>Leyendo el manual</Busy></span>}
         {book?.status === "sin_extraer" && book.hasPdf && !book.data && <span className="bh-admin-status">Falta leerlo</span>}
       </div>
       <div className="bh-admin-actions">

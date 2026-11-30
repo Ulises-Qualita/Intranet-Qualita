@@ -5,6 +5,7 @@ import { Icon } from "@/components/icons";
 import type { MetaAd } from "@/lib/data";
 import type { AdPreview } from "@/lib/meta";
 import { loadAdPreview } from "./actions";
+import { Busy } from "@/components/loader";
 
 type Ad = Pick<MetaAd, "name" | "externalId" | "creative">;
 
@@ -94,7 +95,7 @@ export function AdThumb({ ad, clientSlug, size = "sm" }: { ad: Ad; clientSlug: s
           ) : (
             <div className="preview-loading" role="status">
               <div className="skel" />
-              <span>Cargando vista previa…</span>
+              <Busy brand>Cargando vista previa</Busy>
             </div>
           )}
         </div>

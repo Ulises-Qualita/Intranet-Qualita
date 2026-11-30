@@ -4,6 +4,7 @@ import { useState } from "react";
 import { GoogleIcon } from "@/components/icons";
 import { ALLOWED_DOMAIN } from "@/lib/auth-shared";
 import { createClient } from "@/lib/supabase/client";
+import { Busy } from "@/components/loader";
 
 export function GoogleButton() {
   const [loading, setLoading] = useState(false);
@@ -30,7 +31,7 @@ export function GoogleButton() {
     <>
       <button type="button" className="google-btn" onClick={signIn} disabled={loading}>
         <GoogleIcon />
-        {loading ? "Redirigiendo…" : "Continuar con Google"}
+        {loading ? <Busy>Redirigiendo</Busy> : "Continuar con Google"}
       </button>
       {error && <p className="login-err">{error}</p>}
     </>

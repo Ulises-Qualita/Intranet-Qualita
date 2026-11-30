@@ -7,15 +7,16 @@ import { Icon } from "@/components/icons";
 import { BRAND_SLOTS, type BrandDriveSlots, type BrandSlot } from "@/lib/brand-shared";
 import { type DriveLevel, brandSlotParent, browseBrandDrive, detectBrandFolders } from "./actions";
 import { runExtraction } from "./brand-ui";
+import { Busy, Loading, Working } from "@/components/loader";
 
 // Carpetas de Drive del manual: se elige cada parte por separado, o la carpeta
 // "Manual de marca" entera y se proponen solas para revisarlas.
 
 type Step = "drive" | "leyendo" | "recortando";
 const STEP_LABEL: Record<Step, string> = {
-  drive: "Trayendo los archivos de Drive…",
-  leyendo: "Claude está leyendo el manual…",
-  recortando: "Sacando del PDF lo que no está en las carpetas…",
+  drive: "Trayendo los archivos de Drive",
+  leyendo: "Claude está leyendo el manual",
+  recortando: "Sacando del PDF lo que no está en las carpetas",
 };
 
 // Trae los archivos y, si el PDF es nuevo o cambió, lo lee.
@@ -57,7 +58,7 @@ export function DriveRefreshButton({ clientSlug }: { clientSlug: string }) {
           router.refresh();
         }}
       >
-        {step ? STEP_LABEL[step] : "Actualizar desde Drive"}
+        {step ? <Busy>{STEP_LABEL[step]}</Busy> : "Actualizar desde Drive"}
       </ActionButton>
       {error && <p className="form-error brand-inline-error">{error}</p>}
     </>
@@ -209,7 +210,7 @@ function FoldersDialog({ clientId, clientSlug, slots: initial, onClose }: Button
                 );
               })}
             </ul>
-            {step && <p className="bd-busy">{STEP_LABEL[step]} Puede tardar unos minutos: no cierres esta pestaña.</p>}
+            {step && <Working title={STEP_LABEL[step]}>Puede tardar unos minutos: no cierres esta pestaña.</Working>}
           </>
         )}
         {error && <p className="form-error">{error}</p>}
@@ -219,7 +220,7 @@ function FoldersDialog({ clientId, clientSlug, slots: initial, onClose }: Button
               Cancelar
             </button>
             <button type="button" className="connect-btn" onClick={() => void save()} disabled={!!step || (!any && !had)}>
-              {step ? "Cargando…" : any || !had ? "Guardar y cargar" : "Desvincular"}
+              {step ? <Busy>Cargando</Busy> : any || !had ? "Guardar y cargar" : "Desvincular"}
             </button>
           </div>
         )}
@@ -316,7 +317,7 @@ function Browser({
           Se toma <b>todo lo que tiene adentro</b>, también sus subcarpetas. No hace falta elegirlas una por una.
         </p>
       )}
-      {!state && <p className="muted">Leyendo Drive…</p>}
+      {!state && <Loading rows={4}>Leyendo Drive</Loading>}
       {state && "error" in state && <p className="form-error">{state.error}</p>}
       {level &&
         (level.folders.length || (pdf && level.pdfs.length) ? (
@@ -355,7 +356,7 @@ function Browser({
         </button>
         {!pdf && (
           <button type="button" className="connect-btn" disabled={busy || !here} onClick={() => here && choose(here)}>
-            {busy ? "Buscando…" : here ? `Elegir «${here.name}»` : "Entrá a una carpeta"}
+            {busy ? <Busy>Buscando</Busy> : here ? `Elegir «${here.name}»` : "Entrá a una carpeta"}
           </button>
         )}
       </div>

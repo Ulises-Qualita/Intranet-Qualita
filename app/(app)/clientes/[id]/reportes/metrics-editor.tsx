@@ -11,6 +11,7 @@ import type {
   Num,
   ReportMetrics,
 } from "@/lib/report/metrics";
+import { Busy } from "@/components/loader";
 
 // Los números de un reporte para revisarlos o corregirlos: los que Claude sacó
 // de un reporte cargado a mano, o los guardados de cualquier reporte. Son los que
@@ -360,7 +361,7 @@ export function MetricsEditor({
             Cancelar
           </button>
           <button type="button" className="btn-secondary btn-primary" onClick={save} disabled={pending || !since || !until}>
-            {pending ? "Guardando…" : saveLabel}
+            {pending ? <Busy>Guardando</Busy> : saveLabel}
           </button>
         </div>
       </div>

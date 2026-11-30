@@ -2,6 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { setCrmWonStages } from "../../../actions";
+import { Busy } from "@/components/loader";
 
 // Qué etapas del CRM significan "venta cerrada". Va aparte de las credenciales
 // porque se ajusta seguido: el pipeline de cada cliente sigue después del cierre
@@ -46,7 +47,7 @@ export function WonStages({
             })
           }
         >
-          {pending ? "Guardando y releyendo…" : "Guardar etapas"}
+          {pending ? <Busy>Guardando y releyendo</Busy> : "Guardar etapas"}
         </button>
         {state.error && <span className="form-error">{state.error}</span>}
         {state.ok && !pending && <span className="form-ok">Guardado.</span>}

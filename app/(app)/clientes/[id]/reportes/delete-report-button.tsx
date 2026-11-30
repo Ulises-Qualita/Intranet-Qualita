@@ -3,6 +3,7 @@
 import { useState, useTransition } from "react";
 import { Icon } from "@/components/icons";
 import { deleteReport } from "./actions";
+import { Busy } from "@/components/loader";
 
 // Dos pasos en vez de confirm(): el primer clic pide confirmar en el mismo lugar.
 export function DeleteReportButton({ clientSlug, id }: { clientSlug: string; id: string }) {
@@ -22,7 +23,7 @@ export function DeleteReportButton({ clientSlug, id }: { clientSlug: string; id:
       }}
     >
       <Icon name="trash" size={16} />
-      <span>{pending ? "Borrando…" : armed ? "¿Seguro?" : "Borrar"}</span>
+      <span>{pending ? <Busy>Borrando</Busy> : armed ? "¿Seguro?" : "Borrar"}</span>
     </button>
   );
 }

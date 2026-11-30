@@ -1,6 +1,7 @@
 import { unstable_cache } from "next/cache";
 import { cache } from "react";
 import { initialsOf, type Profile } from "./auth-shared";
+import { type AdStatus, isAdStatus, mainAdStatus } from "./ad-status";
 import type { ClientStatus } from "./client-status";
 import { type CrmExclusion, isCrmExclusion } from "./crm-shared";
 import { type HiddenTabs, parseHiddenTabs } from "./client-tabs";
@@ -465,6 +466,8 @@ export type MetaAd = {
   externalId: string | null;
   // Tipo y miniatura del creativo; null si todavía no se sincronizó.
   creative: AdCreativeInfo | null;
+  // Estado actual en Meta; sin sincronizar, el del último día con entrega.
+  delivery: AdStatus;
 };
 
 export type AdCreativeInfo = { type: "video" | "image" | "other"; thumbnail: string | null };
@@ -473,18 +476,21 @@ export type MetaCampaign = MetaAd & { ads: MetaAd[] };
 
 // Creativos de los anuncios del cliente (los escribe lib/meta-sync.ts). Si la
 // tabla todavía no existe, la vista sigue sin miniaturas en vez de romperse.
-async function getMetaCreatives(clientId: string): Promise<Map<string, AdCreativeInfo>> {
+async function getMetaCreatives(clientId: string): Promise<Map<string, AdCreativeInfo & { delivery: AdStatus | null }>> {
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("intranet_meta_creatives")
-    .select("ad_external_id, creative_type, thumbnail_url")
+    // Con "*" la vista no se rompe si todavía falta la columna delivery_status.
+    .select("*")
     .eq("client_id", clientId)
-    .returns<{ ad_external_id: string; creative_type: AdCreativeInfo["type"]; thumbnail_url: string | null }[]>();
+    .returns<
+      { ad_external_id: string; creative_type: AdCreativeInfo["type"]; thumbnail_url: string | null; delivery_status?: string | null }[]
+    >();
   if (error && !isMissingTable(error)) throw error;
-  return new Map((data ?? []).map((c) => [c.ad_external_id, { type: c.creative_type, thumbnail: c.thumbnail_url }]));
+  return new Map((data ?? []).map((c) => [c.ad_external_id, { type: c.creative_type, thumbnail: c.thumbnail_url, delivery: isAdStatus(c.delivery_status) ? c.delivery_status : null }]));
 }
 
-type MetaAdRow = Omit<MetaAd, "externalId" | "creative"> & {
+type MetaAdRow = Omit<MetaAd, "externalId" | "creative" | "delivery"> & {
   ad_external_id: string | null;
   campaign_external_id: string | null;
   campaign_name: string | null;
@@ -546,6 +552,7 @@ export async function getMetaCampaigns(clientId: string, period: Period | number
         as_of: row.as_of,
         externalId: null,
         creative: null,
+        delivery: "pausado",
         ads: [],
       };
       campaigns.set(campaignId, campaign);
@@ -553,10 +560,12 @@ export async function getMetaCampaigns(clientId: string, period: Period | number
 
     let ad = ads.get(adId);
     if (!ad) {
+      const creative = (row.ad_external_id && creatives.get(row.ad_external_id)) || null;
+      const delivery: AdStatus = creative?.delivery ?? (row.status === "activo" ? "activo" : "pausado");
       ad = {
         id: adId,
         name: row.name,
-        status: row.status,
+        status: delivery === "activo" ? "activo" : "pausado",
         spend: 0,
         leads: 0,
         clicks: 0,
@@ -564,7 +573,8 @@ export async function getMetaCampaigns(clientId: string, period: Period | number
         revenue: 0,
         as_of: row.as_of,
         externalId: row.ad_external_id,
-        creative: (row.ad_external_id && creatives.get(row.ad_external_id)) || null,
+        creative: creative && { type: creative.type, thumbnail: creative.thumbnail },
+        delivery,
       };
       ads.set(adId, ad);
       campaign.ads.push(ad);
@@ -572,7 +582,7 @@ export async function getMetaCampaigns(clientId: string, period: Period | number
 
     addTotals(ad, row);
     addTotals(campaign, row);
-    if (ad.status === "activo") campaign.status = "activo";
+    if (ad.status === "activo") campaign.status = campaign.delivery = "activo";
   }
 
   const bySpend = (a: MetaAd, b: MetaAd) => b.spend - a.spend;
@@ -1233,6 +1243,8 @@ export async function getClarityPages(clientId: string, days = 30): Promise<Clar
 
 export type VideoPerformance = {
   ad: MetaAd;
+  // Estado en Meta (activo si alguna copia lo está).
+  delivery: AdStatus;
   // Resultados según el CRM (oportunidades que traen este anuncio cargado).
   crmLeads: number;
   won: number;
@@ -1277,6 +1289,7 @@ function videoPerformance(campaigns: MetaCampaign[], crmAds: AdStats[]): VideoPe
     const name = ad.name.trim();
     const v = byName.get(name) ?? {
       ad,
+      delivery: ad.delivery,
       crmLeads: 0,
       won: 0,
       ticketTotal: 0,
@@ -1287,6 +1300,7 @@ function videoPerformance(campaigns: MetaCampaign[], crmAds: AdStats[]): VideoPe
       impressions: 0,
     };
     if (ad.spend > v.ad.spend) v.ad = ad;
+    v.delivery = mainAdStatus([v.delivery, ad.delivery]) ?? ad.delivery;
     v.spend += ad.spend;
     v.metaLeads += ad.leads;
     v.clicks += ad.clicks;

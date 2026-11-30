@@ -6,6 +6,7 @@ import { openPicker } from "@/components/custom-range";
 import { Icon } from "@/components/icons";
 import type { ReportEvent } from "@/app/api/reportes/route";
 import type { ReportStep } from "@/lib/report/generate";
+import { Skeleton, Spinner } from "@/components/loader";
 
 // Resta días a una fecha YYYY-MM-DD sin pasar por la zona horaria local.
 const shift = (iso: string, days: number) => {
@@ -243,7 +244,7 @@ export function ReportForm({
       >
         <div className="modal-card report-run">
           <div className={`modal-ico report-run-ico${run?.state === "error" ? " err" : ""}`}>
-            <Icon name={run?.state === "done" ? "check" : run?.state === "error" ? "close" : "sparkles"} />
+            {running ? <Spinner size={28} /> : <Icon name={run?.state === "done" ? "check" : run?.state === "error" ? "close" : "sparkles"} />}
           </div>
           <h2 id="report-run-title">
             {run?.state === "done" ? "Reporte listo" : run?.state === "error" ? "No se pudo generar" : "Generando el reporte"}
@@ -264,11 +265,11 @@ export function ReportForm({
           {(run?.thinking || (run?.state === "running" && run.step === "claude")) && (
             <div className="report-thinking">
               <div className="report-thinking-head">
-                {running && <i />}
+                {running && <Spinner size={13} brand />}
                 {running ? "Claude está pensando" : "Cómo lo pensó Claude"}
               </div>
               <div ref={thinkingBox} className="report-thinking-text">
-                {run?.thinking || "…"}
+                {run?.thinking || <Skeleton rows={3} />}
               </div>
             </div>
           )}

@@ -61,6 +61,13 @@ export const BRAIN_AREAS: BrainArea[] = [
     icon: "compass",
     feeds: ["Diagnósticos", "Planes anuales", "Propuestas"],
   },
+  {
+    key: "tracking",
+    name: "Tracking",
+    description: "Cómo medimos: eventos, píxeles, UTM y conversiones.",
+    icon: "funnel",
+    feeds: ["Planes de medición", "Nomenclaturas y UTM", "Auditorías de eventos"],
+  },
 ];
 
 export const brainArea = (key: string) => BRAIN_AREAS.find((a) => a.key === key) ?? null;

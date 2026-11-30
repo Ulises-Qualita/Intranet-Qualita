@@ -90,17 +90,25 @@ function fiber(row: number, rows: number, side: "left" | "right") {
   return { path, signal, start, roots, tips };
 }
 
+// Con cantidad impar de áreas, la última va debajo del cerebro: una fibra corta
+// de la tarjeta (top en .brain-card.bottom, globals.css) a la base del dibujo.
+const BOTTOM = { path: "M800 672 C800 640 786 625 786 590", start: [800, 672] as Pt };
+function bottomFiber() {
+  return { path: BOTTOM.path, signal: BOTTOM.path, start: BOTTOM.start, roots: "", tips: [] as Pt[] };
+}
+
 export function BrainMap({ areas, base }: { areas: { area: BrainArea; sources: number }[]; base: string }) {
   const [hover, setHover] = useState<string | null>(null);
-  const rows = Math.ceil(areas.length / 2);
+  const rows = Math.floor(areas.length / 2);
   const placed = areas.map((a, i) => {
+    if (areas.length % 2 === 1 && i === areas.length - 1) return { ...a, side: "bottom" as const, row: 0, n: bottomFiber() };
     const side = (i % 2 === 0 ? "left" : "right") as "left" | "right";
     const row = Math.floor(i / 2);
     return { ...a, side, row, n: fiber(row, rows, side) };
   });
 
   return (
-    <div className={`brain-map${hover ? " is-hover" : ""}`}>
+    <div className={`brain-map${areas.length % 2 ? " odd" : ""}${hover ? " is-hover" : ""}`}>
       <svg className="brain-links" viewBox={`0 ${VIEW.y} ${W} ${VIEW.h}`} aria-hidden="true">
         <defs>
           <linearGradient id="bn-grad" x1="0" y1="0" x2="1" y2="1">
@@ -141,7 +149,7 @@ export function BrainMap({ areas, base }: { areas: { area: BrainArea; sources: n
             key={area.key}
             href={`${base}/${area.key}`}
             className={`brain-card ${side}`}
-            style={{ top: `${((cardY(row, rows) - VIEW.y) / VIEW.h) * 100}%` }}
+            style={side === "bottom" ? undefined : { top: `${((cardY(row, rows) - VIEW.y) / VIEW.h) * 100}%` }}
             onMouseEnter={() => setHover(area.key)}
             onMouseLeave={() => setHover(null)}
             onFocus={() => setHover(area.key)}

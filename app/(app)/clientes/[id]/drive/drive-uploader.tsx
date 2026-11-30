@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { Icon } from "@/components/icons";
 import { createDriveUpload } from "./actions";
+import { Busy } from "@/components/loader";
 
 type Upload = { key: string; name: string; progress: number; error: string | null; done: boolean };
 
@@ -95,7 +96,7 @@ export function DriveUploader({ slug, folderId, folderName }: { slug: string | n
     <>
       <button type="button" className="btn-secondary" onClick={() => input.current?.click()} disabled={busy}>
         <Icon name="upload" size={15} strokeWidth={2} />
-        {busy ? "Subiendo…" : "Subir archivos"}
+        {busy ? <Busy>Subiendo</Busy> : "Subir archivos"}
       </button>
       <input
         ref={input}
@@ -111,7 +112,7 @@ export function DriveUploader({ slug, folderId, folderName }: { slug: string | n
       {uploads.length > 0 && (
         <div className="drive-uploads" role="status">
           <div className="drive-uploads-h">
-            <b>{busy ? "Subiendo archivos" : "Subida terminada"}</b>
+            <b>{busy ? <Busy brand>Subiendo archivos</Busy> : "Subida terminada"}</b>
             {!busy && (
               <button type="button" className="icon-btn" onClick={() => setUploads([])} aria-label="Cerrar">
                 <Icon name="close" size={15} />

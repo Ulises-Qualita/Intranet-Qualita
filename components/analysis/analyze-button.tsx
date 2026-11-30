@@ -7,6 +7,7 @@ import { Icon } from "@/components/icons";
 import type { AnalysisEvent } from "@/app/api/analisis/route";
 import type { AnalysisStep } from "@/lib/analysis/generate";
 import type { Platform } from "@/lib/analysis/shared";
+import { Spinner } from "@/components/loader";
 
 const STEPS: { step: AnalysisStep; label: string }[] = [
   { step: "datos", label: "Leyendo la configuración y el rendimiento de la cuenta" },
@@ -100,7 +101,7 @@ export function AnalyzeButton({
       >
         <div className="modal-card report-run">
           <div className={`modal-ico report-run-ico${run?.state === "error" ? " err" : ""}`}>
-            <Icon name={run?.state === "done" ? "check" : run?.state === "error" ? "close" : "sparkles"} />
+            {running ? <Spinner size={28} /> : <Icon name={run?.state === "done" ? "check" : run?.state === "error" ? "close" : "sparkles"} />}
           </div>
           <h2 id="analysis-run-title">
             {run?.state === "done" ? "Análisis listo" : run?.state === "error" ? "No se pudo analizar" : "Analizando la plataforma"}

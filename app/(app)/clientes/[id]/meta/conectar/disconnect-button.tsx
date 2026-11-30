@@ -2,6 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { setIntegration } from "../../../actions";
+import { Busy } from "@/components/loader";
 
 export function DisconnectMetaButton({ clientId }: { clientId: string }) {
   const [error, setError] = useState<string | null>(null);
@@ -20,7 +21,7 @@ export function DisconnectMetaButton({ clientId }: { clientId: string }) {
           })
         }
       >
-        {pending ? "Desconectando…" : "Desconectar Meta"}
+        {pending ? <Busy>Desconectando</Busy> : "Desconectar Meta"}
       </button>
       {error && <p className="form-error">{error}</p>}
     </>

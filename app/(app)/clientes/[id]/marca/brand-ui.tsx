@@ -27,6 +27,7 @@ import {
   saveBrandData,
   setMainLogo,
 } from "./actions";
+import { Busy, Spinner } from "@/components/loader";
 
 // ---------- Copiar ----------
 
@@ -173,10 +174,10 @@ export function PdfUploader({ clientId, clientSlug, hero }: { clientId: string; 
   }
 
   const busy = step !== "idle";
-  const label = step === "subiendo" ? "Subiendo el PDF…" : step === "leyendo"
-        ? "Claude está leyendo el manual…"
+  const label = step === "subiendo" ? "Subiendo el PDF" : step === "leyendo"
+        ? "Claude está leyendo el manual"
         : step === "logos"
-          ? "Recortando logos y aplicaciones del PDF…"
+          ? "Recortando logos y aplicaciones del PDF"
           : null;
 
   return (
@@ -184,14 +185,14 @@ export function PdfUploader({ clientId, clientSlug, hero }: { clientId: string; 
       {hero ? (
         <button type="button" className="brand-drop-btn" disabled={busy} onClick={() => input.current?.click()}>
           <span className="brand-drop-ico">
-            <Icon name={busy ? "sparkles" : "upload"} size={22} />
+            {busy ? <Spinner size={24} /> : <Icon name="upload" size={22} />}
           </span>
           <b>{label ?? "Subí el manual de marca"}</b>
           <span>{busy ? "Puede tardar un par de minutos. No cierres esta pestaña." : `PDF de hasta ${BRAND_PDF_MAX_LABEL}`}</span>
         </button>
       ) : (
         <ActionButton icon="upload" disabled={busy} onClick={() => input.current?.click()}>
-          {label ?? "Reemplazar PDF"}
+          {label ? <Busy>{label}</Busy> : "Reemplazar PDF"}
         </ActionButton>
       )}
       <input
@@ -235,7 +236,7 @@ export function ExtractButton({ clientSlug, status }: { clientSlug: string; stat
           router.refresh();
         }}
       >
-        {cropping ? "Recortando logos…" : running ? "Leyendo…" : status === "listo" ? "Volver a leer" : "Leer con Claude"}
+        {cropping ? <Busy>Recortando logos</Busy> : running ? <Busy>Leyendo</Busy> : status === "listo" ? "Volver a leer" : "Leer con Claude"}
       </ActionButton>
       {error && <p className="form-error brand-inline-error">{error}</p>}
     </>
@@ -263,7 +264,7 @@ export function AssetUploader({ clientId, kind, label }: { clientId: string; kin
   return (
     <div className="brand-uploader">
       <ActionButton icon="upload" disabled={!!uploading} onClick={() => input.current?.click()} title={meta.hint}>
-        {uploading ? `Subiendo ${uploading}…` : (label ?? "Subir archivos")}
+        {uploading ? <Busy>Subiendo {uploading}</Busy> : (label ?? "Subir archivos")}
       </ActionButton>
       <input
         ref={input}
@@ -293,7 +294,7 @@ export function DeleteApplicationButton({ clientId, index, name }: { clientId: s
         <ConfirmDialog
           title={`¿Quitar "${name}"?`}
           confirmLabel="Sí, quitar"
-          pendingLabel="Quitando…"
+          pendingLabel="Quitando"
           onConfirm={() => deleteBrandApplication(clientId, index)}
           onClose={() => setOpen(false)}
         >
@@ -585,7 +586,7 @@ function BrandEditor({ clientId, data, onClose }: { clientId: string; data: Bran
               Cancelar
             </button>
             <button type="submit" className="connect-btn" disabled={pending}>
-              {pending ? "Guardando…" : "Guardar"}
+              {pending ? <Busy>Guardando</Busy> : "Guardar"}
             </button>
           </div>
         </form>
@@ -611,7 +612,7 @@ export function MainLogoButton({ clientId, id }: { clientId: string; id: string 
           })
         }
       >
-        {pending ? "Guardando…" : "Marcar como principal"}
+        {pending ? <Busy>Guardando</Busy> : "Marcar como principal"}
       </ActionButton>
       {error && <p className="form-error brand-inline-error">{error}</p>}
     </>

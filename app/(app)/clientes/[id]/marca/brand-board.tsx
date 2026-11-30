@@ -9,6 +9,7 @@ import { ActionButton } from "@/components/actions";
 import { saveHierarchyTexts, setResourceCategory } from "./actions";
 import { ApplicationsFromPdf, LogoFromPdf, extractApplications, saveApplicationsFromPdf } from "./logo-from-pdf";
 import { type LogoTone, bestBackground, readability, useLogoTones } from "./logo-tone";
+import { Busy, Loading, Spinner } from "@/components/loader";
 
 // Manual de marca como tablero (bento). Pedido del usuario: "más UX/UI, más
 // interactivo, que no parezca un documento"; se probó también una estructura
@@ -488,8 +489,8 @@ export function BrandBoard(props: BoardProps) {
           hasExamples && (
             <button type="button" className="bb-tile bb-examples" style={spanStyle(S.examples, order++)} onClick={() => open("ejemplos")}>
               <span className="bb-logo-hint">
-                <Icon name="sparkles" size={13} strokeWidth={2} />
-                {appsPending ? "Sacando las aplicaciones del PDF…" : "Sin aplicaciones en el manual"}
+                {!appsPending && <Icon name="sparkles" size={13} strokeWidth={2} />}
+                {appsPending ? <Busy>Sacando las aplicaciones del PDF</Busy> : "Sin aplicaciones en el manual"}
               </span>
               <TileLabel icon="sparkles">Aplicaciones</TileLabel>
             </button>
@@ -525,9 +526,9 @@ export function BrandBoard(props: BoardProps) {
 
       {updating && (
         <div className="bb-updating" role="status">
-          <span className="bb-updating-dot" aria-hidden />
+          <Spinner size={22} brand />
           <span>
-            <b>Actualizando las piezas del manual…</b>
+            <b>Actualizando las piezas del manual</b>
             Tarda uno o dos minutos. No cierres ni recargues la página.
           </span>
         </div>
@@ -1253,7 +1254,7 @@ function TonePanel({
           </figure>
         </section>
       ) : (
-        examplesPending && <p className="bb-voice-wait">Armando ejemplos de cómo habla la marca…</p>
+        examplesPending && <Loading rows={2}>Armando ejemplos de cómo habla la marca</Loading>
       )}
 
       {(voice.dos.length > 0 || voice.donts.length > 0) && (
@@ -1368,7 +1369,7 @@ function HierarchyPanel({
           {editing ? (
             <>
               <ActionButton icon="check" disabled={pending} onClick={() => save(draft)}>
-                {pending ? "Guardando…" : "Guardar textos"}
+                {pending ? <Busy>Guardando</Busy> : "Guardar textos"}
               </ActionButton>
               <ActionButton icon="close" disabled={pending} onClick={() => setEditing(false)}>
                 Cancelar
@@ -1703,7 +1704,7 @@ function StylePanel({
           )}
         </div>
       </div>
-      {pending && !shots.length && <p className="bb-hint bb-sx-pending">Buscando las muestras de estilo en el PDF…</p>}
+      {pending && !shots.length && <div className="bb-sx-pending"><Loading>Buscando las muestras de estilo en el PDF</Loading></div>}
       {zoom && zoom.list[zoom.index] && (
         <Lightbox
           items={zoom.list.map((x) => ({ ...x, group: x.kind === "estilo" ? "Estilo visual" : groupOf(x) }))}

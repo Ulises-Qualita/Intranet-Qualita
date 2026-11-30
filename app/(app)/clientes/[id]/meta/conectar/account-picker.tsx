@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import type { Portfolio } from "@/lib/meta";
 import { connectMetaAccount } from "../../../actions";
+import { Busy } from "@/components/loader";
 
 export function AccountPicker({
   clientId,
@@ -91,7 +92,7 @@ export function AccountPicker({
 
       <div className="form-actions">
         <button type="submit" className="connect-btn" disabled={pending || !accountId}>
-          {pending ? "Conectando…" : "Conectar esta cuenta"}
+          {pending ? <Busy>Conectando</Busy> : "Conectar esta cuenta"}
         </button>
       </div>
     </form>

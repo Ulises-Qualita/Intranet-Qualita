@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { connectGoogleAdsAccount, setIntegration } from "../../../actions";
+import { Busy } from "@/components/loader";
 
 export function ChooseAccountButton({
   clientId,
@@ -38,7 +39,7 @@ export function ChooseAccountButton({
           })
         }
       >
-        {pending ? "Vinculando…" : `Elegir «${accountName}»`}
+        {pending ? <Busy>Vinculando</Busy> : `Elegir «${accountName}»`}
       </button>
       {error && <p className="form-error">{error}</p>}
     </>
@@ -62,7 +63,7 @@ export function DisconnectAdsButton({ clientId }: { clientId: string }) {
           })
         }
       >
-        {pending ? "Desvinculando…" : "Desvincular cuenta"}
+        {pending ? <Busy>Desvinculando</Busy> : "Desvincular cuenta"}
       </button>
       {error && <p className="form-error">{error}</p>}
     </>

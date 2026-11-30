@@ -171,6 +171,11 @@ No hay framework de tests configurado todavía.
 - Acciones de fila (Editar, Borrar, Abrir…): `ActionButton` de `components/actions.tsx`
   (ícono + texto, con borde; `danger` para borrar), nunca links de texto. Confirmar
   con `ConfirmDialog` del mismo archivo, nunca `window.confirm` (pedido del usuario).
+- Loaders (pedido del usuario, 2026-11-30: "nunca puede aparecer un loader de texto con
+  … al final"): siempre `components/loader.tsx`. `Busy` en botones y líneas (reemplaza al
+  ícono), `Loading` para un bloque que se lee (con líneas esqueleto), `Working` para un
+  proceso largo, `Spinner` suelto. El texto va sin puntos suspensivos ni puntos animados;
+  `pendingLabel` de `ConfirmDialog`, también.
 - Modales: todo lo que scrollea dentro de un `<dialog class="modal">` lleva la barra
   de scroll con el estilo de Qualita (fina, colores de la intranet, sin carril), por
   regla general en globals.css (`.modal *::-webkit-scrollbar`, junto a la del manual

@@ -9,6 +9,7 @@ import { BRAND_BUCKET, type BrandApplication, type LogoSource } from "@/lib/bran
 import { createClient } from "@/lib/supabase/client";
 import { createBrandUpload, saveBrandApplications } from "./actions";
 import { uploadFile } from "./brand-ui";
+import { Busy, Spinner } from "@/components/loader";
 
 // Sacar el logo del PDF del manual: Claude marca en qué página y en qué parte está
 // cada versión (data.logo.sources, al leer el manual o con /api/marca/logos), el
@@ -491,7 +492,7 @@ export function ApplicationsFromPdf({ clientSlug, label }: { clientSlug: string;
   return (
     <>
       <ActionButton icon="sparkles" disabled={!!busy} onClick={() => void run()}>
-        {busy === "buscando" ? "Buscando en el PDF…" : busy === "recortando" ? "Recortando…" : label}
+        {busy === "buscando" ? <Busy>Buscando en el PDF</Busy> : busy === "recortando" ? <Busy>Recortando</Busy> : label}
       </ActionButton>
       {error && <p className="form-error">{error}</p>}
     </>
@@ -685,9 +686,9 @@ function LogoPicker({
         </div>
 
         {step === "cargando" || step === "buscando" ? (
-          <div className="lp-wait">
-            <Icon name="sparkles" size={22} />
-            <b>{step === "buscando" ? "Claude está buscando el logo en el manual…" : "Abriendo el PDF…"}</b>
+          <div className="lp-wait" role="status">
+            <Spinner size={34} brand />
+            <b>{step === "buscando" ? "Claude está buscando el logo en el manual" : "Abriendo el PDF"}</b>
             {step === "buscando" && <span>Puede tardar un minuto.</span>}
           </div>
         ) : (
@@ -752,7 +753,8 @@ function LogoPicker({
               </div>
             ) : (
               <div className="lp-wait">
-                <b>{items.length ? "Abriendo el PDF…" : "No encontramos el logo en el manual."}</b>
+                {items.length > 0 && <Spinner size={34} brand />}
+                <b>{items.length ? "Abriendo el PDF" : "No encontramos el logo en el manual."}</b>
                 {!items.length && doc && <span>Marcalo a mano con “Marcar otro”.</span>}
               </div>
             )}
@@ -764,7 +766,7 @@ function LogoPicker({
           <span>PNG en alta resolución. Si tenés el SVG o el AI, subilo aparte.</span>
           <button type="button" className="btn-primary" onClick={save} disabled={busy || !kept}>
             <Icon name="download" size={15} strokeWidth={2} />
-            {busy ? "Guardando…" : kept > 1 ? `Guardar ${kept} logos` : "Guardar logo"}
+            {busy ? <Busy>Guardando</Busy> : kept > 1 ? `Guardar ${kept} logos` : "Guardar logo"}
           </button>
         </div>
       </div>

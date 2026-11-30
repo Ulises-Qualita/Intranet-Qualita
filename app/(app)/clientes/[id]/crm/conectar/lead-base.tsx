@@ -2,6 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { setCrmLeadBase } from "../../../actions";
+import { Busy } from "@/components/loader";
 
 // Qué leads cuentan como oportunidad nueva. Lo que se elige acá es lo que solo
 // sabe el equipo: desde cuándo el cliente usa el CRM de verdad y qué etapas son
@@ -58,7 +59,7 @@ export function LeadBase({
             })
           }
         >
-          {pending ? "Guardando y releyendo…" : "Guardar"}
+          {pending ? <Busy>Guardando y releyendo</Busy> : "Guardar"}
         </button>
         {state.error && <span className="form-error">{state.error}</span>}
         {state.ok && !pending && <span className="form-ok">Guardado.</span>}

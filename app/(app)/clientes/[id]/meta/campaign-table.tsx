@@ -6,6 +6,7 @@ import { Pill } from "@/components/ui";
 import type { MetaAd, MetaCampaign } from "@/lib/data";
 import { compact, integer, money, orDash, percent, safeDiv } from "@/lib/format";
 import { AdThumb } from "./ad-preview";
+import { AdStatusPill } from "./ad-status-pill";
 
 const StatusPill = ({ status }: { status: string }) =>
   status === "activo" ? <Pill variant="activo">Activo</Pill> : <Pill variant="pausado">Pausado</Pill>;
@@ -60,9 +61,10 @@ export function CampaignTable({
           {campaigns.map((campaign) => {
             const expanded = open.includes(campaign.id);
             return [
-              <tr key={campaign.id} className="camp-row">
+              // Toda la fila abre y cierra; el botón queda para el teclado y su clic sube hasta acá.
+              <tr key={campaign.id} className="camp-row" onClick={() => toggle(campaign.id)}>
                 <td>
-                  <button type="button" className="camp-toggle" aria-expanded={expanded} onClick={() => toggle(campaign.id)}>
+                  <button type="button" className="camp-toggle" aria-expanded={expanded}>
                     <Icon name="chevron" size={15} strokeWidth={2} className={`chev${expanded ? " on" : ""}`} />
                     <b>{campaign.name}</b>
                     <span className="camp-count">
@@ -85,7 +87,7 @@ export function CampaignTable({
                         </div>
                       </td>
                       <td>
-                        <StatusPill status={ad.status} />
+                        <AdStatusPill status={ad.delivery} />
                       </td>
                       <Numbers row={ad} />
                     </tr>

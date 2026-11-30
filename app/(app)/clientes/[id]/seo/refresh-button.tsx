@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { Icon } from "@/components/icons";
 import { refreshSearchConsole } from "../../actions";
+import { Busy } from "@/components/loader";
 
 // Lo de Search Console se guarda unas horas: esto lo vuelve a leer ahora.
 export function RefreshSearchConsole() {
@@ -28,7 +29,7 @@ export function RefreshSearchConsole() {
         }
       >
         <Icon name="refresh" size={15} strokeWidth={2} />
-        {pending ? "Actualizando…" : "Actualizar"}
+        {pending ? <Busy>Actualizando</Busy> : "Actualizar"}
       </button>
     </>
   );

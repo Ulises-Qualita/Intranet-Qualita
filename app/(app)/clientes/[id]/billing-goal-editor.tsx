@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { Icon } from "@/components/icons";
 import { parseAmount } from "@/lib/billing-goals";
 import { saveBillingGoal } from "../actions";
+import { Busy } from "@/components/loader";
 
 // "Editar objetivo" (solo equipo): el objetivo de facturación en pesos del mes del
 // período. `own` es el cargado para ese mes; `inherited`, el que hereda de un mes
@@ -108,7 +109,7 @@ export function BillingGoalEditor({
                 Cancelar
               </button>
               <button type="submit" className="btn-primary" disabled={pending}>
-                {pending ? "Guardando…" : "Guardar"}
+                {pending ? <Busy>Guardando</Busy> : "Guardar"}
               </button>
             </div>
           </form>

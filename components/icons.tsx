@@ -120,6 +120,13 @@ const PATHS = {
       <path d="M17 5H9.5a3.5 3.5 0 100 7h5a3.5 3.5 0 110 7H6" />
     </>
   ),
+  // Birrete (Biblioteca de skills).
+  graduation: (
+    <>
+      <path d="M2 9.5L12 5l10 4.5L12 14 2 9.5z" />
+      <path d="M6 11.5V16c0 1.4 2.7 3 6 3s6-1.6 6-3v-4.5M22 9.5V15" />
+    </>
+  ),
   bolt: <path d="M13 2L3 14h8l-1 8 10-12h-8l1-8z" />,
   funnel: <path d="M3 4h18l-7 8v6l-4 2v-8L3 4z" />,
   chat: (

@@ -6,6 +6,7 @@ import { UserAvatar } from "@/components/user-avatar";
 import { AREAS, type AreaKey, type Role } from "@/lib/auth-shared";
 import type { TeamMember } from "@/lib/data";
 import { addMember, updateUserAccess } from "./actions";
+import { Busy } from "@/components/loader";
 
 type Patch = { id: string; role?: Role; areas?: Record<AreaKey, boolean>; active?: boolean; jobTitle?: string | null };
 
@@ -25,7 +26,7 @@ function AddMemberForm() {
       <form ref={formRef} action={formAction} className="invite-row">
         <input name="email" type="email" required placeholder="nombre@qualita.studio" autoComplete="off" />
         <button type="submit" className="connect-btn" disabled={pending}>
-          {pending ? "Agregando…" : "Agregar"}
+          {pending ? <Busy>Agregando</Busy> : "Agregar"}
         </button>
       </form>
       {state?.error && <p className="form-error form-msg">{state.error}</p>}

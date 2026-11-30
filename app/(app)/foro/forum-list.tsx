@@ -9,6 +9,7 @@ import { UserAvatar } from "@/components/user-avatar";
 import { relativeTime } from "@/lib/format";
 import { FORUM_STATUSES, kindLabel, statusMeta, type ForumThread } from "@/lib/forum-shared";
 import { addComment, deleteComment, deletePost, setPinned, setStatus } from "./actions";
+import { Busy } from "@/components/loader";
 
 // A partir de acá el detalle se recorta. Se mide por texto y no por altura real
 // para no depender de un efecto que lea el DOM después de pintar.
@@ -162,7 +163,7 @@ export function ForumList({
                 placeholder="Sumá algo, o contá cómo se resolvió…"
               />
               <button type="submit" className="connect-btn" disabled={busy}>
-                {busy ? "Enviando…" : "Responder"}
+                {busy ? <Busy>Enviando</Busy> : "Responder"}
               </button>
             </form>
 

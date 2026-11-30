@@ -128,6 +128,9 @@ paths:
   entonces) y desde ahí los clicks de WEB02 llegan a la web con `ad_name` = "AD 1 -
   Testimonio Depto PH" (WEB02 trajo 83 leads según Meta y ninguno con su nombre en
   el CRM). Puede pasar lo mismo con `..._WEB09` (duplicado de `..._WEB08`).
+  Segundo alias (2026-11-30, elegido por el usuario): `ATP_COC_A1_REMODELACION-FUNCIONALIDAD_CASAJULIAN_V01_WEB08`
+  → `ATP_COC_P01_D02_V01_WEB08` desde 2026-10-20. WEB08 es copia del WEB07 de Casa
+  Julián y WEB09 copia de WEB08: puede llevarse leads o ventas de WEB09.
 - Ventas fuera del CRM: `sales_off` en los secrets del CRM (`salesOutsideCrm()` de
   `lib/crm-sync.ts`; sin efecto si hay `sales_sheet`). Se activa en
   `/clientes/[slug]/crm/conectar` → "Qué cuenta como venta ganada" → "Las ventas no

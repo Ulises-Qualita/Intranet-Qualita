@@ -4,6 +4,7 @@ import { useRef, useState, useTransition } from "react";
 import { Icon } from "@/components/icons";
 import { FORUM_KINDS, type ForumKind } from "@/lib/forum-shared";
 import { createPost } from "./actions";
+import { Busy } from "@/components/loader";
 
 export function NewPost() {
   const dialogRef = useRef<HTMLDialogElement>(null);
@@ -117,7 +118,7 @@ export function NewPost() {
               Cancelar
             </button>
             <button type="submit" className="btn-primary" disabled={pending}>
-              {pending ? "Publicando…" : "Publicar"}
+              {pending ? <Busy>Publicando</Busy> : "Publicar"}
             </button>
           </div>
         </form>

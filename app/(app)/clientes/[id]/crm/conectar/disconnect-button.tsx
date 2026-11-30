@@ -2,6 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { setIntegration } from "../../../actions";
+import { Busy } from "@/components/loader";
 
 export function DisconnectCrmButton({ clientId }: { clientId: string }) {
   const [error, setError] = useState<string | null>(null);
@@ -20,7 +21,7 @@ export function DisconnectCrmButton({ clientId }: { clientId: string }) {
           })
         }
       >
-        {pending ? "Desconectando…" : "Desconectar CRM"}
+        {pending ? <Busy>Desconectando</Busy> : "Desconectar CRM"}
       </button>
       {error && <p className="form-error">{error}</p>}
     </>
