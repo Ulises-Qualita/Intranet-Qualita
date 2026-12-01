@@ -3,7 +3,7 @@
 // Se eligió JSON-RPC y no XML-RPC porque se resuelve con fetch y JSON, sin
 // dependencias. La API key se saca en Odoo desde Preferencias → Seguridad de la
 // cuenta → Nueva clave de API, y vale como contraseña en las llamadas.
-import { parseAmount, type CrmLead } from "./crm-shared";
+import { ARCHIVED_STAGE, parseAmount, type CrmLead } from "./crm-shared";
 
 export type OdooCredentials = {
   url: string;
@@ -277,4 +277,75 @@ export async function getOdooWonDates(
     }
   }
   return won;
+}
+
+// ---------- Cambios de etapa ----------
+
+// Un cambio de etapa, o un archivado (perdida) / recuperación, que en Odoo no mueve
+// la etapa: va como entrada a ARCHIVED_STAGE o salida de ella (to = null).
+export type OdooStageEvent = { id: string; leadId: string | null; from: string | null; to: string | null; at: string };
+
+type TrackingRow = {
+  id: number;
+  create_date: string;
+  field_id: [number, string];
+  old_value_integer: number | false;
+  new_value_integer: number | false;
+  old_value_char: string | false;
+  new_value_char: string | false;
+  mail_message_id: [number, string] | false;
+};
+
+// Una página del historial (mail.tracking.value) desde `since`, del más viejo al más
+// nuevo. El nombre de la etapa es el actual si todavía existe, como en intranet_leads.
+export async function readOdooStageEvents(
+  session: OdooSession,
+  { since, offset, limit }: { since: string | null; offset: number; limit: number },
+): Promise<OdooStageEvent[]> {
+  const [stages, fields] = await Promise.all([
+    query<{ id: number; name: string }[]>(session, "crm.stage", "search_read", [[], ["id", "name"]]),
+    query<{ id: number; name: string }[]>(session, "ir.model.fields", "search_read", [
+      [
+        ["model", "=", "crm.lead"],
+        ["name", "in", ["stage_id", "active"]],
+      ],
+      ["name"],
+    ]),
+  ]);
+  const stageName = new Map(stages.map((s) => [s.id, s.name]));
+  const activeField = fields.find((f) => f.name === "active")?.id;
+
+  const rows = await query<TrackingRow[]>(
+    session,
+    "mail.tracking.value",
+    "search_read",
+    [
+      [
+        ["mail_message_id.model", "=", "crm.lead"],
+        ["field_id", "in", fields.map((f) => f.id)],
+        ...(since ? [["create_date", ">=", since.slice(0, 19).replace("T", " ")]] : []),
+      ],
+      ["create_date", "field_id", "old_value_integer", "new_value_integer", "old_value_char", "new_value_char", "mail_message_id"],
+    ],
+    { order: "id asc", offset, limit },
+  );
+  const messageIds = [...new Set(rows.flatMap((r) => (r.mail_message_id ? [r.mail_message_id[0]] : [])))];
+  const messages = messageIds.length
+    ? await query<{ id: number; res_id: number }[]>(session, "mail.message", "read", [messageIds, ["res_id"]])
+    : [];
+  const leadOf = new Map(messages.map((m) => [m.id, String(m.res_id)]));
+  const nameOf = (id: number | false, label: string | false) => (id && stageName.get(id)) || label || null;
+
+  return rows.map((r) => {
+    const archived = !r.new_value_integer;
+    const isActive = r.field_id[0] === activeField;
+    return {
+      // Con ceros adelante: en la base se ordena como texto.
+      id: String(r.id).padStart(12, "0"),
+      leadId: (r.mail_message_id && leadOf.get(r.mail_message_id[0])) || null,
+      from: isActive ? (archived ? null : ARCHIVED_STAGE) : nameOf(r.old_value_integer, r.old_value_char),
+      to: isActive ? (archived ? ARCHIVED_STAGE : null) : nameOf(r.new_value_integer, r.new_value_char),
+      at: utc(r.create_date),
+    };
+  });
 }

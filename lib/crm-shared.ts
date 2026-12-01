@@ -146,3 +146,7 @@ export function crmExclusions(leads: CrmLead[], base: CrmLeadBase): Map<string, 
   }
   return excluded;
 }
+
+// Etapa con la que el historial guarda una oportunidad archivada en Odoo (perdida):
+// archivar no le cambia la etapa.
+export const ARCHIVED_STAGE = "Perdida (archivada)";

@@ -18,6 +18,8 @@ export const TOOL_LABELS: Record<string, string> = {
   meta_campanas: "Revisando las campañas de Meta",
   crm_resumen: "Leyendo el CRM",
   crm_leads: "Buscando oportunidades en el CRM",
+  crm_atencion: "Midiendo la atención por chat",
+  crm_tiempos_etapas: "Midiendo el tiempo en cada etapa",
   equipo: "Consultando el equipo",
 };
 

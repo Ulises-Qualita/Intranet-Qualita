@@ -29,6 +29,7 @@ import {
 } from "../data";
 import { chatStats, duration, getChatEvents, getChatStart, getStageEvents, replyTurns, stageEntries, turnStats, WORK_HOURS, type ReplyTurn } from "../crm-chats";
 import { noSourceLabel } from "../crm-shared";
+import { leadJourneys, spread, timeByStage, type LeadJourney } from "../crm-stages";
 import { getCrmSecrets, salesOutsideCrm } from "../crm-sync";
 import { localDate, todayISO } from "../format";
 import { customPeriod, lastDays, monthPeriod, type Period } from "../period";
@@ -641,6 +642,155 @@ const crmAtencion: AgentTool = {
   },
 };
 
+// ---------- Tiempo en cada etapa ----------
+
+const MAX_JOURNEYS = 30;
+const CERRADAS = ["ganada", "perdida", "rechazada"];
+
+const spreadOut = (values: number[]) => {
+  const s = spread(values);
+  return s && { promedio: duration(s.mean), mediana: duration(s.median), p90: duration(s.p90) };
+};
+
+const journeyOut = (j: LeadJourney) => ({
+  nombre: j.lead.name,
+  resultado: j.outcome,
+  etapa_actual: j.lead.stage,
+  vendedor: j.lead.owner,
+  origen: j.lead.source,
+  creada: localDate(j.lead.created_at),
+  cerrada: j.closedAt ? localDate(j.closedAt) : null,
+  [j.outcome === "abierta" ? "tiempo_desde_creacion" : "tiempo_hasta_cierre"]: time(j.totalSeconds),
+  ...(j.complete
+    ? {}
+    : { aviso: "Recorrido incompleto: es anterior al historial guardado o no se sabe cuándo cerró. Los tiempos por etapa no son confiables." }),
+  recorrido: j.stays.map((s) => ({
+    etapa: s.stage,
+    desde: localDate(s.from),
+    ...(s.afterClose ? { cierre_o_posterior: true } : { tiempo: j.complete ? duration(s.seconds) : null }),
+  })),
+});
+
+const crmTiemposEtapas: AgentTool = {
+  area: "crm",
+  definition: {
+    name: "crm_tiempos_etapas",
+    description:
+      "Cuánto tiempo estuvo cada oportunidad (lead) del CRM en cada etapa, desde que se creó hasta el cierre (ganada, perdida o rechazada): promedio, mediana y p90 por etapa, duración total del ciclo y el recorrido de cada oportunidad con la fecha en que entró a cada etapa. Usala para historial de etapas, tiempos por etapa, cuellos de botella, cuánto tarda en cerrar una venta o la historia de un lead puntual (`lead`, que ignora el período y los filtros). Las cerradas van por fecha de cierre; \"abierta\" y \"todas\", por fecha de creación. Para tiempos de respuesta del chat usá crm_atencion.",
+    input_schema: {
+      type: "object",
+      properties: {
+        ...CLIENTE_PROP,
+        ...PERIODO_PROP,
+        lead: { type: "string", description: "Nombre de la oportunidad (parcial, sin importar tildes ni mayúsculas) o su id en el CRM." },
+        estado: {
+          type: "string",
+          enum: ["cerradas", ...CERRADAS, "abierta", "todas"],
+          description: "Qué oportunidades medir. Por defecto cerradas (ganadas + perdidas + rechazadas). Para cuánto tarda una venta, ganada.",
+        },
+        vendedor: { type: "string", description: "Nombre del vendedor a cargo." },
+        limite: { type: "number", description: "Máximo de recorridos individuales a devolver. Por defecto 10, tope 30; 0 si solo hacen falta los tiempos por etapa." },
+      },
+      required: ["cliente"],
+    },
+  },
+  run: async (input) => {
+    const client = await findClient(input.cliente);
+    requireIntegration(client, "crm");
+    const [secrets, leads, events] = await Promise.all([getCrmSecrets(client.id), getLeads(client.id), getStageEvents(client.id)]);
+    if (!events?.length) {
+      return { cliente: client.name, aviso: "Todavía no hay historial de etapas sincronizado para este cliente: no se sabe cuánto estuvo cada oportunidad en cada etapa." };
+    }
+
+    const journeys = leadJourneys(leads, events, { wonStages: secrets?.won_stages });
+    const limite = Math.min(Math.max(int(input.limite, 10), 0), MAX_JOURNEYS);
+    const ventas = salesOutsideCrm(secrets)
+      ? "Este cliente no registra las ventas en el CRM: no hay ganadas y no se puede medir cuánto tarda una venta."
+      : secrets?.sales_sheet
+        ? "La fecha de venta sale de la planilla y no tiene hora: el cierre de las ganadas tiene un margen de un día y puede no coincidir con el cambio de etapa en el CRM."
+        : null;
+    const criterio = {
+      criterio:
+        "Reloj corrido (incluye noches y fines de semana). El tiempo de una etapa suma todas las veces que la oportunidad pasó por ella, solo hasta el cierre. Cierre = fecha de venta en las ganadas; entrada a la etapa de rechazo o pérdida (o archivado) en las demás. Rechazada = está en una etapa de rechazo o que no califica aunque el CRM la deje abierta. Solo oportunidades que cuentan (sin excluidas); las cerradas hace más de unos 95 días pueden no estar.",
+      historial_desde: localDate(events[0].at),
+      ...(ventas ? { aviso_ventas: ventas } : {}),
+      ...(secrets?.stage_error ? { aviso_sync: "La última lectura del historial falló: pueden faltar los cambios más recientes." } : {}),
+    };
+
+    const buscado = str(input.lead);
+    if (buscado) {
+      const needle = sinTildes(buscado);
+      const found = journeys.filter((j) => j.lead.external_id === buscado || sinTildes(j.lead.name).includes(needle));
+      if (!found.length) {
+        throw new ToolError(`No hay ninguna oportunidad de ${client.name} que se llame "${buscado}". Puede estar excluida de las métricas o ser anterior a lo sincronizado.`);
+      }
+      return { cliente: client.name, ...criterio, encontradas: found.length, oportunidades: found.slice(0, limite || 10).map(journeyOut) };
+    }
+
+    const range = periodFrom(input);
+    const estado = str(input.estado) ?? "cerradas";
+    const porCierre = estado === "cerradas" || CERRADAS.includes(estado);
+    const vendedor = sinTildes(str(input.vendedor) ?? "");
+    const dateOf = (j: LeadJourney) => (porCierre ? j.closedAt : j.lead.created_at);
+    const matching = journeys.filter(
+      (j) =>
+        (estado === "todas" || (estado === "cerradas" ? j.outcome !== "abierta" : j.outcome === estado)) &&
+        (!vendedor || sinTildes(j.lead.owner ?? "").includes(vendedor)),
+    );
+    const list = matching
+      .filter((j) => {
+        const at = dateOf(j);
+        const day = at && localDate(at);
+        return !!day && day >= range.since && day <= range.until;
+      })
+      .sort((a, b) => Date.parse(dateOf(b)!) - Date.parse(dateOf(a)!));
+    const medidas = list.filter((j) => j.complete);
+
+    const order = secrets?.stage_order ?? [];
+    const rank = (name: string) => (order.includes(name) ? order.indexOf(name) : order.length);
+    const byStage = new Map<string, { seconds: number[]; back: number; now: number }>();
+    for (const j of medidas) {
+      for (const [stage, t] of timeByStage(j)) {
+        const s = byStage.get(stage) ?? { seconds: [], back: 0, now: 0 };
+        s.seconds.push(t.seconds);
+        if (t.visits > 1) s.back++;
+        if (j.outcome === "abierta" && j.stays[j.stays.length - 1].stage === stage) s.now++;
+        byStage.set(stage, s);
+      }
+    }
+
+    return {
+      cliente: client.name,
+      periodo: periodOut(range),
+      filtro_fecha: porCierre ? "fecha de cierre" : "fecha de creación",
+      estado,
+      ...criterio,
+      total: list.length,
+      medidas_por_etapa: medidas.length,
+      sin_recorrido_completo: list.length - medidas.length,
+      ...(porCierre ? { cerradas_sin_fecha_de_cierre_en_total: matching.filter((j) => !j.closedAt).length } : {}),
+      por_resultado: [...CERRADAS, "abierta"].flatMap((resultado) => {
+        const group = list.filter((j) => j.outcome === resultado);
+        if (!group.length) return [];
+        const values = group.flatMap((j) => (j.totalSeconds === null ? [] : [j.totalSeconds]));
+        return [{ resultado, oportunidades: group.length, [resultado === "abierta" ? "tiempo_desde_creacion" : "tiempo_hasta_cierre"]: spreadOut(values) }];
+      }),
+      por_etapa: [...byStage]
+        .sort(([a], [b]) => rank(a) - rank(b))
+        .map(([etapa, s]) => ({
+          etapa,
+          oportunidades: s.seconds.length,
+          ...spreadOut(s.seconds),
+          ...(s.back ? { volvieron_a_la_etapa: s.back } : {}),
+          // Su tiempo todavía está corriendo.
+          ...(s.now ? { siguen_en_la_etapa: s.now } : {}),
+        })),
+      mostrando: Math.min(list.length, limite),
+      oportunidades: list.slice(0, limite).map(journeyOut),
+    };
+  },
+};
+
 // ---------- Equipo ----------
 
 const equipo: AgentTool = {
@@ -679,7 +829,7 @@ const equipo: AgentTool = {
 };
 
 // Con las tareas ocultas (SHOW_TASKS) la tool no existe para el modelo.
-const ALL_TOOLS = [listarClientes, ...(SHOW_TASKS ? [tareas] : []), metaMetricas, metaCampanas, crmResumen, crmLeads, crmAtencion, equipo];
+const ALL_TOOLS = [listarClientes, ...(SHOW_TASKS ? [tareas] : []), metaMetricas, metaCampanas, crmResumen, crmLeads, crmAtencion, crmTiemposEtapas, equipo];
 
 // Las tools que este usuario puede usar. Es el control de acceso del agente: lo
 // que no está acá no existe para el modelo.

@@ -147,3 +147,7 @@ paths:
   porque la cuenta del cliente no lee el historial por RLS). Se compara con el
   período anterior solo si el historial lo cubre entero. Amarante: "Lead
   Calificado" (historial desde 2026-10-28).
+- Historial de etapas de Odoo: va a la misma `intranet_crm_stage_events`
+  (`syncOdooStages`, de `mail.tracking.value`), completo y sin la poda de 180 días de
+  Kommo. Archivar (perdida) no cambia la etapa en Odoo: se guarda como entrada a
+  `ARCHIVED_STAGE`, y al recuperarla, como salida con `to_stage` null.

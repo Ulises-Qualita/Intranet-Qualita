@@ -53,3 +53,10 @@ paths:
   que el lead entró a esa etapa). La etapa de cada mensaje sale del historial
   `intranet_crm_stage_events` (ver `.claude/rules/crm.md`); sin él, avisa que usa
   la etapa actual.
+- `crm_tiempos_etapas` (Kommo y Odoo): cuánto estuvo cada oportunidad en cada etapa,
+  desde la creación hasta el cierre. Con `lead` da el recorrido de una; si no, promedio,
+  mediana y p90 por etapa. Cálculo en `lib/crm-stages.ts` (`leadJourneys`). Cierre =
+  `won_at` (o primera etapa ganada) en ganadas; en perdidas y rechazadas, la entrada a
+  la etapa final. "Rechazada" se reconoce por el nombre de la etapa (`isRejected`),
+  porque los CRM las dejan abiertas. Lo posterior al cierre no suma, y los leads
+  anteriores al historial quedan fuera de los tiempos por etapa.
