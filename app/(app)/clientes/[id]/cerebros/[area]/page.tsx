@@ -97,7 +97,7 @@ export default async function BrainAreaPage({
         main={{ label: "Cerebro", icon: "sparkles" }}
         count={skills?.length ?? null}
         initial={ver === "biblioteca"}
-        library={<LibraryPanel skills={skills} only={area.key} />}
+        library={<LibraryPanel skills={skills} area={area.key} />}
       >
       <BrainSkillCard
         area={area.key}

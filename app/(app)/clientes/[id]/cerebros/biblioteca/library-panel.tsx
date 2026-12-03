@@ -3,8 +3,8 @@ import type { Skill } from "@/lib/skills-shared";
 import { SkillsLibrary } from "./skills-library";
 
 // La biblioteca, o por qué no se puede mostrar (null: falta la tabla; undefined: error).
-export function LibraryPanel({ skills, only }: { skills: Skill[] | null | undefined; only?: string }) {
-  if (skills) return <SkillsLibrary skills={skills} only={only} />;
+export function LibraryPanel({ skills, area }: { skills: Skill[] | null | undefined; area: string }) {
+  if (skills) return <SkillsLibrary skills={skills} area={area} />;
   return (
     <Card title="Biblioteca">
       {skills === null ? (
