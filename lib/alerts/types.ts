@@ -25,6 +25,12 @@ export const ALERT_TYPES = [
     detail:
       "Un anuncio activo de Meta que en los últimos 7 días tiene un CPL del doble o más que su campaña, o que gastó lo de 2 leads de la campaña sin traer ninguno. Avisa una vez por anuncio.",
   },
+  {
+    key: "metrics",
+    label: "Métricas en rojo",
+    detail:
+      "En Meta Ads o Google Ads, 4 o más de las 6 métricas principales de la solapa (gasto, costo por resultado, resultados, impresiones o clics, CTR, CPM o CPC) empeoraron en el mes hasta ayer contra los mismos días del mes anterior. El gasto nunca cuenta como malo. Desde el día 3 del mes; avisa una vez y otra cuando sale del rojo.",
+  },
 ] as const;
 
 export type AlertType = (typeof ALERT_TYPES)[number]["key"];

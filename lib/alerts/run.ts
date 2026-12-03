@@ -15,11 +15,12 @@ import {
   creativeFooter,
   integrationChecks,
   loadContext,
+  metricsChecks,
   spendChecks,
 } from "./checks";
 import { ALERTS_SETTINGS_KEY, type AlertSettings, type AlertType } from "./types";
 
-const ICON: Record<AlertType, string> = { integration: "🔌", spend: "⛔", billing: "📉", creative: "🎯" };
+const ICON: Record<AlertType, string> = { integration: "🔌", spend: "⛔", billing: "📉", creative: "🎯", metrics: "🚨" };
 
 type AlertRow = { key: string; type: string; active: boolean; last_sent_at: string | null };
 type Recipient = { profileId: string; chatId: number };
@@ -41,7 +42,7 @@ export async function alertRecipients(): Promise<Record<AlertType, Recipient[]>>
     const ids = chosen[type];
     return ids ? linked.filter((r) => ids.includes(r.profileId)) : linked.filter((r) => active.get(r.profileId)?.role === "admin");
   };
-  return { integration: forType("integration"), spend: forType("spend"), billing: forType("billing"), creative: forType("creative") };
+  return { integration: forType("integration"), spend: forType("spend"), billing: forType("billing"), creative: forType("creative"), metrics: forType("metrics") };
 }
 
 async function deliver(recipients: Recipient[], html: string): Promise<number> {
@@ -60,12 +61,12 @@ async function deliver(recipients: Recipient[], html: string): Promise<number> {
 export type AlertRunResult = { ok: boolean; skipped?: string; checks: number; sent: number; resolved: number };
 
 // morning: la corrida de la mañana suma los chequeos diarios (gasto de ayer,
-// facturación y creativos); la de la tarde solo mira las integraciones.
+// facturación, creativos y métricas en rojo); la de la tarde solo mira las integraciones.
 export async function runAlerts({ morning }: { morning: boolean }): Promise<AlertRunResult> {
   if (!telegramConfigured()) return { ok: true, skipped: "Falta TELEGRAM_BOT_TOKEN", checks: 0, sent: 0, resolved: 0 };
 
   const ctx = await loadContext();
-  const types: AlertType[] = morning ? ["integration", "spend", "billing", "creative"] : ["integration"];
+  const types: AlertType[] = morning ? ["integration", "spend", "billing", "creative", "metrics"] : ["integration"];
   // Un chequeo que falla no corta los demás, y sus alertas abiertas quedan como estaban.
   const failed = new Set<AlertType>();
   const settle = async (type: AlertType, p: Promise<Check[]>) =>
@@ -82,6 +83,7 @@ export async function runAlerts({ morning }: { morning: boolean }): Promise<Aler
             settle("spend", spendChecks(ctx)),
             settle("billing", billingChecks(ctx)),
             settle("creative", creativeChecks(ctx)),
+            settle("metrics", metricsChecks(ctx)),
           ])
         ).flat()
       : []),

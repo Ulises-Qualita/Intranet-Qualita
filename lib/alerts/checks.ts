@@ -2,8 +2,9 @@
 // cron, sin sesión). Cada chequeo devuelve, por cosa vigilada, si está mal, bien
 // o no se puede saber; lib/alerts/run.ts decide qué se manda.
 import { CONNECT_PAGES, integrationMeta } from "../integrations";
-import { localDate, money, todayISO } from "../format";
-import { shiftDate } from "../period";
+import { compare, type Better } from "../compare";
+import { compact, integer, localDate, money, percent, safeDiv, todayISO } from "../format";
+import { monthPeriod, previousPeriod, shiftDate } from "../period";
 import { createAdminClient } from "../supabase/server";
 import { tgEscape } from "../telegram";
 import { getUsdRate } from "../usd-rate";
@@ -365,3 +366,125 @@ export async function creativeChecks(ctx: Context): Promise<Check[]> {
 
 export const creativeFooter = (client: AlertClient) =>
   `Últimos ${CREATIVE_DAYS} días hasta ayer.${link(client, "meta", "Ver META")}`;
+
+// ---------- Métricas en rojo (las 6 tarjetas de META y de GADS) ----------
+
+// Cuántas de las 6 tienen que empeorar. El gasto no cuenta como malo ni bueno (va sin
+// color en la solapa), así que en la práctica son 4 de las otras 5.
+const RED_KPIS = 4;
+// Con menos días del mes, la comparación es puro ruido.
+const METRICS_FROM_DAY = 3;
+
+type Kpi = { label: string; better: Better; format: (v: number) => string; value: (t: Record<string, number>) => number | null };
+
+const PLATFORM_KPIS = [
+  {
+    provider: "meta",
+    label: "Meta Ads",
+    tab: "meta",
+    table: "intranet_meta_daily",
+    columns: ["spend", "leads", "impressions", "clicks"],
+    kpis: [
+      { label: "Gasto", better: "neutral", format: (v) => money(v), value: (t) => t.spend },
+      { label: "CPL", better: "down", format: (v) => money(v, 2), value: (t) => safeDiv(t.spend, t.leads) },
+      { label: "Leads", better: "up", format: integer, value: (t) => t.leads },
+      { label: "Impresiones", better: "up", format: compact, value: (t) => t.impressions },
+      { label: "CTR", better: "up", format: (v) => percent(v), value: (t) => safeDiv(t.clicks * 100, t.impressions) },
+      { label: "CPM", better: "down", format: (v) => money(v, 2), value: (t) => safeDiv(t.spend * 1000, t.impressions) },
+    ] as Kpi[],
+  },
+  {
+    provider: "google_ads",
+    label: "Google Ads",
+    tab: "gads",
+    table: "intranet_gads_daily",
+    columns: ["cost", "conversions", "clicks", "impressions"],
+    kpis: [
+      { label: "Gasto", better: "neutral", format: (v) => money(v), value: (t) => t.cost },
+      { label: "Costo por conversión", better: "down", format: (v) => money(v, 2), value: (t) => safeDiv(t.cost, t.conversions) },
+      { label: "Conversiones", better: "up", format: (v) => v.toLocaleString("es-AR", { maximumFractionDigits: 1 }), value: (t) => t.conversions },
+      { label: "Clics", better: "up", format: compact, value: (t) => t.clicks },
+      { label: "CTR", better: "up", format: (v) => percent(v), value: (t) => safeDiv(t.clicks * 100, t.impressions) },
+      { label: "CPC", better: "down", format: (v) => money(v, 2), value: (t) => safeDiv(t.cost, t.clicks) },
+    ] as Kpi[],
+  },
+] as const;
+
+// Lo mismo que muestran las tarjetas de META y GADS con el mes en curso: del 1 a ayer
+// contra los mismos días del mes anterior (previousPeriod), solo si el mes anterior
+// está entero en lo guardado.
+export async function metricsChecks(ctx: Context): Promise<Check[]> {
+  const yesterday = shiftDate(todayISO(), 1);
+  const day = Number(yesterday.slice(8, 10));
+  if (day < METRICS_FROM_DAY) return [];
+  const month = yesterday.slice(0, 7);
+  const current = { ...monthPeriod(month), until: yesterday };
+  const previous = previousPeriod(current);
+  const curMonth = MONTHS[Number(month.slice(5, 7)) - 1];
+  const prevMonth = MONTHS[Number(previous.since.slice(5, 7)) - 1];
+
+  const checks: Check[] = [];
+  for (const p of PLATFORM_KPIS) {
+    const ids = [...ctx.clients.keys()].filter((id) => healthy(ctx, id, p.provider));
+    if (!ids.length) continue;
+    const rows: Record<string, string | number>[] = [];
+    for (let start = 0; ; start += 1000) {
+      const { data, error } = await ctx.db
+        .from(p.table)
+        .select(`client_id, date, ${p.columns.join(", ")}`)
+        .in("client_id", ids)
+        .gte("date", previous.since)
+        .lte("date", yesterday)
+        .order("date")
+        .range(start, start + 999)
+        .returns<Record<string, string | number>[]>();
+      if (error) throw error;
+      rows.push(...(data ?? []));
+      if ((data?.length ?? 0) < 1000) break;
+    }
+
+    for (const id of ids) {
+      const client = ctx.clients.get(id)!;
+      const zero = () => Object.fromEntries(p.columns.map((c) => [c, 0])) as Record<string, number>;
+      const now = zero();
+      const then = zero();
+      let first: string | null = null;
+      for (const r of rows) {
+        if (r.client_id !== id) continue;
+        const d = String(r.date);
+        if (!first || d < first) first = d;
+        const bucket = d >= current.since ? now : d <= previous.until ? then : null;
+        if (bucket) for (const c of p.columns) bucket[c] += Number(r[c] ?? 0) || 0;
+      }
+      const key = `metrics:${id}:${p.provider}`;
+      // Sin el mes anterior entero (cuenta nueva) o sin entrega, no hay contra qué comparar.
+      if (!first || first > previous.since || !now[p.columns[0]] || !then[p.columns[0]]) {
+        checks.push({ key, type: "metrics", clientId: id, state: "unknown", title: "" });
+        continue;
+      }
+      const versus = `mismos días de ${prevMonth}`;
+      const results = p.kpis.map((k) => ({ k, value: k.value(now), change: compare(k.value(now), k.value(then), { better: k.better, format: k.format, versus }) }));
+      const red = results.filter((r) => r.change?.tone === "down");
+      const lines = results
+        .filter((r) => r.change && r.value !== null)
+        .map(({ k, value, change }) => {
+          const dot = change!.tone === "down" ? "🔴" : change!.tone === "up" ? "🟢" : "⚪";
+          const arrow = change!.dir === "up" ? "▲" : change!.dir === "down" ? "▼" : "=";
+          return `${dot} ${k.label}: <b>${k.format(value!)}</b> (${arrow} ${change!.label})`;
+        });
+      checks.push({
+        key,
+        type: "metrics",
+        clientId: id,
+        state: red.length >= RED_KPIS ? "bad" : "ok",
+        title: `${p.label} en rojo · ${client.name}`,
+        body:
+          `${red.length} de las ${p.kpis.length} métricas de ${p.label} de ${name(client)} empeoraron: ${curMonth} hasta el ${day} contra los ${versus}.\n` +
+          lines.join("\n") +
+          link(client, p.tab, `Ver ${p.label}`),
+        resolved: `✅ ${p.label} de ${name(client)} ya no tiene ${RED_KPIS} métricas en rojo.`,
+      });
+    }
+  }
+  return checks;
+}

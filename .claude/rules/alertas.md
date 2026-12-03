@@ -42,3 +42,14 @@ paths:
     CPL ≥ 2× el de su campaña (y gasto ≥ 1 CPL de la campaña) o sin leads con
     gasto ≥ 2 CPL. La campaña necesita 3 leads y 2 anuncios con gasto. Van juntos
     en un mensaje por cliente; una vez por anuncio, se cierran sin aviso.
+  - Métricas en rojo (2026-12-03, pedido: "cuando 4 de esas 6 sean negativas se genere
+    la alerta, lo mismo con google"; el ejemplo fue Arteplac con todas en rojo):
+    `metricsChecks`, tipo `metrics`. Las 6 tarjetas de META (gasto, CPL, leads,
+    impresiones, CTR, CPM) y de GADS (gasto, costo por conversión, conversiones, clics,
+    CTR, CPC), calculadas igual que en la solapa con el mes en curso: del 1 a ayer contra
+    los mismos días del mes anterior (`previousPeriod`, `compare`). Alerta con
+    `RED_KPIS` (4) o más en `tone: "down"`; el gasto es `neutral` y nunca cuenta, así
+    que en la práctica son 4 de 5. Desde el día 3 (`METRICS_FROM_DAY`), solo cuentas
+    sincronizadas bien hoy, con el mes anterior entero guardado y entrega en los dos
+    lados. Un mensaje por cliente y plataforma con las 6 métricas (🔴/🟢/⚪, valor y
+    cambio); una vez, y avisa al salir del rojo.
