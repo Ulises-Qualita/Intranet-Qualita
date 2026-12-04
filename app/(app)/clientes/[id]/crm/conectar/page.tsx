@@ -8,9 +8,11 @@ import { getClient } from "@/lib/data";
 import { integer, relativeTime, todayISO } from "@/lib/format";
 import { CrmForm } from "./crm-form";
 import { DisconnectCrmButton } from "./disconnect-button";
+import { DEFAULT_LOST } from "@/lib/crm-stages";
 import { LeadBase } from "./lead-base";
 import { SalesOff } from "./sales-off";
 import { SalesSheet } from "./sales-sheet";
+import { StageChoice } from "./stage-choice";
 import { WonStages } from "./won-stages";
 
 export default async function ConectarCrmPage({ params }: { params: Promise<{ id: string }> }) {
@@ -119,6 +121,38 @@ export default async function ConectarCrmPage({ params }: { params: Promise<{ id
                 />
               </>
             )}
+          </Card>
+        ) : null}
+
+        {secrets?.stage_order?.length ? (
+          <Card title="Ciclo de venta" hint="Qué cuenta como perdida y qué etapas atiende un bot" className="mt-4">
+            <p className="modal-lead">
+              Muchas oportunidades que no prosperan quedan abiertas en el CRM, en una etapa como &quot;Rechazado&quot; o
+              &quot;No contesta&quot;. Tildá las etapas que ya significan oportunidad perdida: el Ciclo de venta la da por
+              cerrada el día que entró a una de ellas.
+            </p>
+            <StageChoice
+              clientId={client.id}
+              list="lost_stages"
+              legend="Etapas que cuentan como perdida"
+              stages={secrets.stage_order}
+              selected={
+                secrets.lost_stages?.length
+                  ? secrets.lost_stages
+                  : secrets.stage_order.filter((s) => DEFAULT_LOST.test(s))
+              }
+            />
+            <p className="modal-lead mt-4">
+              Si un bot atiende las primeras etapas (responde y deriva solo), tildalas: el paso por ellas es instantáneo y
+              no se muestran en el tiempo por etapa del Ciclo de venta.
+            </p>
+            <StageChoice
+              clientId={client.id}
+              list="bot_stages"
+              legend="Etapas que atiende un bot"
+              stages={secrets.stage_order}
+              selected={secrets.bot_stages ?? []}
+            />
           </Card>
         ) : null}
 

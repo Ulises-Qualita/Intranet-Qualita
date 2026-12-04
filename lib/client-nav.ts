@@ -19,6 +19,12 @@ const CLIENT_NAV = (
     // Google Ads: misma área que META (publicidad). Solo en el panel del equipo.
     { suffix: "/gads", label: "GADS", area: "meta", tab: "gads" },
     { suffix: "/crm", label: "CRM", area: "crm", tab: "crm" },
+    // Sacadas del CRM (2026-12-04): cuánto tardan en contestar (solo Kommo), cuánto
+    // dura una venta y cuánto pasa un lead en cada etapa, y las conversaciones
+    // (todavía vacía). Solo en el panel del equipo.
+    { suffix: "/tiempos", label: "Tiempos de respuesta", area: "crm", tab: "tiempos" },
+    { suffix: "/ciclo", label: "Ciclo de venta", area: "crm", tab: "ciclo" },
+    { suffix: "/conversaciones", label: "Conversaciones", area: "crm", tab: "conversaciones" },
     // Solo en el panel del equipo: la cuenta del cliente no la tiene.
     { suffix: "/reportes", label: "Reportes", area: "clientes", tab: "reportes" },
     // Sin área propia: analítica del sitio, para quien ya ve el panel del cliente.
@@ -45,7 +51,7 @@ const CLIENT_NAV = (
 // como esa solapa, sin padre. Lo que no está en un grupo va suelto (Vista general,
 // Manual de marca, Redes, Cerebros).
 export const TAB_GROUPS: { key: string; label: string; suffixes: string[] }[] = [
-  { key: "tracking", label: "Tracking", suffixes: ["/meta", "/gads", "/crm", "/reportes"] },
+  { key: "tracking", label: "Tracking", suffixes: ["/meta", "/gads", "/crm", "/tiempos", "/ciclo", "/conversaciones", "/reportes"] },
   { key: "web", label: "Web", suffixes: ["/web", "/seo"] },
   { key: "archivos", label: "Archivos", suffixes: ["/drive", "/guias"] },
   { key: "proyecto", label: "Proyecto", suffixes: ["/reuniones", "/portal", "/tareas", "/equipo"] },
@@ -54,7 +60,18 @@ export const TAB_GROUPS: { key: string; label: string; suffixes: string[] }[] = 
 // Panel interno de Qualita (client.internal): no tiene Vista general ni estas
 // solapas (pedido del usuario), y suma dos propias que todavía están en
 // construcción (clientes/[id]/redes y /cerebros).
-export const INTERNAL_OFF: readonly TabKey[] = ["meta", "gads", "crm", "reuniones", "drive", "reportes", "portal"];
+export const INTERNAL_OFF: readonly TabKey[] = [
+  "meta",
+  "gads",
+  "crm",
+  "tiempos",
+  "ciclo",
+  "conversaciones",
+  "reuniones",
+  "drive",
+  "reportes",
+  "portal",
+];
 const INTERNAL_EXTRA: ClientNavItem[] = [
   { suffix: "/redes", label: "Redes", area: "clientes" },
   { suffix: "/cerebros", label: "Cerebros", area: "clientes" },

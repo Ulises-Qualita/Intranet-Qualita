@@ -11,6 +11,10 @@ export const CLIENT_TABS = [
   { key: "meta", team: "META", client: "META" },
   { key: "gads", team: "GADS", client: "GADS" },
   { key: "crm", team: "CRM", client: "CRM" },
+  // Sub-solapas de Tracking que salen del CRM, solo del equipo.
+  { key: "tiempos", team: "Tiempos de respuesta", client: null },
+  { key: "ciclo", team: "Ciclo de venta", client: null },
+  { key: "conversaciones", team: "Conversaciones", client: null },
   { key: "web", team: "WEB", client: "WEB" },
   { key: "seo", team: "SEO", client: null },
   { key: "reuniones", team: "Reuniones", client: "Reuniones" },

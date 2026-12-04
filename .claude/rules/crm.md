@@ -5,6 +5,9 @@ paths:
   - "lib/odoo.ts"
   - "lib/sales-sheet.ts"
   - "**/crm/**"
+  - "**/tiempos/**"
+  - "**/ciclo/**"
+  - "**/conversaciones/**"
 ---
 
 # CRM
@@ -96,11 +99,39 @@ paths:
   los chats: completa 95 días hacia atrás, 8 páginas por corrida, borra lo de más de
   180; un fallo va a `secrets.stage_error`. Los chats se conservan 90 días
   (`KEEP_DAYS` de `lib/crm-chat-sync.ts`). Lo usa `crm_atencion` del agente y la card
-  "Tiempo de respuesta por etapa" de la solapa CRM (debajo de "Atención por chat",
-  `crm/chat-monitor.tsx`): `replyTurns` + `turnStats` agrupados por la etapa del lead
+  "Tiempo de respuesta por etapa" de la sub-solapa **Tiempos de respuesta**
+  (`clientes/[id]/tiempos`, `tiempos/chat-monitor.tsx`; estaba al final de la solapa
+  CRM y se pasó ahí el 2026-12-04): `replyTurns` + `turnStats` agrupados por la etapa del lead
   **al momento de escribir**, en el orden del embudo (`stage_order`). Ahí cuenta cada
   vuelta (el cliente escribe, una o varias veces seguidas, hasta que le contestan),
   no solo la primera respuesta a leads nuevos.
+- Sub-solapas de Tracking sacadas del CRM (2026-12-04, solo equipo, área `crm`,
+  claves `tiempos` / `ciclo` / `conversaciones` en `CLIENT_TABS`, apagadas en el
+  panel interno): **Tiempos de respuesta** (arriba; solo Kommo), **Ciclo de venta**
+  (`clientes/[id]/ciclo`) y **Conversaciones** (`WorkInProgress`, pedida vacía).
+  Ciclo de venta usa `leadJourneys` / `timeByStage` de `lib/crm-stages.ts`, la misma
+  cuenta que `crm_tiempos_etapas` del agente: KPIs de duración promedio de una
+  venta (de la creación del lead a la fecha de venta), promedio hasta perderse y
+  cerradas, y la tabla de tiempo promedio en cada etapa, **solo de las ventas
+  concretadas en el período** (pedido 2026-12-04; no las perdidas ni las abiertas)
+  con todo su recorrido en el historial (reloj corrido); la card lo aclara. Columnas:
+  etapa y promedio con barra (sin "Pasaron", sacada a pedido). No muestra las etapas
+  que atiende un bot (`bot_stages` en los secrets del CRM, por cliente; solo Arteplac
+  tiene bot: Leads Entrantes, Primer contacto y Primer contacto (web)).
+  **Siempre promedio sin valores atípicos** (pedido 2026-12-04): `typicalMean` de
+  `lib/crm-stages.ts`, criterio de Tukey (afuera lo que está a más de 1,5 IQR de los
+  cuartiles; con menos de 4 valores, todos), y duraciones con "días" / "horas"
+  escritos enteros (`longDuration` de la página, no `duration`): desde un día, solo
+  días, redondeando para arriba si sobran más de 12 horas (26 días 17 horas → 27 días).
+  Tiempos y Ciclo recortan por período (`PERIOD_TABS`), sin `loading.tsx` propio.
+  Perdidas: `lost_stages` en los secrets del CRM, elegidas en `/crm/conectar` → card "Ciclo
+  de venta" (`StageChoice` + `setCrmStageList`, que guarda `lost_stages` o
+  `bot_stages` sin releer el CRM). Sin elegir, las que
+  matchean `DEFAULT_LOST` de `lib/crm-stages.ts` (rechazada, perdida, descartada, no
+  califica). La oportunidad se cierra al entrar a una de ellas; una marcada perdida
+  por el CRM en otra etapa, al entrar a esa última etapa. Arteplac (pedido
+  2026-12-04): RECHAZADA, Filtrados, NO CONTESTA (y Venta Perdida); con eso
+  noviembre pasa de 30 a 407 cerradas.
 - Cruces a mano venta → lead: `sale_links` en los secrets del CRM (número de proyecto
   → `external_id` del lead), para ventas de la planilla sin teléfono cuyo nombre no
   coincide con el del CRM. `syncSales` los aplica por encima de `matchSales` si la

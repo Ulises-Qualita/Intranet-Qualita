@@ -13,7 +13,7 @@ import { RefreshPortalButton } from "./portal/refresh-button";
 // cambio de período volvería a vaciar la pantalla. Por lo mismo Vista general vive
 // en el grupo (general)/ y no directo en [id]/, donde la tomaría el loading.tsx de
 // las solapas.
-const PERIOD_TABS = ["", "/meta", "/gads", "/crm", "/seo"];
+const PERIOD_TABS = ["", "/meta", "/gads", "/crm", "/tiempos", "/ciclo", "/seo"];
 
 // Panel de un cliente para el equipo. El encabezado (nombre, solapas y período) es
 // de este layout, que no se vuelve a renderizar al navegar entre solapas: solo

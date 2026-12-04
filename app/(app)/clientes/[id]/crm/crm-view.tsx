@@ -4,7 +4,7 @@ import { RangePicker } from "@/components/range-picker";
 import { SyncStatus } from "@/components/sync-status";
 import { Topbar } from "@/components/topbar";
 import { Card, EmptyState, Kpi, KpiLocked, MissingIntegration, Pill } from "@/components/ui";
-import { countReached, getChatEvents, getStageEvents, getStageReached } from "@/lib/crm-chats";
+import { countReached, getStageReached } from "@/lib/crm-chats";
 import { crmProviderLabel, noSourceLabel } from "@/lib/crm-shared";
 import { prepareCrmView, salesOutsideCrm } from "@/lib/crm-sync";
 import {
@@ -27,7 +27,6 @@ import { compare } from "@/lib/compare";
 import { dollars, integer, localDate, money, percent, relativeTime, todayISO } from "@/lib/format";
 import { CRM_HISTORY_DAYS, type Period, periodPhrase, periodQuery, previousPeriod, shiftDate, versusLabel } from "@/lib/period";
 import { AdsTable } from "./ads-table";
-import { ChatMonitor } from "./chat-monitor";
 import { SourceList } from "./source-list";
 import { TopVideos, topVideosHint } from "./top-videos";
 
@@ -68,18 +67,14 @@ export async function CrmView({
   // Los videos salen de Meta (qué anuncio es video, gasto, miniatura): la card
   // solo aparece si el cliente tiene Meta y el usuario puede verlo.
   const showVideos = c.conn.meta && seesMeta;
-  // Atención por chat: solo el equipo y solo Kommo, que es el que registra los mensajes.
-  const kommoUrl = internal && secrets?.provider === "kommo" ? secrets.kommo?.url : undefined;
   // Ventas fuera del CRM: en lugar de "Ganadas", los que llegaron a una etapa.
   const milestone = salesOutsideCrm(secrets) ? (secrets?.milestone_stage ?? null) : null;
-  const [snapshot, all, campaigns, chatEvents, allSales, stageEvents, metaDaily, gadsDaily, reached] = await Promise.all([
+  // Los tiempos de respuesta del chat se pasaron a su sub-solapa (clientes/[id]/tiempos).
+  const [snapshot, all, campaigns, allSales, metaDaily, gadsDaily, reached] = await Promise.all([
     getCrmSnapshot(c.id),
     getLeads(c.id),
     showVideos ? getMetaCampaigns(c.id, range) : null,
-    kommoUrl ? getChatEvents(c.id, range) : undefined,
     secrets?.sales_sheet ? getSales(c.id) : null,
-    // Historial de etapas: en qué etapa estaba cada lead cuando le respondieron.
-    kommoUrl ? getStageEvents(c.id) : null,
     // Leads de Meta y conversiones de Google Ads del período, los mismos números
     // de las solapas META y GADS (las dos con el área META): van en la card de
     // oportunidades por origen. Si no se pueden leer, queda lo del CRM.
@@ -497,18 +492,6 @@ export async function CrmView({
             </Card>
           </div>
         </div>
-
-        {kommoUrl && chatEvents !== undefined && (
-          <ChatMonitor
-            events={chatEvents}
-            leads={all}
-            stages={stageEvents}
-            stageOrder={secrets?.stage_order}
-            stageError={secrets?.stage_error ?? null}
-            range={range}
-            error={secrets?.chat_error ?? null}
-          />
-        )}
 
         {top && (
           <Card

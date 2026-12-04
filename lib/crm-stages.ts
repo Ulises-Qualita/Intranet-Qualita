@@ -27,16 +27,21 @@ export type LeadJourney = {
 
 const NO_STAGE = "Sin etapa";
 
-// Etapas que terminan la oportunidad aunque el CRM la deje abierta (Arteplac:
-// RECHAZADA; Disegno: Rechazado, No califica).
-const isRejected = (stage: string | null) => !!stage && /rechazad|perdid|descartad|no califica/i.test(stage);
+// Etapas que terminan la oportunidad aunque el CRM la deje abierta. Por defecto,
+// las que se llaman así (Disegno: Rechazado, No califica); si el cliente eligió las
+// suyas (lost_stages en los secrets del CRM), solo esas (Arteplac: RECHAZADA,
+// Filtrados, NO CONTESTA).
+export const DEFAULT_LOST = /rechazad|perdid|descartad|no califica/i;
+const rejectedBy = (lostStages?: string[]) => (stage: string | null) =>
+  !!stage && (lostStages?.length ? lostStages.includes(stage) : DEFAULT_LOST.test(stage));
 
 // `events` como los da getStageEvents: del más viejo al más nuevo.
 export function leadJourneys(
   leads: Lead[],
   events: StageEvent[],
-  { wonStages = [], now = Date.now() }: { wonStages?: string[]; now?: number } = {},
+  { wonStages = [], lostStages, now = Date.now() }: { wonStages?: string[]; lostStages?: string[]; now?: number } = {},
 ): LeadJourney[] {
+  const isRejected = rejectedBy(lostStages);
   // Desde cuándo hay historial: de un lead anterior no se sabe dónde estuvo.
   const since = events.length ? Date.parse(events[0].at) : Infinity;
   const history = new Map<string, StageEvent[]>();
@@ -81,6 +86,10 @@ export function leadJourneys(
       let i = entries.length - 1;
       while (i > 0 && isRejected(entries[i - 1].stage)) i--;
       closed = entries[i].at;
+    } else if (outcome === "perdida" && entries.length > 1) {
+      // Perdida en el CRM pero en una etapa que no está entre las de pérdida (Kommo
+      // la pasa a su etapa de perdidas): el cierre es la entrada a esa última etapa.
+      closed = last.at;
     }
 
     const end = closed ?? now;
@@ -123,4 +132,26 @@ export function spread(values: number[]) {
     median: sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2,
     p90: sorted[Math.ceil(sorted.length * 0.9) - 1],
   };
+}
+
+// Promedio sin valores atípicos (Ciclo de venta, pedido 2026-12-04: "siempre
+// promedio, pero quitando los atípicos"). Criterio de Tukey: quedan afuera los que
+// caen a más de 1,5 rangos intercuartiles por debajo del primer cuartil o por
+// encima del tercero (un lead que quedó olvidado meses en una etapa). Con menos de
+// 4 valores no hay cuartiles que sirvan y se promedian todos.
+export function typicalMean(values: number[]) {
+  if (!values.length) return null;
+  const sorted = [...values].sort((a, b) => a - b);
+  const mean = (list: number[]) => list.reduce((a, b) => a + b, 0) / list.length;
+  if (sorted.length < 4) return { mean: mean(sorted), count: sorted.length, dropped: 0 };
+  const quantile = (q: number) => {
+    const pos = (sorted.length - 1) * q;
+    const lo = Math.floor(pos);
+    return sorted[lo] + (sorted[Math.min(lo + 1, sorted.length - 1)] - sorted[lo]) * (pos - lo);
+  };
+  const q1 = quantile(0.25);
+  const q3 = quantile(0.75);
+  const fence = 1.5 * (q3 - q1);
+  const kept = sorted.filter((v) => v >= q1 - fence && v <= q3 + fence);
+  return { mean: mean(kept), count: kept.length, dropped: sorted.length - kept.length };
 }

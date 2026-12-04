@@ -638,6 +638,27 @@ export async function setCrmWonStages(clientId: string, stages: string[], byAmou
   return { ok: true, error: null };
 }
 
+// Listas de etapas del CRM que usa el Ciclo de venta: las que significan
+// oportunidad perdida aunque el CRM la deje abierta (lost_stages) y las que
+// atiende un bot (bot_stages, no van en la tabla por etapa). No cambian nada de lo
+// guardado, así que no hace falta releer el CRM.
+export async function setCrmStageList(
+  clientId: string,
+  list: "lost_stages" | "bot_stages",
+  stages: string[],
+): Promise<FormState> {
+  if (list !== "lost_stages" && list !== "bot_stages") return { ok: false, error: "Lista desconocida." };
+  if (!(await canManageClient(clientId))) return NO_ACCESS;
+
+  const secrets = await getCrmSecrets(clientId);
+  if (!secrets) return { ok: false, error: "El cliente no tiene un CRM conectado." };
+
+  const known = new Set(secrets.stage_order ?? []);
+  await saveCrmSecrets(clientId, { ...secrets, [list]: stages.filter((s) => known.has(s)) });
+  revalidatePath("/", "layout");
+  return { ok: true, error: null };
+}
+
 // Las ventas del cliente no se registran en el CRM (sales_off): nada cuenta como
 // ganado ni trae monto, y las vistas muestran las ventas como pendientes.
 // `milestone`: etapa que reemplaza a "Ganadas" (cuántas oportunidades llegaron a ella).

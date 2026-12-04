@@ -702,7 +702,7 @@ const crmTiemposEtapas: AgentTool = {
       return { cliente: client.name, aviso: "Todavía no hay historial de etapas sincronizado para este cliente: no se sabe cuánto estuvo cada oportunidad en cada etapa." };
     }
 
-    const journeys = leadJourneys(leads, events, { wonStages: secrets?.won_stages });
+    const journeys = leadJourneys(leads, events, { wonStages: secrets?.won_stages, lostStages: secrets?.lost_stages });
     const limite = Math.min(Math.max(int(input.limite, 10), 0), MAX_JOURNEYS);
     const ventas = salesOutsideCrm(secrets)
       ? "Este cliente no registra las ventas en el CRM: no hay ganadas y no se puede medir cuánto tarda una venta."

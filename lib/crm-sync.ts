@@ -36,6 +36,13 @@ export type CrmSecrets = {
   // confirmada. Si no pasó antes a una etapa ganada, la venta cuenta el día en
   // que se cargó el monto. Sin efecto con sales_off o con planilla.
   won_by_amount?: boolean;
+  // Etapas que significan oportunidad perdida aunque el CRM la deje abierta (Ciclo
+  // de venta y crm_tiempos_etapas del agente, vía leadJourneys). Sin elegir, las que
+  // se llaman "rechazada", "perdida", "descartada" o "no califica" (DEFAULT_LOST).
+  lost_stages?: string[];
+  // Etapas que atiende un bot (Arteplac: Leads Entrantes, Primer contacto): el paso
+  // es instantáneo y no van en la tabla por etapa del Ciclo de venta.
+  bot_stages?: string[];
   // Las ventas no se registran en este CRM (p. ej. las llevan en Notion). Ningún
   // lead cuenta como ganado ni trae monto, y las vistas muestran las ventas como
   // pendientes en vez de 0. Con planilla de ventas no aplica: manda la planilla.
