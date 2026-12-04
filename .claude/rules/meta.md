@@ -72,3 +72,9 @@ paths:
   La card "Videos con mejor rendimiento" de la solapa CRM usa el mismo criterio
   (antes iba por oportunidades del CRM, `topVideoAds`, que se borró); el texto de
   la aclaración sale de `topVideosHint` (`crm/top-videos.tsx`).
+  Un anuncio con ventas en el período pero **sin entrega en él** (el lead entró
+  antes y el anuncio ya se apagó) no viene en `getMetaCampaigns(range)`:
+  `soldAdsOutsidePeriod` (`lib/data.ts`) lo busca en lo guardado de Meta hasta el fin
+  del período (por la variante final, WEB02/RTG02) y lo suma a los videos y al cruce
+  de nombres, con gasto, leads e impresiones en 0. Caso: Arteplac, lead 26323592,
+  venta del 3/12 por `..._PTOMADERO_RTG02`, sin gasto desde el 17/11.

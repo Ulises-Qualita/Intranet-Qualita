@@ -9,7 +9,7 @@ import { crmExclusions, crmStatusOf, type CrmLead, type CrmProvider } from "./cr
 import { todayISO } from "./format";
 import { syncKommoChats } from "./crm-chat-sync";
 import { syncKommoStages, syncOdooStages } from "./crm-stage-sync";
-import { readKommo, type KommoCredentials } from "./kommo";
+import { readKommo, readKommoAmountDates, type KommoCredentials } from "./kommo";
 import { getOdooOpportunities, getOdooStages, getOdooWonDates, odooConnect, type OdooCredentials } from "./odoo";
 import { matchSales, readSalesSheet } from "./sales-sheet";
 import { createAdminClient, isMissingTable } from "./supabase/server";
@@ -31,12 +31,17 @@ export type CrmSecrets = {
   // seguir después del cierre (producción, entrega), y ahí el CRM ya no marca la
   // oportunidad como ganada.
   won_stages?: string[];
-  // Las ventas no se registran en este CRM (Amarante: las lleva en Notion). Ningún
+  // Además de las etapas ganadas, cuenta como venta todo lead abierto con monto
+  // (en Kommo, el Presupuesto nativo). Amarante solo lo carga con la venta
+  // confirmada. Si no pasó antes a una etapa ganada, la venta cuenta el día en
+  // que se cargó el monto. Sin efecto con sales_off o con planilla.
+  won_by_amount?: boolean;
+  // Las ventas no se registran en este CRM (p. ej. las llevan en Notion). Ningún
   // lead cuenta como ganado ni trae monto, y las vistas muestran las ventas como
   // pendientes en vez de 0. Con planilla de ventas no aplica: manda la planilla.
   sales_off?: boolean;
   // Con sales_off, la etapa que se muestra en lugar de "Ganadas": cuántas
-  // oportunidades llegaron a ella (Amarante: "Lead Calificado"). Ver getStageReached.
+  // oportunidades llegaron a ella (p. ej. "Lead Calificado"). Ver getStageReached.
   milestone_stage?: string;
   // Qué leads cuentan como oportunidad nueva (crmExclusions en lib/crm-shared.ts):
   // desde qué día el registro del CRM es completo y qué etapas no se cuentan.
@@ -299,7 +304,7 @@ export async function syncCrmClient(clientId: string): Promise<CrmSyncResult> {
     }
     const wonAt = (l: CrmLead) => {
       if (statuses.get(l.externalId) !== "won") return null;
-      if (!sales) return l.wonAt;
+      if (!sales) return l.wonAt ?? amountWonAt.get(l.externalId) ?? null;
       const on = sold.get(l.externalId)?.on;
       // Mediodía de Argentina: el día no se corre al pasarlo a UTC y volver.
       return on ? `${on}T12:00:00-03:00` : null;
@@ -310,6 +315,20 @@ export async function syncCrmClient(clientId: string): Promise<CrmSyncResult> {
     // Sin ventas en el CRM: lo que el CRM marca como ganado queda abierto.
     const salesOff = salesOutsideCrm(secrets);
     if (salesOff) for (const [id, status] of statuses) if (status === "won") statuses.set(id, "open");
+    // Venta por monto cargado (won_by_amount), con la fecha de carga del monto.
+    const amountWonAt = new Map<string, string>();
+    if (secrets.won_by_amount && !sales && !salesOff) {
+      const byAmount = leads.filter((l) => l.amount && statuses.get(l.externalId) === "open");
+      for (const l of byAmount) statuses.set(l.externalId, "won");
+      if (secrets.provider === "kommo" && secrets.kommo && byAmount.length) {
+        // Si falla, la venta queda con la fecha de creación (saleDay en lib/data.ts).
+        const dates = await readKommoAmountDates(secrets.kommo, byAmount.map((l) => l.externalId)).catch((e) => {
+          console.error("[crm] fecha del presupuesto", clientId, e instanceof Error ? e.message : e);
+          return new Map<string, string>();
+        });
+        for (const [id, at] of dates) amountWonAt.set(id, at);
+      }
+    }
     // Una venta cuenta siempre como oportunidad del CRM (pedido del usuario): el
     // lead ganado no se excluye aunque sea de un contacto que ya estaba, repetido
     // o anterior al registro completo. Si no, la venta queda sin origen ni anuncio.

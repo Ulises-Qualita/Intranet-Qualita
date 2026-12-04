@@ -11,12 +11,19 @@ export function WonStages({
   clientId,
   stages,
   selected,
+  amountLabel,
+  byAmount: savedByAmount,
 }: {
   clientId: string;
   stages: string[];
   selected: string[];
+  // Nombre del campo de monto en el CRM ("Presupuesto" en Kommo); sin él no se
+  // ofrece contar como venta los leads con monto.
+  amountLabel?: string;
+  byAmount: boolean;
 }) {
   const [checked, setChecked] = useState<string[]>(selected);
+  const [byAmount, setByAmount] = useState(savedByAmount);
   const [state, setState] = useState<{ ok: boolean; error: string | null }>({ ok: false, error: null });
   const [pending, startTransition] = useTransition();
 
@@ -35,6 +42,16 @@ export function WonStages({
         ))}
       </fieldset>
 
+      {amountLabel && (
+        <fieldset className="stage-picker mt-4" disabled={pending}>
+          <legend>Ventas por monto</legend>
+          <label className={`stage-opt${byAmount ? " on" : ""}`}>
+            <input type="checkbox" checked={byAmount} onChange={() => setByAmount((v) => !v)} />
+            También cuenta como venta todo lead con {amountLabel} cargado, esté en la etapa que esté
+          </label>
+        </fieldset>
+      )}
+
       <div className="form-actions mt-4">
         <button
           type="button"
@@ -43,7 +60,7 @@ export function WonStages({
           onClick={() =>
             startTransition(async () => {
               setState({ ok: false, error: null });
-              setState(await setCrmWonStages(clientId, checked));
+              setState(await setCrmWonStages(clientId, checked, byAmount));
             })
           }
         >

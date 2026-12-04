@@ -13,6 +13,7 @@ import {
   getMetaDaily,
   getMetaFirstDate,
   type MetaDaily,
+  soldAdsOutsidePeriod,
   topMetaVideos,
   withMetaAdNames,
 } from "@/lib/data";
@@ -77,8 +78,15 @@ export async function MetaView({
   ]);
   // Ventas por anuncio del período (por fecha de venta), con el nombre corto del
   // CRM pasado al de Meta, igual que en la solapa CRM.
-  const crmAds = leads && withMetaAdNames(crmPeriod(leads, range).ads, campaigns.flatMap((cp) => cp.ads));
-  const top = topMetaVideos(campaigns, crmAds);
+  // Los anuncios con ventas del período que no gastaron en él (el lead entró antes)
+  // se buscan aparte, para que también entren en los videos.
+  const crm = leads
+    ? await soldAdsOutsidePeriod(c.id, campaigns, crmPeriod(leads, range).ads, range.until).catch(() => ({
+        ads: withMetaAdNames(crmPeriod(leads, range).ads, campaigns.flatMap((cp) => cp.ads)),
+        past: [],
+      }))
+    : null;
+  const top = topMetaVideos(campaigns, crm?.ads ?? null, 3, crm?.past ?? []);
 
   const totals = (rows: MetaDaily[]) => {
     const sum = (key: "spend" | "leads" | "impressions" | "clicks") => rows.reduce((acc, d) => acc + d[key], 0);

@@ -1267,8 +1267,9 @@ export type VideoPerformance = {
 // crmPeriod), por ventas, facturado en pesos y en dólares, y menor gasto. Los
 // lugares que quedan se completan con los de mejor CPL según Meta (más leads a
 // igual CPL), sin repetir. Sin CRM (`crmAds` null) va solo por CPL.
-export function topMetaVideos(campaigns: MetaCampaign[], crmAds: AdStats[] | null, limit = 3) {
-  const videos = videoPerformance(campaigns, crmAds ?? []);
+// `past`: anuncios con ventas en el período pero sin entrega en él (soldAdsOutsidePeriod).
+export function topMetaVideos(campaigns: MetaCampaign[], crmAds: AdStats[] | null, limit = 3, past: MetaAd[] = []) {
+  const videos = videoPerformance(campaigns, crmAds ?? [], past);
   const sales = videos
     .filter((v) => v.won > 0)
     .sort((a, b) => b.won - a.won || b.ticketTotal - a.ticketTotal || b.usdTotal - a.usdTotal || a.spend - b.spend)
@@ -1282,9 +1283,9 @@ export function topMetaVideos(campaigns: MetaCampaign[], crmAds: AdStats[] | nul
 }
 
 // Une cada video de Meta (agrupado por nombre) con lo que el CRM le atribuye.
-function videoPerformance(campaigns: MetaCampaign[], crmAds: AdStats[]): VideoPerformance[] {
+function videoPerformance(campaigns: MetaCampaign[], crmAds: AdStats[], past: MetaAd[] = []): VideoPerformance[] {
   const byName = new Map<string, VideoPerformance>();
-  for (const ad of campaigns.flatMap((c) => c.ads)) {
+  for (const ad of [...campaigns.flatMap((c) => c.ads), ...past]) {
     if (ad.creative?.type !== "video") continue;
     const name = ad.name.trim();
     const v = byName.get(name) ?? {
@@ -1318,6 +1319,95 @@ function videoPerformance(campaigns: MetaCampaign[], crmAds: AdStats[]): VideoPe
   }
 
   return [...byName.values()];
+}
+
+// Las ventas se cuentan por fecha de venta, pero los anuncios de Meta solo por
+// entrega en el período: una venta de diciembre de un lead de noviembre puede
+// venir de un anuncio que ya no gasta (Arteplac, lead 26323592: venta del 3/12,
+// anuncio ..._PTOMADERO_RTG02 sin gasto desde el 17/11). Sin esto, ese video no
+// aparecía entre los mejores y el nombre corto del CRM no cruzaba con Meta.
+// Busca en lo guardado de Meta (hasta el fin del período) los anuncios con ventas
+// que no tuvieron entrega, y los devuelve con su creativo y estado actual, con
+// gasto, leads e impresiones en 0 (en el período no gastaron). `ads` son los del
+// CRM ya con el nombre de Meta, incluidos esos.
+type PastAdRow = Pick<MetaAdRow, "id" | "ad_external_id" | "name" | "status" | "spend" | "as_of">;
+
+export async function soldAdsOutsidePeriod(
+  clientId: string,
+  campaigns: MetaCampaign[],
+  crmAds: AdStats[],
+  until: string,
+): Promise<{ ads: AdStats[]; past: MetaAd[] }> {
+  const periodAds = campaigns.flatMap((c) => c.ads);
+  const named = withMetaAdNames(crmAds, periodAds);
+  const inPeriod = new Set(periodAds.map((ad) => ad.name.trim()));
+  // Se busca por la variante final (WEB02, RTG02): alcanza para el nombre exacto y para el corto.
+  const variants = [
+    ...new Set(
+      named
+        .filter((a) => a.won > 0 && !inPeriod.has(a.name.trim()))
+        .map((a) => adTokens(a.name).at(-1) ?? "")
+        .filter((v) => /^[A-Z0-9]+$/.test(v)),
+    ),
+  ];
+  if (!variants.length) return { ads: named, past: [] };
+
+  const supabase = await createClient();
+  const [rows, creatives] = await Promise.all([
+    readAll<PastAdRow>((from, to) =>
+      supabase
+        .from("intranet_meta_ads")
+        .select("id, ad_external_id, name, status, spend, as_of")
+        .eq("client_id", clientId)
+        .lte("as_of", until)
+        .or(variants.map((v) => `name.ilike.*${v}`).join(","))
+        .order("as_of", { ascending: false })
+        .range(from, to)
+        .returns<PastAdRow[]>(),
+    ),
+    getMetaCreatives(clientId),
+  ]);
+
+  // Una copia por nombre: la de más gasto histórico (de ahí la miniatura); el
+  // estado, activo si alguna copia lo está.
+  const spendById = new Map<string, number>();
+  for (const row of rows) {
+    const id = row.ad_external_id ?? row.id;
+    spendById.set(id, (spendById.get(id) ?? 0) + Number(row.spend));
+  }
+  const byName = new Map<string, MetaAd>();
+  for (const row of rows) {
+    const name = row.name.trim();
+    if (inPeriod.has(name)) continue;
+    const id = row.ad_external_id ?? row.id;
+    const creative = (row.ad_external_id && creatives.get(row.ad_external_id)) || null;
+    const delivery: AdStatus = creative?.delivery ?? (row.status === "activo" ? "activo" : "pausado");
+    const ad: MetaAd = {
+      id,
+      name: row.name,
+      status: delivery === "activo" ? "activo" : "pausado",
+      spend: 0,
+      leads: 0,
+      clicks: 0,
+      impressions: 0,
+      revenue: 0,
+      as_of: row.as_of,
+      externalId: row.ad_external_id,
+      creative: creative && { type: creative.type, thumbnail: creative.thumbnail },
+      delivery,
+    };
+    const current = byName.get(name);
+    if (!current) byName.set(name, ad);
+    else if (current.id !== id) {
+      const keep = (spendById.get(id) ?? 0) > (spendById.get(current.id) ?? 0) ? ad : current;
+      byName.set(name, { ...keep, delivery: mainAdStatus([current.delivery, delivery]) ?? keep.delivery });
+    }
+  }
+  if (!byName.size) return { ads: named, past: [] };
+
+  const ads = withMetaAdNames(crmAds, [...periodAds, ...byName.values()]);
+  const sold = new Set(ads.filter((a) => a.won > 0).map((a) => a.name.trim()));
+  return { ads, past: [...byName.values()].filter((ad) => sold.has(ad.name.trim())) };
 }
 
 // ---------- Inversión en Meta y Google Ads del estudio (Inicio) ----------

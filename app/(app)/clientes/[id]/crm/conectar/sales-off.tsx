@@ -4,7 +4,7 @@ import { useState, useTransition } from "react";
 import { setCrmSalesOff } from "../../../actions";
 import { Busy } from "@/components/loader";
 
-// Para clientes que registran las ventas fuera del CRM (Amarante: en Notion). Con
+// Para clientes que registran las ventas fuera del CRM (p. ej. en Notion). Con
 // la opción activa, nada del CRM cuenta como venta y los montos quedan vacíos. En
 // lugar de "Ganadas" se puede mostrar cuántas oportunidades llegaron a una etapa.
 export function SalesOff({

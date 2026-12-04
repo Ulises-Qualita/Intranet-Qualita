@@ -110,7 +110,13 @@ export default async function ConectarCrmPage({ params }: { params: Promise<{ id
                   El CRM deja de marcar la oportunidad como ganada cuando avanza a una etapa posterior (producción, entrega,
                   post venta). Tildá todas las etapas que ya significan venta cerrada.
                 </p>
-                <WonStages clientId={client.id} stages={secrets.stage_order} selected={secrets.won_stages ?? []} />
+                <WonStages
+                  clientId={client.id}
+                  stages={secrets.stage_order}
+                  selected={secrets.won_stages ?? []}
+                  amountLabel={secrets.provider === "kommo" ? "Presupuesto" : undefined}
+                  byAmount={!!secrets.won_by_amount}
+                />
               </>
             )}
           </Card>

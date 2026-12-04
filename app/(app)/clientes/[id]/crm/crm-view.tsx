@@ -19,6 +19,7 @@ import {
   leadFunnel,
   salesPeriod,
   sourcesWithAdLeads,
+  soldAdsOutsidePeriod,
   topMetaVideos,
   withMetaAdNames,
 } from "@/lib/data";
@@ -98,11 +99,18 @@ export async function CrmView({
   const { leads, won, tickets, ticketAvg, ticketTotal, sellers, sources, wonSources, ads: crmAds } = crmPeriod(all, range, noSource);
   // El CRM puede guardar el anuncio con un nombre corto: se pasa al nombre de Meta
   // para que la tabla y los videos crucen con lo que muestra la solapa META.
-  const ads = campaigns ? withMetaAdNames(crmAds, campaigns.flatMap((cp) => cp.ads)) : crmAds;
+  // Los anuncios con ventas del período que no gastaron en él (el lead entró antes)
+  // se buscan aparte, para que crucen con Meta y entren en los videos.
+  const { ads, past } = campaigns
+    ? await soldAdsOutsidePeriod(c.id, campaigns, crmAds, range.until).catch(() => ({
+        ads: withMetaAdNames(crmAds, campaigns.flatMap((cp) => cp.ads)),
+        past: [],
+      }))
+    : { ads: crmAds, past: [] };
   // Estado de cada anuncio en Meta, por nombre (activo si alguna copia lo está).
   const adStatuses: Record<string, AdStatus> | null = campaigns && {};
   if (adStatuses) {
-    for (const ad of campaigns?.flatMap((cp) => cp.ads) ?? []) {
+    for (const ad of [...(campaigns?.flatMap((cp) => cp.ads) ?? []), ...past]) {
       const name = ad.name.trim();
       adStatuses[name] = mainAdStatus([ad.delivery, adStatuses[name] ?? ad.delivery]) ?? ad.delivery;
     }
@@ -150,7 +158,7 @@ export async function CrmView({
   // Mismo criterio que la solapa META: primero ventas, después CPL. Las ventas
   // entran si el CRM sabe qué leads se ganaron (won no es null).
   const showWon = won !== null && !salesOff;
-  const top = campaigns && topMetaVideos(campaigns, showWon ? ads : null);
+  const top = campaigns && topMetaVideos(campaigns, showWon ? ads : null, 3, showWon ? past : []);
 
   // Con planilla de ventas, las ventas y la facturación salen de ahí y se cuentan
   // por fecha de confirmación: eso sí se puede comparar con el período anterior,

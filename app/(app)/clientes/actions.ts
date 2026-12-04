@@ -615,7 +615,8 @@ async function connectKommo(clientId: string, formData: FormData): Promise<FormS
 // Etapas del CRM que cuentan como venta ganada. El pipeline de cada cliente sigue
 // después del cierre (producción, entrega), así que no alcanza con lo que el CRM
 // marca como ganado: lo define el equipo por cliente.
-export async function setCrmWonStages(clientId: string, stages: string[]): Promise<FormState> {
+// `byAmount`: además, todo lead con Presupuesto cargado cuenta como venta (won_by_amount).
+export async function setCrmWonStages(clientId: string, stages: string[], byAmount = false): Promise<FormState> {
   if (!(await canManageClient(clientId))) return NO_ACCESS;
 
   const secrets = await getCrmSecrets(clientId);
@@ -623,7 +624,11 @@ export async function setCrmWonStages(clientId: string, stages: string[]): Promi
 
   // Solo etapas que el CRM informó: evita guardar nombres que no existen.
   const known = new Set(secrets.stage_order ?? []);
-  await saveCrmSecrets(clientId, { ...secrets, won_stages: stages.filter((s) => known.has(s)) });
+  await saveCrmSecrets(clientId, {
+    ...secrets,
+    won_stages: stages.filter((s) => known.has(s)),
+    won_by_amount: byAmount || undefined,
+  });
 
   // Cambia el estado de cada oportunidad: hay que recalcularlo.
   const result = await syncCrmClient(clientId);

@@ -137,9 +137,8 @@ paths:
   se registran en este CRM" (`setCrmSalesOff`). El sync guarda como `open` lo que el
   CRM marca ganado y sin monto; la solapa CRM muestra Ganadas / tickets / ventas por
   origen como pendientes y saca esas columnas de vendedores y anuncios; Vista
-  general, agente y reportes lo toman como "sin dato" (no 0). Amarante (desde
-  2026-11-26): Kommo con "Logrado con éxito" usado sin ventas reales; las ventas
-  están en Notion, falta conectarlas.
+  general, agente y reportes lo toman como "sin dato" (no 0). Amarante lo tuvo
+  del 2026-11-26 al 2026-12-03; ahora usa `won_by_amount` (abajo).
   Con `sales_off`, `milestone_stage` (mismo formulario) reemplaza el KPI "Ganadas"
   de la solapa CRM por "Llegaron a "<etapa>"": oportunidades creadas en el período
   que están en esa etapa o pasaron por ella según `intranet_crm_stage_events`
@@ -147,6 +146,15 @@ paths:
   porque la cuenta del cliente no lee el historial por RLS). Se compara con el
   período anterior solo si el historial lo cubre entero. Amarante: "Lead
   Calificado" (historial desde 2026-10-28).
+- Ventas por monto: `won_by_amount` en los secrets del CRM (solo Kommo en la
+  pantalla: "Qué cuenta como venta ganada" → "Ventas por monto"; sin efecto con
+  `sales_off` o planilla). Además de las etapas ganadas, todo lead abierto con monto
+  (Presupuesto nativo `price`, o el campo "Ticket" si existe) cuenta como venta. Fecha
+  de venta: el `closed_at` si está en una etapa ganada; si no, la primera vez que el
+  Presupuesto pasó de vacío a un monto (`readKommoAmountDates` de `lib/kommo.ts`,
+  eventos `sale_field_changed`); si eso falla, la creación. Amarante (pedido del
+  usuario, 2026-12-03): ganadas = "Logrado con éxito" + todo lead con Presupuesto,
+  porque solo lo cargan con la venta confirmada.
 - Historial de etapas de Odoo: va a la misma `intranet_crm_stage_events`
   (`syncOdooStages`, de `mail.tracking.value`), completo y sin la poda de 180 días de
   Kommo. Archivar (perdida) no cambia la etapa en Odoo: se guarda como entrada a

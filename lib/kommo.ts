@@ -403,6 +403,39 @@ export async function readKommoStageEvents(
   return { events: [...events.values()], truncated };
 }
 
+type SaleValue = { sale_field_value?: { sale?: number } }[];
+type RawSaleEvent = { entity_id: number; created_at: number; value_before?: SaleValue; value_after?: SaleValue };
+
+// Cuándo se cargó por primera vez el Presupuesto (campo nativo "price") de cada
+// lead, por id, según la API de eventos (sale_field_changed). Para clientes que
+// cargan el presupuesto solo con la venta confirmada (won_by_amount en
+// lib/crm-sync.ts): la venta cuenta ese día. Un lead sin evento no aparece.
+export async function readKommoAmountDates(creds: KommoCredentials, ids: string[]) {
+  const found = new Map<string, number>();
+  const sale = (raw?: SaleValue) => Number(raw?.[0]?.sale_field_value?.sale) || 0;
+  for (let i = 0; i < ids.length; i += ID_BATCH) {
+    const filter = Object.fromEntries(ids.slice(i, i + ID_BATCH).map((id, n) => [`filter[entity_id][${n}]`, id]));
+    for (let page = 1; page <= MAX_PAGES; page++) {
+      const body = await api<{ _embedded: { events: RawSaleEvent[] }; _links?: { next?: unknown } }>(creds, "events", {
+        page,
+        limit: EVENT_PAGE,
+        "filter[type]": "sale_field_changed",
+        "filter[entity]": "lead",
+        ...filter,
+      });
+      for (const e of body?._embedded.events ?? []) {
+        // Solo el paso de vacío a un monto: una corrección posterior no mueve la venta.
+        if (sale(e.value_before) > 0 || sale(e.value_after) <= 0) continue;
+        const id = String(e.entity_id);
+        const at = found.get(id);
+        if (at === undefined || e.created_at < at) found.set(id, e.created_at);
+      }
+      if (!body?._links?.next) break;
+    }
+  }
+  return new Map([...found].map(([id, at]) => [id, new Date(at * 1000).toISOString()]));
+}
+
 // Nombres de los usuarios de la cuenta, por id.
 export const kommoUsers = getUsers;
 
