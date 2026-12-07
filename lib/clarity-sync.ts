@@ -15,6 +15,7 @@ export type ClaritySyncResult = { clientId: string; ok: boolean; sessions: numbe
 export async function syncClarityClient(clientId: string): Promise<ClaritySyncResult> {
   const secrets = await getClaritySecrets(clientId);
   if (!secrets) return { clientId, ok: false, sessions: 0, error: "El cliente no tiene Clarity conectado." };
+  if (secrets.demo) return { clientId, ok: true, sessions: 0 };
 
   try {
     const { day, pages } = await getClarityDay(secrets.token);

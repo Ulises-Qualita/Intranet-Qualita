@@ -19,6 +19,8 @@ export type ClaritySecrets = {
   project_id?: string;
   synced_at?: string;
   sync_error?: string | null;
+  // Cliente de demostración (Cliente X): datos cargados a mano, nunca se sincroniza.
+  demo?: boolean;
 };
 
 export class ClarityError extends Error {

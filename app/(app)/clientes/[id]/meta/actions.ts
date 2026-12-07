@@ -35,6 +35,7 @@ export async function loadAdPreview(clientSlug: string, adId: string): Promise<P
 
   const secrets = await getMetaSecrets(client.id);
   if (!secrets) return { ok: false, error: "La sesión de Facebook venció. Hay que volver a conectar Meta." };
+  if (secrets.demo) return { ok: false, error: "El cliente de demostración no tiene vista previa de anuncios." };
 
   try {
     const preview = await getAdPreview(secrets.access_token, adId);

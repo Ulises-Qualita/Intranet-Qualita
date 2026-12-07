@@ -21,7 +21,8 @@ const REFRESH_DAYS = 14;
 // Antigüedad a partir de la cual una visita a la vista dispara un sync.
 const STALE_MS = 6 * 60 * 60 * 1000;
 
-export type GadsSecrets = { synced_at?: string | null; sync_error?: string | null };
+// demo: cliente de demostración (Cliente X), datos cargados a mano, nunca se sincroniza.
+export type GadsSecrets = { synced_at?: string | null; sync_error?: string | null; demo?: boolean };
 
 export async function getGadsSecrets(clientId: string): Promise<GadsSecrets | null> {
   const { data } = await createAdminClient()
@@ -58,6 +59,7 @@ export async function syncGadsClient(clientId: string, customerId: string | null
   if (!customerId) return fail("El cliente no tiene una cuenta de Google Ads elegida.");
 
   const previous = await getGadsSecrets(clientId);
+  if (previous?.demo) return { clientId, ok: true, days: 0, campaigns: 0 };
   const until = todayISO();
   const since = shiftDate(until, full || !previous?.synced_at ? GADS_HISTORY_DAYS : REFRESH_DAYS);
 

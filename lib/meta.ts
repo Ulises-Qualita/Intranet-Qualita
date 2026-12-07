@@ -87,6 +87,8 @@ export type MetaSecrets = {
   // Última sincronización de métricas (la escribe lib/meta-sync.ts).
   synced_at?: string;
   sync_error?: string | null;
+  // Cliente de demostración (Cliente X): datos cargados a mano, nunca se sincroniza.
+  demo?: boolean;
 };
 
 // service_role: llamar solo después de validar el acceso del usuario.

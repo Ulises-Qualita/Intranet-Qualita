@@ -36,6 +36,7 @@ export async function syncMetaClient(clientId: string, accountRef: string | null
 
   const secrets = await getMetaSecrets(clientId);
   if (!secrets) return fail("La sesión de Facebook venció o no existe. Hay que volver a conectar Meta.");
+  if (secrets.demo) return { clientId, ok: true, days: 0, ads: 0 };
   if (!accountRef) return fail("El cliente no tiene una cuenta publicitaria elegida.");
 
   const since = day(full || !secrets.synced_at ? SYNC_DAYS : REFRESH_DAYS);
