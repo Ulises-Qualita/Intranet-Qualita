@@ -48,7 +48,7 @@ export const useOnline = () => useContext(PresenceContext);
 export function OnlineDot({ userId }: { userId: string }) {
   const online = useOnline();
   if (!online?.has(userId)) return null;
-  return <span className="online-dot" title="En línea" aria-label="En línea" />;
+  return <span className="online-dot" role="img" title="En línea" aria-label="En línea" />;
 }
 
 // Estado en texto, para la fila de la tarjeta del miembro.

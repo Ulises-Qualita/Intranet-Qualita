@@ -10,11 +10,13 @@ import { Busy } from "@/components/loader";
 type Ad = Pick<MetaAd, "name" | "externalId" | "creative">;
 
 function Thumb({ ad }: { ad: Ad }) {
+  // La URL firmada de Meta vence (403): sin esto quedaba el ícono de imagen rota.
+  const [broken, setBroken] = useState(false);
   return (
     <>
-      {ad.creative?.thumbnail ? (
+      {ad.creative?.thumbnail && !broken ? (
         // eslint-disable-next-line @next/next/no-img-element -- miniatura en el CDN de Meta, URL firmada que vence
-        <img src={ad.creative.thumbnail} alt="" loading="lazy" />
+        <img src={ad.creative.thumbnail} alt="" loading="lazy" onError={() => setBroken(true)} />
       ) : (
         <Icon name="media" />
       )}

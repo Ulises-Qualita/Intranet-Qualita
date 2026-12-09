@@ -1,3 +1,4 @@
+import { timingSafeEqual } from "node:crypto";
 import { NextResponse, type NextRequest } from "next/server";
 import { revalidatePath } from "next/cache";
 import { syncAllClarityClients } from "@/lib/clarity-sync";
@@ -21,7 +22,10 @@ export const maxDuration = 60;
 export async function GET(request: NextRequest) {
   const secret = process.env.CRON_SECRET;
   if (!secret) return NextResponse.json({ error: "Falta CRON_SECRET" }, { status: 500 });
-  if (request.headers.get("authorization") !== `Bearer ${secret}`) {
+  // Comparación en tiempo constante: no deja adivinar el secreto midiendo demoras.
+  const given = Buffer.from(request.headers.get("authorization") ?? "");
+  const expected = Buffer.from(`Bearer ${secret}`);
+  if (given.length !== expected.length || !timingSafeEqual(given, expected)) {
     return NextResponse.json({ error: "No autorizado" }, { status: 401 });
   }
 

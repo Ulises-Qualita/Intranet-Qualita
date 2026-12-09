@@ -7,7 +7,8 @@ const num = (value: number, maxDecimals = 0) =>
 
 export function compact(value: number) {
   const abs = Math.abs(value);
-  if (abs >= 1_000_000) return `${num(value / 1_000_000, 1)}M`;
+  // Desde 999.500 los miles redondean a "1.000K": va como millón.
+  if (abs >= 999_500) return `${num(value / 1_000_000, 1)}M`;
   if (abs >= 10_000) return `${num(value / 1_000, 0)}K`;
   if (abs >= 1_000) return `${num(value / 1_000, 1)}K`;
   return num(value);

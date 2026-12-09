@@ -218,9 +218,14 @@ export function MeetingsCalendar({
                 className={classes.join(" ")}
                 onClick={() => setPicked(picked === d.iso ? null : d.iso)}
                 aria-pressed={picked === d.iso}
-                aria-label={`${dayTitle(d.iso, today)}${list.length ? `, ${plural(list.length)}` : ""}`}
               >
+                {/* El nombre sale del contenido (sin aria-label) y arranca con el número que se
+                    ve: con aria-label no incluía el número ni los títulos visibles (WCAG 2.5.3). */}
                 <span className="mcal-n">{d.day}</span>
+                <span className="sr-only">
+                  , {dayTitle(d.iso, today)}
+                  {list.length ? `, ${plural(list.length)}` : ""}
+                </span>
                 {list.slice(0, PER_DAY).map((m) => (
                   <span key={m.key} className={`mcal-ev ${m.status}`} aria-hidden>
                     {m.startLabel && <b>{m.startLabel}</b>}

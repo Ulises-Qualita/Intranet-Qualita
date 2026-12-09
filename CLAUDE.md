@@ -17,9 +17,28 @@ Al documentar algo nuevo de una de ellas, agregarlo ahí y no acá.
 
 ```bash
 npx tsc --noEmit # chequeo de tipos
+npm test         # unitarios (Vitest), tests/unit: lógica pura de lib/
+npm run test:e2e:login # guarda una sesión del equipo para los E2E (login a mano)
+npm run test:e2e # E2E (Playwright + axe), tests/e2e, en el 3000
 ```
 
-No hay framework de tests configurado todavía.
+- `tests/e2e/publico`: sin sesión (login, redirecciones del proxy, APIs protegidas,
+  callback de OAuth, cabeceras, accesibilidad, móvil).
+- `tests/e2e/equipo`: con una sesión real. Google no deja loguearse en el navegador de
+  Playwright, así que `scripts/e2e-login.mjs` abre el Chrome instalado (perfil temporal),
+  uno entra a mano y se guarda `playwright/.auth/equipo.json` (en .gitignore: tiene
+  tokens). Sin ese archivo esta parte no corre. `sesion.setup.ts` refresca la sesión una
+  vez por corrida y la vuelve a guardar (Supabase rota el refresh token; varios tests
+  con el viejo pueden cerrar la sesión). **Solo lectura**: corren contra la base real;
+  recorren siguiendo links, nunca botones (Salir es un form). Un test nuevo ahí no puede
+  guardar, borrar ni llamar al agente.
+- Puerto 3000 porque Supabase solo devuelve el login de Google a URLs permitidas
+  (`APP_URL`). Si ya hay un server ahí, lo usa. Mejor contra `next build` + `next start`
+  (`E2E_BASE_URL=http://localhost:3000`): en `next dev` cada ruta compila al entrar y el
+  recorrido de ~40 pantallas no entra en el timeout.
+- El chequeo de errores ignora recursos de otros dominios que fallan (miniaturas
+  firmadas de Meta vencidas, que la pantalla ya cubre con un ícono).
+- Los unitarios fijan el reloj (`vi.setSystemTime`): no usar la fecha real.
 
 ### Estado real del repo (vs. lo planificado en AGENTS.md)
 
@@ -33,6 +52,17 @@ No hay framework de tests configurado todavía.
   - `app/auth/callback/route.ts`: canjea el code y cierra la sesión si el dominio no es válido.
   - `app/(app)/layout.tsx`: segunda barrera, más la pantalla "Cuenta sin acceso" si el
     perfil no existe o está inactivo.
+  - "Equipo" no es solo el mail: `isStaffClaims` (`lib/auth-shared.ts`) exige mail del
+    dominio + proveedor Google en `app_metadata` + sesión abierta por OAuth (`amr`).
+    Motivo (revisión de seguridad 2026-12-09): Auth tiene abierto el registro con mail
+    (lo usan las cuentas de clientes) y con la anon key cualquiera podía registrarse
+    como `x@qualita.studio` y entrar como equipo. El callback además pide el `hd` de
+    Google (cuenta del Workspace) y no acepta `next` con `//` ni `\`. Nunca decidir
+    "es del equipo" con `isQualitaEmail` solo. Trigger del perfil:
+    `docs/sql/2026-12-09-perfil-solo-google.sql`.
+  - Cabeceras de seguridad (X-Frame-Options, HSTS, nosniff, Referrer-Policy,
+    Permissions-Policy) en `next.config.ts`. Sin CSP global: hay rutas con CSP propia
+    (reportes en sandbox, SVG del manual de marca).
 - Permisos: `lib/auth.ts` (`getSession` memorizado por request, `getAreaSession(area)`)
   + `lib/auth-shared.ts` (`canAccess`, `AREAS`; sin imports de server, usable en proxy
   y cliente). Cada página valida su área y renderiza `<NoAccess />` si no corresponde.

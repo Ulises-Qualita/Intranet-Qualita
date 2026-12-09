@@ -1,5 +1,5 @@
 import { cache } from "react";
-import { canAccess, isQualitaEmail, type AreaKey, type Profile } from "./auth-shared";
+import { canAccess, isQualitaEmail, isStaffClaims, type AreaKey, type Profile } from "./auth-shared";
 import { googlePhoto } from "./google-photo";
 import { createAdminClient, createClient } from "./supabase/server";
 
@@ -36,7 +36,7 @@ export const getSession = cache(async (): Promise<Session | null> => {
   const supabase = await createClient();
   const { data } = await supabase.auth.getClaims();
   const claims = data?.claims;
-  if (!claims || !isQualitaEmail(claims.email as string | undefined)) return null;
+  if (!claims || !isStaffClaims(claims)) return null;
 
   const meta = (claims.user_metadata ?? {}) as Record<string, string | undefined>;
   const email = claims.email as string;

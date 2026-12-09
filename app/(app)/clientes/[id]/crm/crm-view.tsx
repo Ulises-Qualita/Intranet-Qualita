@@ -467,7 +467,7 @@ export async function CrmView({
               {leads.length === 0 ? (
                 <EmptyState label="Sin datos">Ninguna oportunidad creada {periodPhrase(range)}.</EmptyState>
               ) : (
-                <div className="feed-list">
+                <div className="feed-list" tabIndex={0} role="group" aria-label="Últimas oportunidades">
                   {leads.slice(0, 20).map((l) => (
                     <div key={l.id} className="lead-row">
                       <div className="info">

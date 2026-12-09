@@ -31,7 +31,7 @@ export function LineChart({
 
   return (
     <>
-      <svg className="chart" style={{ height }} viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" role="img">
+      <svg className="chart" style={{ height }} viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" role="img" aria-label={`Gráfico de ${series.map((s) => s.label).join(" y ")}`}>
         <defs>
           {series.map((s, i) => (
             <linearGradient key={i} id={`${id}-${i}`} x1="0" y1="0" x2="0" y2="1">
@@ -126,7 +126,7 @@ export function StageBars({ stages }: { stages: { name: string; value: number }[
   const floor = 8;
 
   return (
-    <div className="stage-bars">
+    <div className="stage-bars" tabIndex={0} role="group" aria-label="Oportunidades por etapa">
       {stages.map((s) => {
         const share = (s.value / total) * 100;
         // Una etapa con pocas oportunidades redondea a 0% sin estar vacía.

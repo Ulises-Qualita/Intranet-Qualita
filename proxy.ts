@@ -1,6 +1,6 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
-import { isQualitaEmail } from "@/lib/auth-shared";
+import { isStaffClaims } from "@/lib/auth-shared";
 
 // /api/cron/ no lleva sesión de usuario: lo llama el cron de Vercel y cada ruta
 // valida por su cuenta el header con CRON_SECRET.
@@ -37,10 +37,10 @@ export async function proxy(request: NextRequest) {
   const { data } = await supabase.auth.getClaims();
   const email = data?.claims?.email as string | undefined;
   const signedIn = Boolean(data?.claims);
-  // Equipo = cuenta @qualita.studio. Cualquier otra sesión es (o intenta ser) una
+  // Equipo = cuenta @qualita.studio de Google (isStaffClaims). Cualquier otra sesión es (o intenta ser) una
   // cuenta de cliente: queda encerrada en /mi-empresa, cuyo layout valida que la
   // cuenta exista y esté activa. Cada página del equipo vuelve a exigir su perfil.
-  const staff = signedIn && isQualitaEmail(email);
+  const staff = signedIn && isStaffClaims(data?.claims);
 
   const { pathname } = request.nextUrl;
   const isPublic = PUBLIC_PATHS.some((p) => pathname === p || pathname.startsWith(p));

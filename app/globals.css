@@ -775,10 +775,11 @@ body {
   .google-btn { width: 100%; display: flex; align-items: center; justify-content: center; gap: 10px; background: #fff; border: 1px solid rgba(37, 40, 81, .16); border-radius: 12px; padding: 12px; font-family: inherit; font-size: 14.5px; font-weight: 600; color: #252851; cursor: pointer; transition: .14s; }
   .google-btn:hover { background: #f7f6fa; }
   .google-btn:disabled { opacity: .7; cursor: wait; }
-  .login-err { color: #e0554a; font-size: 13px; font-weight: 500; margin-top: 10px; line-height: 1.4; }
+  .login-err { color: #c4382d; font-size: 13px; font-weight: 500; margin-top: 10px; line-height: 1.4; }
   .login-err-box { margin: 0 0 14px; padding: 10px 12px; border-radius: 10px; background: rgba(224, 85, 74, .08); }
   .login-card .logout-link { display: block; width: 100%; margin-top: 12px; text-align: center; font-size: 13px; font-weight: 600; color: #b50cc5; background: none; border: none; cursor: pointer; font-family: inherit; }
-  .login-note { font-size: 12px; color: #9b9ab0; margin-top: 16px; text-align: center; line-height: 1.4; }
+  /* #6f6e88: el gris anterior (#9b9ab0) no llegaba al contraste AA sobre blanco. */
+  .login-note { font-size: 12px; color: #6f6e88; margin-top: 16px; text-align: center; line-height: 1.4; }
 
   @media (max-width: 1150px) {
     .g4 { grid-template-columns: repeat(2, 1fr); }
@@ -1178,6 +1179,12 @@ body {
   .sync-line.ok .sync-dot { background: var(--ok); box-shadow: 0 0 0 3px rgba(18, 163, 107, .18); }
   .sync-line.error .sync-dot { background: var(--down); box-shadow: 0 0 0 3px rgba(224, 85, 74, .2); }
   .sync-line.error .sync-detail { color: var(--down); font-weight: 500; }
+  /* En el celular una fuente larga (la URL de Search Console) sacaba el estado
+     ("No se pudo actualizar") fuera de la pantalla: la línea corta. */
+  @media (max-width: 820px) {
+    .sync-line { flex-wrap: wrap; row-gap: 4px; }
+    .sync-line b { white-space: normal; overflow-wrap: anywhere; }
+  }
   .sync-last { color: var(--muted); font-weight: 400; }
   .sync-actions { margin-left: auto; display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; }
   .sync-actions .form-error { margin: 0; }
