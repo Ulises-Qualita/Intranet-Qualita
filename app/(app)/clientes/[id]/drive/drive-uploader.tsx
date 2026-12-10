@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
+import { HoopRim, useHoop } from "@/components/hoop";
 import { Icon } from "@/components/icons";
 import { createDriveUpload } from "./actions";
 import { Busy } from "@/components/loader";
@@ -16,6 +17,8 @@ export function DriveUploader({ slug, folderId, folderName }: { slug: string | n
   const input = useRef<HTMLInputElement>(null);
   const [uploads, setUploads] = useState<Upload[]>([]);
   const [dragging, setDragging] = useState(false);
+  // Aro de básquet: el cartel es el tablero y lo soltado vuela al aro.
+  const hoop = useHoop();
   const busy = uploads.some((u) => !u.done && !u.error);
 
   const patch = (key: string, change: Partial<Upload>) =>
@@ -76,7 +79,9 @@ export function DriveUploader({ slug, folderId, folderName }: { slug: string | n
       e.preventDefault();
       depth = 0;
       setDragging(false);
-      if (e.dataTransfer?.files.length) void upload(e.dataTransfer.files);
+      if (!e.dataTransfer?.files.length) return;
+      hoop.shoot(e, e.dataTransfer.files[0]);
+      void upload(e.dataTransfer.files);
     };
     window.addEventListener("dragenter", onEnter);
     window.addEventListener("dragleave", onLeave);
@@ -137,9 +142,10 @@ export function DriveUploader({ slug, folderId, folderName }: { slug: string | n
         </div>
       )}
 
-      {dragging && (
-        <div className="drive-drop" aria-hidden>
-          <div>
+      {(dragging || hoop.shot) && (
+        <div className={`drive-drop${dragging ? "" : " leaving"}`} aria-hidden>
+          <div className="hoop-zone">
+            <HoopRim hoop={hoop} over={dragging} />
             <Icon name="upload" size={30} />
             <b>Soltá para subir a «{folderName}»</b>
           </div>

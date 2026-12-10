@@ -20,6 +20,12 @@ export const USAGE_KINDS = [
   },
   { kind: "marca", title: "Manuales de marca", unit: ["manual", "manuales"], empty: "Todavía no se leyeron manuales de marca en este período." },
   { kind: "cerebro", title: "Cerebros", unit: ["reunión", "reuniones"], empty: "Todavía no se interpretaron reuniones en este período." },
+  {
+    kind: "conversaciones",
+    title: "Análisis de conversaciones",
+    unit: ["análisis", "análisis"],
+    empty: "Todavía no se analizaron conversaciones en este período.",
+  },
 ] as const;
 
 export type UsageKind = (typeof USAGE_KINDS)[number]["kind"];

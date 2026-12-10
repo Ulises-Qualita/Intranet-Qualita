@@ -91,7 +91,89 @@ paths:
   agrupa por el **responsable del lead** y no por quién escribió: en Arteplac casi
   todos los salientes llegan sin usuario (`created_by` 0, responden desde la app de
   WhatsApp). El texto de los mensajes existe en `GET /api/v4/talks/{id}/messages`,
-  pero pide el alcance "External chat history" (Chats API add-on) y hoy da 403.
+  pero pide el add-on Chats API en la cuenta **y** un token generado con el alcance
+  de historial de chats (un token de larga duración se queda con los alcances que
+  tenía al generarse). Kommo da 403 con `Feature not available for current account`
+  (sin add-on) o `Invalid scope` (token sin el alcance; no prueba que el add-on
+  esté: Fesuma lo da sin tenerlo). `kommoChatAccess` (`lib/kommo.ts`)
+  lo prueba en cada visita a la solapa Conversaciones, que sin acceso muestra
+  "No activado" con el motivo. Activado solo en Arteplac (2026-12-10).
+- Solapa **Conversaciones** (`clientes/[id]/conversaciones`, en `PERIOD_TABS`):
+  lista de chats del período a la izquierda y el hilo a la derecha (en el celular,
+  uno u otro). La lista sale de `intranet_crm_chat_events` (`getConversations` de
+  `lib/crm-conversations.ts`): sin tabla nueva ni pedidos extra a Kommo; agrupa por
+  **lead** (Kommo abre un talk nuevo al reanudar una charla y los mensajes vienen
+  por talk: unos pocos leads tienen dos), con la etapa actual de `intranet_leads`
+  (incluidos los excluidos) y "Esperando" = el último mensaje es del cliente. El
+  texto **no se guarda**: `GET /api/conversaciones?cliente=&c=` lo lee en vivo
+  (`readKommoTalkMessages`, hasta 1000 mensajes por talk, los más nuevos), después
+  de validar que los talks son de ese cliente con la sesión (RLS). Los adjuntos
+  (drive-g.kommo.com) se abren sin token: fotos, audios y video se muestran en el
+  hilo. El autor "WhatsApp Business" (respuestas desde la app) no se muestra; el
+  título de un "Lead #123" es el nombre de WhatsApp del contacto.
+- Texto de los chats guardado (2026-12-10, pedido para analizarlos con Claude):
+  `intranet_crm_messages` (`docs/sql/2026-12-10-conversaciones.sql`, solo equipo,
+  90 días como los eventos). `lib/crm-message-sync.ts` lee de Kommo solo las
+  conversaciones con eventos de chat posteriores a lo ya leído
+  (`intranet_crm_talks.synced_at` + RPC `intranet_crm_pending_talks`, solo
+  service_role) y de cada una pide páginas hasta llegar a lo guardado
+  (`stopBefore` de `readKommoTalkMessages`). Trabaja con tiempo límite: 10 s por
+  corrida dentro de `syncCrmClient` (`MESSAGE_BUDGET_MS`; el cron tiene 60 s para
+  todo) y 100 s antes de un análisis. Sin Chats API se saltea solo; un fallo va a
+  `secrets.message_error`. El hilo de la solapa se sigue leyendo en vivo.
+- **"Analizar con Claude"** (solapa Conversaciones, área CRM): `POST
+  /api/conversaciones/analisis` (SSE, 300 s) → `analyzeConversations` de
+  `lib/conversation-analysis.ts`. Alcance: todo el período o lo filtrado en la
+  lista (`lib/conversation-filters.ts`, el mismo filtro en el navegador y en el
+  server). Primero completa de Kommo lo que falte del período; si no entra en
+  100 s, corta y pide volver a analizar (no analiza a medias). Después Claude lee
+  por tandas de ~110.000 caracteres (8 en paralelo, esfuerzo Medio) y anota
+  patrones con los ids `C<n>` de cada conversación y citas, y una síntesis
+  (esfuerzo Alto) arma el informe (`ConversationReport` de
+  `lib/conversation-report.ts`): patrones con categoría, cuántas y cuáles
+  conversaciones (la cuenta sale de los ids, no la estima Claude), citas que
+  abren la conversación, "Ver las N conversaciones" (filtra la lista), por
+  responsable y qué hacer. Se muestra como **tablero** (pedido 2026-12-10: "mucho
+  texto"; `conversation-report-view.tsx`, clases `.cr-*`): titular de una oración +
+  3-4 puntos clave, cifras (leídas, mensajes, esperando, patrones), repartos que
+  pide el foco (p. ej. por canal de origen: barra apilada, cada segmento filtra la
+  lista; la cuenta sale de los ids), patrones como barras que se despliegan, tabla
+  por responsable y etapas actuales (cifras del CRM, no de Claude) y acciones en
+  tarjetas con impacto. El esquema pide largos máximos por campo; si la síntesis
+  viene incompleta (menos de 3 patrones o sin acciones) se pide una vez más. Los
+  informes anteriores se ven con lo que tengan (un párrafo largo muestra la primera
+  oración y "Leer todo"). "Por responsable", "Qué hacer" y "En qué etapa están hoy" se sacaron
+  (pedido 2026-12-10; ya no se le piden a Claude). Los repartos que pide el foco
+  ("Hasta dónde llega cada lead") se muestran como tabla **cruzada por canal**
+  (`CrossBreakdown`): columnas = canales, % sobre el total de cada canal, "Sin
+  clasificar" = lo que Claude no puso en ningún grupo; antes se mostraba el total
+  de todos los canales y se leía como si fuera de uno. Los patrones tienen la
+  barra partida por canal, el conteo por canal (cada uno filtra la lista) y el
+  canal en cada cita; sale de las claves de `channels` del informe.
+  **Por dónde llegan** (pedido 2026-12-10, 4 canales): lo calcula el código, no
+  Claude (`lib/conversation-channels.ts`): el primer mensaje del cliente con el
+  texto precargado de un link ("Me contacto desde la web…" → Formulario web, "...
+  desde el perfil de Instagram" → Instagram, "... de Facebook" → Facebook), buscado
+  en todo lo guardado y no solo en el período; sin precargado, un chat con origen
+  `instagram_business` (mensaje directo de Instagram) cuenta como Instagram y el
+  resto es WhatsApp directo. Las etapas excluidas del CRM y las que matchean
+  "equipo interno"/"proveedor" van aparte. Claude recibe el canal en el
+  encabezado de cada conversación. Arteplac, diciembre: 71 web, 35 Instagram (25
+  DM + 10 precargado), 0 Facebook, 67 WhatsApp directo y 17 de "Equipo interno" aparte.
+  El texto precargado de Facebook no se vio todavía: se asumió "Me contacto desde
+  el perfil de Facebook". Una conversación de más de 14.000 caracteres va con
+  principio y final. Recibe el **criterio del cliente** (texto libre por cliente,
+  `intranet_conversation_criteria`, se edita en la solapa con "Criterio del
+  cliente") y el **foco** de la corrida, que arranca con `DEFAULT_FOCUS` de
+  `conversation-dialogs.tsx` (comparar los 4 canales; pedido 2026-12-10, igual para
+  todos los clientes), editable en el modal y restaurado al volver a abrirlo. Se guarda en
+  `intranet_conversation_analyses` (con el criterio y el foco tal como estaban) y
+  se abre con `?analisis=<id>`; "Análisis anteriores" (botón de la barra) abre un
+  modal con la lista al estilo del historial de Reportes (período, filtro, quién y
+  cuándo, foco), con Ver y Borrar (`AnalysesButton`, `deleteConversationAnalysis`
+  con la sesión y `ConfirmDialog`; si se borra el abierto, se cierra). Modelo y esfuerzo:
+  tarea `conversaciones` en `/admin/gastos`; consumo `conversaciones`. Las
+  llamadas usan `fallbacks: "default"` (beta `server-side-fallback-2026-07-01`).
 - Historial de etapas (solo Kommo): `intranet_crm_stage_events`
   (`docs/sql/2026-10-22-crm-etapas.sql`), un registro por cambio de etapa
   (`lead_status_changed` de la API de eventos, nombres de etapa como en
@@ -108,7 +190,7 @@ paths:
 - Sub-solapas de Tracking sacadas del CRM (2026-12-04, solo equipo, área `crm`,
   claves `tiempos` / `ciclo` / `conversaciones` en `CLIENT_TABS`, apagadas en el
   panel interno): **Tiempos de respuesta** (arriba; solo Kommo), **Ciclo de venta**
-  (`clientes/[id]/ciclo`) y **Conversaciones** (`WorkInProgress`, pedida vacía).
+  (`clientes/[id]/ciclo`) y **Conversaciones** (texto de los chats vía Chats API de Kommo; ver arriba).
   Ciclo de venta usa `leadJourneys` / `timeByStage` de `lib/crm-stages.ts`, la misma
   cuenta que `crm_tiempos_etapas` del agente: KPIs de duración promedio de una
   venta (de la creación del lead a la fecha de venta), promedio hasta perderse y

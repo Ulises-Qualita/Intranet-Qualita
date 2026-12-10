@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { ALLOWED_DOMAIN, DEFAULT_MEMBER_AREAS, isStaffClaims } from "@/lib/auth-shared";
+import { ALLOWED_DOMAIN, DEFAULT_MEMBER_AREAS, isQualitaEmail, isStaffClaims } from "@/lib/auth-shared";
 import { createAdminClient, createClient } from "@/lib/supabase/server";
 
 // Destino del OAuth de Google: canjea el code por la sesión y valida el dominio.
@@ -18,13 +18,21 @@ export async function GET(request: NextRequest) {
 
   if (error) return NextResponse.redirect(new URL("/login?error=auth", origin));
 
-  // Cuenta de Google del Workspace del estudio: mail del dominio, proveedor Google
-  // (app_metadata, lo pone Auth) y el hd que manda Google, que solo traen las
-  // cuentas del Workspace (una cuenta personal de Google con ese mail no lo tiene).
-  // isStaffClaims es el mismo chequeo que hacen proxy.ts y getSession.
+  // Equipo: isStaffClaims, el mismo chequeo que hacen proxy.ts y getSession, sobre
+  // los claims de la sesión recién abierta (trae el amr). Con mail del dominio,
+  // además el hd que manda Google, que solo traen las cuentas del Workspace (una
+  // cuenta personal de Google con ese mail no lo tiene). Un externo pasa solo si
+  // un admin lo dio de alta para entrar con Google (EXTERNAL_STAFF_KEY).
   const user = data.user;
+  const { data: verified } = await supabase.auth.getClaims();
   const hd = (user?.user_metadata?.custom_claims as { hd?: unknown } | undefined)?.hd;
-  if (!user || !isStaffClaims({ email: user.email, app_metadata: user.app_metadata }) || hd !== ALLOWED_DOMAIN) {
+  if (
+    !user ||
+    !verified?.claims ||
+    verified.claims.sub !== user.id ||
+    !isStaffClaims(verified.claims) ||
+    (isQualitaEmail(user.email) && hd !== ALLOWED_DOMAIN)
+  ) {
     await supabase.auth.signOut();
     return NextResponse.redirect(new URL("/login?error=dominio", origin));
   }

@@ -13,6 +13,11 @@ export type KommoCredentials = {
 
 export class KommoError extends Error {}
 
+// La cuenta tiene la Chats API pero Kommo no deja leer esa conversación puntual
+// (403 "Not enough rights"; en Arteplac ~1 de cada 9 de diciembre). No es un
+// problema de la cuenta: se saltea esa conversación y se sigue.
+export class KommoTalkForbidden extends KommoError {}
+
 // Mismo criterio que Odoo: las abiertas más las cerradas de los últimos LEAD_DAYS días.
 // 95 y no 90: el selector muestra los últimos tres meses calendario, y el primero
 // puede arrancar hasta 92 días atrás (CRM_HISTORY_DAYS en lib/period.ts).
@@ -68,6 +73,12 @@ const RETRIES = 4;
 const nextSlot = new Map<string, number>();
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
+// El motivo real de un "fetch failed" de Node (ECONNRESET, UND_ERR_CONNECT_TIMEOUT…).
+export const networkCause = (e: unknown) => {
+  const cause = (e as { cause?: { code?: string; message?: string } })?.cause;
+  return cause?.code ?? cause?.message ?? (e instanceof Error ? e.message : "error de red");
+};
+
 async function waitSlot(account: string) {
   const now = Date.now();
   const at = Math.max(now, nextSlot.get(account) ?? 0);
@@ -77,7 +88,15 @@ async function waitSlot(account: string) {
 
 async function request(url: string, token: string, attempt = 0): Promise<Response> {
   await waitSlot(new URL(url).host);
-  const res = await fetch(url, { headers: { Authorization: `Bearer ${token}` }, cache: "no-store" });
+  let res: Response;
+  try {
+    res = await fetch(url, { headers: { Authorization: `Bearer ${token}` }, cache: "no-store" });
+  } catch (e) {
+    // Corte de red ("fetch failed": conexión reseteada, timeout): se reintenta igual que un 429.
+    if (attempt >= RETRIES) throw new KommoError(`No se pudo conectar con Kommo (${networkCause(e)}).`);
+    await sleep(1000 * 2 ** attempt);
+    return request(url, token, attempt + 1);
+  }
   if (res.status !== 429 || attempt >= RETRIES) return res;
   const retryAfter = Number(res.headers.get("retry-after"));
   await sleep(Number.isFinite(retryAfter) && retryAfter > 0 ? Math.min(retryAfter, 10) * 1000 : 1000 * 2 ** attempt);
@@ -454,4 +473,113 @@ export async function readKommoLeadOwners(creds: KommoCredentials, ids: string[]
     }
   }
   return found;
+}
+
+// ---------- Texto de los chats (Chats API) ----------
+
+// Si la cuenta deja leer el texto de los mensajes (GET talks/{id}/messages). Pide
+// el add-on Chats API activo en la cuenta de Kommo y un token generado con el
+// alcance de historial de chats: un token de larga duración se queda con los
+// alcances que tenía al generarse. Kommo responde 403 con dos detalles:
+// "Feature not available for current account" (sin add-on) o "Invalid scope"
+// (con add-on, token viejo). Solo lee: se puede llamar al renderizar.
+export type KommoChatAccess = "ok" | "not_available" | "no_scope" | "no_talks" | "error";
+
+export async function kommoChatAccess({ url, token }: KommoCredentials): Promise<KommoChatAccess> {
+  try {
+    const list = await request(`${url}/api/v4/talks?limit=1`, token);
+    if (list.status === 204) return "no_talks";
+    if (!list.ok) return "error";
+    const body = (await list.json()) as { _embedded?: { talks?: { talk_id: number }[] } };
+    const talk = body._embedded?.talks?.[0]?.talk_id;
+    if (!talk) return "no_talks";
+
+    const res = await request(`${url}/api/v4/talks/${talk}/messages?limit=1`, token);
+    if (res.ok || res.status === 204) return "ok";
+    if (res.status !== 403) return "error";
+    const detail = String(((await res.json().catch(() => null)) as { detail?: string } | null)?.detail ?? "");
+    return /scope/i.test(detail) ? "no_scope" : "not_available";
+  } catch {
+    return "error";
+  }
+}
+
+// Un mensaje de una conversación, con el texto. `kind`: text, picture, video,
+// voice, audio, file, sticker, location… (message_type de Kommo). Los links de
+// los adjuntos (drive-g.kommo.com) se abren sin token.
+export type KommoMessage = {
+  id: string;
+  talkId: number;
+  incoming: boolean;
+  kind: string;
+  // Quién lo escribió según Kommo: el contacto, un usuario o "WhatsApp Business"
+  // (las respuestas desde la app del teléfono llegan como bot con ese nombre).
+  author: string | null;
+  authorType: string | null;
+  text: string;
+  at: string;
+  attachment: { type: string; link: string; name: string | null } | null;
+};
+
+type RawMessage = {
+  id: string;
+  type: "incoming" | "outgoing";
+  message_type?: string;
+  author?: { type?: string; name?: string } | null;
+  text?: string | null;
+  created_at: number;
+  attachment?: { type?: string; link?: string; file_name?: string } | null;
+};
+
+const MESSAGE_PAGE = 250;
+
+// Mensajes de una conversación, del más viejo al más nuevo. Kommo los da del más
+// nuevo al más viejo: con más de maxPages páginas quedan afuera los más viejos
+// (`truncated`). Con `stopBefore` (ms) deja de pedir páginas al llegar a un
+// mensaje anterior a ese momento: lo ya guardado (lib/crm-message-sync.ts). Pide
+// la Chats API (ver kommoChatAccess).
+export async function readKommoTalkMessages(
+  { url, token }: KommoCredentials,
+  talkId: number,
+  maxPages = 4,
+  stopBefore?: number,
+): Promise<{ messages: KommoMessage[]; truncated: boolean }> {
+  const messages: KommoMessage[] = [];
+  let truncated = false;
+  for (let page = 1; ; page++) {
+    const res = await request(`${url}/api/v4/talks/${talkId}/messages?limit=${MESSAGE_PAGE}&page=${page}`, token);
+    if (res.status === 204) break;
+    if (res.status === 403) {
+      const detail = String(((await res.json().catch(() => null)) as { detail?: string } | null)?.detail ?? "");
+      if (/rights/i.test(detail)) throw new KommoTalkForbidden("Kommo no deja leer esta conversación (no hay permisos sobre ella).");
+      throw new KommoError("Kommo no deja leer las conversaciones: falta la Chats API o un token con el permiso de historial de chats.");
+    }
+    if (res.status === 401) throw new KommoError("Kommo rechazó el token: puede haber vencido o haber sido revocado. Generá uno nuevo.");
+    if (res.status === 429) throw new KommoError("Kommo está limitando los pedidos (429). Probá de nuevo en unos segundos.");
+    if (!res.ok) throw new KommoError(`Kommo respondió ${res.status}.`);
+    const body = (await res.json()) as { _embedded?: { messages?: RawMessage[] }; _links?: { next?: unknown } };
+    const pageMessages = body._embedded?.messages ?? [];
+    for (const m of pageMessages) {
+      messages.push({
+        id: m.id,
+        talkId,
+        incoming: m.type === "incoming",
+        kind: m.message_type ?? "text",
+        author: m.author?.name || null,
+        authorType: m.author?.type ?? null,
+        text: m.text ?? "",
+        at: new Date(m.created_at * 1000).toISOString(),
+        attachment: m.attachment?.link
+          ? { type: m.attachment.type ?? m.message_type ?? "file", link: m.attachment.link, name: m.attachment.file_name ?? null }
+          : null,
+      });
+    }
+    if (!body._links?.next) break;
+    if (stopBefore !== undefined && pageMessages.some((m) => m.created_at * 1000 < stopBefore)) break;
+    if (page >= maxPages) {
+      truncated = true;
+      break;
+    }
+  }
+  return { messages: messages.reverse(), truncated };
 }

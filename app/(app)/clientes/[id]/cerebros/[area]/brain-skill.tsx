@@ -108,7 +108,7 @@ export function BrainSkillCard({
           <p>Claude arma una skill con los {criteria} criterios del cerebro, para que trabaje con el criterio de Qualita en {areaName.toLowerCase()}.</p>
         ) : (
           <p>
-            Hacen falta al menos {MIN_SKILL_CRITERIA} criterios para armarla (hay {criteria}). Cargá reuniones en “Cargar información”.
+            Hacen falta al menos {MIN_SKILL_CRITERIA} criterios para armarla (hay {criteria}). Cargá reuniones, archivos o notas en “Cargar información”.
           </p>
         )}
         {error && <p className="form-error">{error}</p>}

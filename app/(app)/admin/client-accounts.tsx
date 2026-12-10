@@ -20,7 +20,7 @@ const MIN_PASSWORD = 8;
 
 // Contraseña inicial para compartirle al cliente: 12 caracteres sin los que se
 // confunden al dictarlos (0/O, 1/l/I).
-function randomPassword() {
+export function randomPassword() {
   const chars = "abcdefghjkmnpqrstuvwxyzABCDEFGHJKMNPQRSTUVWXYZ23456789";
   const bytes = crypto.getRandomValues(new Uint32Array(12));
   return Array.from(bytes, (b) => chars[b % chars.length]).join("");
@@ -28,7 +28,7 @@ function randomPassword() {
 
 const isEmail = (v: string) => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v.trim());
 
-function CopyButton({ text, label = "Copiar", big }: { text: string; label?: string; big?: boolean }) {
+export function CopyButton({ text, label = "Copiar", big }: { text: string; label?: string; big?: boolean }) {
   const [copied, setCopied] = useState(false);
   return (
     <button
@@ -48,7 +48,7 @@ function CopyButton({ text, label = "Copiar", big }: { text: string; label?: str
 }
 
 // Campo de contraseña visible (el admin la tiene que pasar) con "Generar otra".
-function PasswordField({ value, onChange, disabled }: { value: string; onChange: (v: string) => void; disabled?: boolean }) {
+export function PasswordField({ value, onChange, disabled }: { value: string; onChange: (v: string) => void; disabled?: boolean }) {
   const short = value.length > 0 && value.length < MIN_PASSWORD;
   return (
     <label className="acc-field">

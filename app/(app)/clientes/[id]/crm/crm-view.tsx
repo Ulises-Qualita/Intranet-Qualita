@@ -396,7 +396,7 @@ export async function CrmView({
             <Card
               title="Por anuncio"
               hint={ads.length ? `${ads.length} ${ads.length === 1 ? "anuncio" : "anuncios"} · ${periodo}` : periodo}
-              className="ads-card"
+              className="by-piece-card"
             >
               {ads.length === 0 ? (
                 <EmptyState label="Sin datos">Ninguna oportunidad del período tiene el anuncio cargado en el CRM.</EmptyState>

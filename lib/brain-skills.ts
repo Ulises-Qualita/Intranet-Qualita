@@ -83,13 +83,13 @@ Reglas:
 export async function generateBrainSkill(area: BrainArea, userId: string): Promise<BrainSkill> {
   const meetings = await getBrainMeetings(area.key);
   if (meetings === null) throw new BrainSkillError("Falta correr docs/sql/2026-11-26-cerebros-reuniones.sql en Supabase.");
-  const criteria = meetings.flatMap((m) => m.insights.learnings.map((l) => ({ ...l, date: m.metOn })));
+  const criteria = meetings.flatMap((m) => m.insights.learnings.map((text) => ({ text, date: m.metOn })));
   if (criteria.length < MIN_SKILL_CRITERIA) {
-    throw new BrainSkillError(`Hacen falta al menos ${MIN_SKILL_CRITERIA} criterios para armar la skill. Cargá más reuniones.`);
+    throw new BrainSkillError(`Hacen falta al menos ${MIN_SKILL_CRITERIA} criterios para armar la skill. Cargá más reuniones, archivos o notas.`);
   }
   const name = skillName(area.key);
   const list = criteria
-    .map((c, i) => `${i + 1}. ${c.date ? `[${c.date}] ` : ""}${c.title ? `${c.title}: ` : ""}${c.detail}`)
+    .map((c, i) => `${i + 1}. ${c.date ? `[${c.date}] ` : ""}${c.text}`)
     .join("\n");
 
   const ai = await aiChoice("cerebro");
@@ -127,7 +127,7 @@ export async function generateBrainSkill(area: BrainArea, userId: string): Promi
       content: text,
       criteria_count: criteria.length,
       meetings_count: meetings.length,
-      criteria_keys: [...new Set(criteria.map(criterionKey))],
+      criteria_keys: [...new Set(criteria.map((c) => criterionKey(c.text)))],
       created_by: userId,
     })
     .select(COLUMNS)

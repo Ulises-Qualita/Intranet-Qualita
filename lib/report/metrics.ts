@@ -294,40 +294,87 @@ export function fromReportData(data: Source): ReportMetrics {
 
 // ---------- Esquema para Claude (structured outputs) ----------
 
-// Nullable con anyOf: es la forma documentada en structured outputs.
-const N = { anyOf: [{ type: "number" }, { type: "null" }] };
-const NULLABLE_DATE = { anyOf: [{ type: "string", format: "date" }, { type: "null" }] };
-const props = (keys: readonly string[]) => Object.fromEntries(keys.map((k) => [k, N]));
-const section = (keys: readonly string[], extra: Record<string, unknown> = {}) => ({
-  anyOf: [
-    {
-      type: "object",
-      additionalProperties: false,
-      required: [...keys, ...Object.keys(extra)],
-      properties: { ...props(keys), ...extra },
-    },
-    { type: "null" },
-  ],
+// Sin campos nullable: la API admite como máximo 16 parámetros con unión de tipos
+// (anyOf o "type" con null) y este esquema tenía 52 (error 400 "Schemas contains
+// too many parameters with union types", 2026-12-10). Cada sección trae solo los
+// números que figuran en el reporte como pares { key, value }, y una sección que
+// el reporte no tiene va con present: false. fromExtraction lo pasa a la forma de
+// siempre (null en lo que no vino) para parseMetrics.
+const values = (keys: readonly string[]) => ({
+  type: "array",
+  description: "Solo los datos que figuran en el reporte; lo que no figura no va.",
+  items: {
+    type: "object",
+    additionalProperties: false,
+    required: ["key", "value"],
+    properties: { key: { type: "string", enum: [...keys] }, value: { type: "number" } },
+  },
 });
 const list = (fields: Record<string, unknown>) => ({
   type: "array",
   items: { type: "object", additionalProperties: false, required: Object.keys(fields), properties: fields },
 });
+const section = (keys: readonly string[], extra: Record<string, unknown> = {}) => ({
+  type: "object",
+  additionalProperties: false,
+  required: ["present", "values", ...Object.keys(extra)],
+  properties: {
+    present: { type: "boolean", description: "false si el reporte no tiene esta sección." },
+    values: values(keys),
+    ...extra,
+  },
+});
+const CAMPAIGN_KEYS = ["spend", "leads", "cpl", "ctr"] as const;
+const SELLER_KEYS = ["won", "leads", "billed", "ticketAvg"] as const;
+const named = (valueKey: string) => list({ name: { type: "string" }, [valueKey]: { type: "number" } });
 
 export const METRICS_SCHEMA = {
   type: "object",
   additionalProperties: false,
   required: ["since", "until", "pauta", "campaigns", "crm", "sales", "clarity"],
   properties: {
-    since: { ...NULLABLE_DATE, description: "Inicio del período del reporte." },
-    until: { ...NULLABLE_DATE, description: "Fin del período del reporte." },
+    since: { type: "string", description: "Inicio del período del reporte (YYYY-MM-DD), o vacío si no figura." },
+    until: { type: "string", description: "Fin del período del reporte (YYYY-MM-DD), o vacío si no figura." },
     pauta: section(PAUTA_KEYS),
-    campaigns: list({ name: { type: "string" }, platform: { type: "string", enum: ["meta", "google"] }, spend: N, leads: N, cpl: N, ctr: N }),
+    campaigns: list({ name: { type: "string" }, platform: { type: "string", enum: ["meta", "google"] }, values: values(CAMPAIGN_KEYS) }),
     crm: section(CRM_KEYS, {
-      sources: list({ name: { type: "string" }, leads: N }),
-      sellers: list({ name: { type: "string" }, won: N, leads: N, billed: N, ticketAvg: N }),
+      sources: named("leads"),
+      sellers: list({ name: { type: "string" }, values: values(SELLER_KEYS) }),
     }),
-    sales: section(SALES_KEYS, { bySource: list({ name: { type: "string" }, sales: N }) }),
-    clarity: section(CLARITY_KEYS, { sources: list({ name: { type: "string" }, share: N }) }),
+    sales: section(SALES_KEYS, { bySource: named("sales") }),
+    clarity: section(CLARITY_KEYS, { sources: named("share") }),
   },
 };
+
+type Pair = { key: string; value: number };
+type ExtractedSection = { present?: boolean; values?: Pair[] } & Record<string, unknown>;
+
+// Pares → objeto con todas las claves (null las que no vinieron).
+const fromPairs = (keys: readonly string[], pairs: Pair[] | undefined) => {
+  const out: Record<string, number | null> = Object.fromEntries(keys.map((k) => [k, null]));
+  for (const p of pairs ?? []) if (keys.includes(p.key) && Number.isFinite(p.value)) out[p.key] = p.value;
+  return out;
+};
+
+// Lo que devuelve Claude con METRICS_SCHEMA → la forma que lee parseMetrics.
+export function fromExtraction(raw: unknown) {
+  const o = (raw ?? {}) as Record<string, unknown>;
+  const sec = (v: unknown, keys: readonly string[], extra: (s: ExtractedSection) => Record<string, unknown> = () => ({})) => {
+    const s = v as ExtractedSection | null | undefined;
+    return s?.present ? { ...fromPairs(keys, s.values), ...extra(s) } : null;
+  };
+  type Row = { name: string; values?: Pair[] } & Record<string, unknown>;
+  const rows = (v: unknown) => (Array.isArray(v) ? (v as Row[]) : []);
+  return {
+    since: o.since,
+    until: o.until,
+    pauta: sec(o.pauta, PAUTA_KEYS),
+    campaigns: rows(o.campaigns).map((c) => ({ name: c.name, platform: c.platform, ...fromPairs(CAMPAIGN_KEYS, c.values) })),
+    crm: sec(o.crm, CRM_KEYS, (s) => ({
+      sources: rows(s.sources),
+      sellers: rows(s.sellers).map((r) => ({ name: r.name, ...fromPairs(SELLER_KEYS, r.values) })),
+    })),
+    sales: sec(o.sales, SALES_KEYS, (s) => ({ bySource: rows(s.bySource) })),
+    clarity: sec(o.clarity, CLARITY_KEYS, (s) => ({ sources: rows(s.sources) })),
+  };
+}

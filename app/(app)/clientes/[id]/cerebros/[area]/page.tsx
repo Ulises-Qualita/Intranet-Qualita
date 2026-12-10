@@ -17,7 +17,7 @@ import { BrainUploader } from "./brain-uploader";
 
 // Un cerebro de área (Redes, SEO…): lo que sabe, cargar más información, y lo que
 // viene (carga automática de reuniones), y la skill descargable del área. Las reuniones ya se guardan
-// (lib/brain-meetings.ts); documentos y notas siguen siendo solo interfaz.
+// (lib/brain-meetings.ts), y los documentos y las notas también (fuentes "documento" y "nota").
 export default async function BrainAreaPage({
   params,
   searchParams,
@@ -25,8 +25,14 @@ export default async function BrainAreaPage({
   params: Promise<{ id: string; area: string }>;
   searchParams: Promise<{ ver?: string }>;
 }) {
-  const [{ id, area: key }, { ver }] = await Promise.all([params, searchParams]);
-  const [session, client] = await Promise.all([getAreaSession("clientes"), getClient(id)]);
+  const [{ id, area: key }, { ver }] = await Promise.all([
+    params,
+    searchParams,
+  ]);
+  const [session, client] = await Promise.all([
+    getAreaSession("clientes"),
+    getClient(id),
+  ]);
   if (!session) return <NoAccess />;
   const area = brainArea(key);
   if (!client?.internal || !area) notFound();
@@ -39,10 +45,15 @@ export default async function BrainAreaPage({
       return undefined;
     }),
   ]);
-  const skills = library?.filter((s) => s.area === area.key) ?? (library === null ? null : undefined);
+  const skills =
+    library?.filter((s) => s.area === area.key) ??
+    (library === null ? null : undefined);
   const meetings = loaded ?? [];
   // Archivos todavía no se guardan (brain-uploader.tsx): cuentan 0 reales hasta que se conecten.
-  const files = 0;
+  // Reuniones por un lado; documentos y notas, por otro.
+  const files = meetings.filter(
+    (m) => m.source === "documento" || m.source === "nota",
+  ).length;
   const base = `/clientes/${client.slug}/cerebros`;
   const others = BRAIN_AREAS.filter((a) => a.key !== area.key);
 
@@ -79,14 +90,14 @@ export default async function BrainAreaPage({
         <dl className="brain-hero-stats">
           <div>
             <dt>Fuentes</dt>
-            <dd>{meetings.length + files}</dd>
-          </div>
-          <div>
-            <dt>Reuniones</dt>
             <dd>{meetings.length}</dd>
           </div>
           <div>
-            <dt>Archivos</dt>
+            <dt>Reuniones</dt>
+            <dd>{meetings.length - files}</dd>
+          </div>
+          <div>
+            <dt>Archivos y notas</dt>
             <dd>{files}</dd>
           </div>
         </dl>
@@ -99,33 +110,41 @@ export default async function BrainAreaPage({
         initial={ver === "biblioteca"}
         library={<LibraryPanel skills={skills} area={area.key} />}
       >
-      <BrainSkillCard
-        area={area.key}
-        areaName={area.name}
-        skill={skill ?? null}
-        keys={meetings.flatMap((m) => m.insights.learnings.map(criterionKey))}
-        missing={skill === undefined}
-      />
+        <BrainSkillCard
+          area={area.key}
+          areaName={area.name}
+          skill={skill ?? null}
+          keys={meetings.flatMap((m) => m.insights.learnings.map(criterionKey))}
+          missing={skill === undefined}
+        />
 
-      <div className="brain-grid">
-        <BrainKnowledge meetings={meetings} areaName={area.name} missing={loaded === null} />
+        <div className="brain-grid">
+          <BrainKnowledge
+            meetings={meetings}
+            areaName={area.name}
+            missing={loaded === null}
+          />
 
-        <BrainUploader area={area.key} areaName={area.name} />
-      </div>
+          <BrainUploader area={area.key} areaName={area.name} />
+        </div>
 
-      <div className="brain-next">
-        <div className="card brain-next-card">
-          <span className="brain-next-ico">
-            <Icon name="play" size={18} />
-          </span>
-          <div>
-            <h3>
-              Reuniones automáticas <Pill variant="pendiente">Próximamente</Pill>
-            </h3>
-            <p>Que las reuniones se carguen solas según su nombre o quiénes participan. Por ahora se cargan a mano desde “Reunión”.</p>
+        <div className="brain-next">
+          <div className="card brain-next-card">
+            <span className="brain-next-ico">
+              <Icon name="play" size={18} />
+            </span>
+            <div>
+              <h3>
+                Reuniones automáticas{" "}
+                <Pill variant="pendiente">Próximamente</Pill>
+              </h3>
+              <p>
+                Que las reuniones se carguen solas según su nombre o quiénes
+                participan. Por ahora se cargan a mano desde “Reunión”.
+              </p>
+            </div>
           </div>
         </div>
-      </div>
       </BrainTabs>
     </section>
   );

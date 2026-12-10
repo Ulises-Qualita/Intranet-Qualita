@@ -78,3 +78,9 @@ paths:
   del período (por la variante final, WEB02/RTG02) y lo suma a los videos y al cruce
   de nombres, con gasto, leads e impresiones en 0. Caso: Arteplac, lead 26323592,
   venta del 3/12 por `..._PTOMADERO_RTG02`, sin gasto desde el 17/11.
+- **Nombres de clase CSS y bloqueadores de anuncios** (2026-12-10): los bloqueadores
+  (listas tipo EasyList) ocultan con `display: none` clases como `ad-row` y `ads-card`.
+  Pasó en producción: las campañas "no se abrían" porque las filas de anuncios estaban
+  ocultas. No usar `ad`, `ads`, `banner`, `sponsor` ni `promo` como palabra en un nombre de
+  clase; hoy son `camp-child` (filas de anuncios en la tabla de META) y `by-piece-card`
+  (card "Por anuncio" del CRM).

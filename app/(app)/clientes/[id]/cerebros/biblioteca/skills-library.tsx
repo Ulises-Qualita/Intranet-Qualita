@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ConfirmDialog } from "@/components/actions";
+import { HoopRim, useFilesDragging, useHoop } from "@/components/hoop";
 import { Icon } from "@/components/icons";
 import { initialsOf } from "@/lib/auth-shared";
 import { fileSize, shortDate } from "@/lib/format";
@@ -41,6 +42,8 @@ export function SkillsLibrary({ skills, area: areaKey }: { skills: Skill[]; area
   const [upload, setUpload] = useState<Upload | null>(null);
   const [deleting, setDeleting] = useState<Skill | null>(null);
   const [drag, setDrag] = useState(false);
+  // Con un archivo arrastrándose por la pantalla aparece el aro, para tirar desde cualquier lado.
+  const filesDragging = useFilesDragging();
   const searchRef = useRef<HTMLInputElement>(null);
 
   // "/" enfoca el buscador, como en GitHub o Notion (salvo escribiendo en otro campo).
@@ -61,6 +64,8 @@ export function SkillsLibrary({ skills, area: areaKey }: { skills: Skill[]; area
     .filter((s) => !search || plain(`${s.name} ${s.description ?? ""} ${s.author ?? ""}`).includes(search))
     .sort((a, b) => (sort === "name" ? a.name.localeCompare(b.name, "es") : b.updatedAt.localeCompare(a.updatedAt)));
   const add = (file?: File) => setUpload({ area: area.key, file, locked: true });
+  // Aro de básquet: el cartel es el tablero y lo soltado vuela al aro.
+  const hoop = useHoop((files) => add(files[0]));
 
   let content: ReactNode;
   if (skills.length === 0) {
@@ -166,6 +171,7 @@ export function SkillsLibrary({ skills, area: areaKey }: { skills: Skill[]; area
         if (!e.dataTransfer.files.length) return;
         e.preventDefault();
         setDrag(false);
+        hoop.shoot(e, e.dataTransfer.files[0]);
         add(e.dataTransfer.files[0]);
       }}
     >
@@ -224,13 +230,14 @@ export function SkillsLibrary({ skills, area: areaKey }: { skills: Skill[]; area
 
       {content}
 
-      {drag && (
-        <div className="sk-dropping" aria-hidden>
-          <span className="sk-empty-ico">
+      {(drag || filesDragging || hoop.shot) && (
+        <div className={`sk-dropping${drag || filesDragging ? "" : " leaving"}`} aria-hidden>
+          <div className="hoop-zone">
             <Icon name="upload" size={24} />
-          </span>
-          <b>Soltá para sumarla a {area.name}</b>
-          <span>.md, .zip o .skill</span>
+            <b>Soltá para sumarla a {area.name}</b>
+            <span>.md, .zip o .skill</span>
+            <HoopRim hoop={hoop} over={drag || filesDragging} />
+          </div>
         </div>
       )}
 

@@ -22,8 +22,8 @@ export const MIN_SKILL_CRITERIA = 3;
 // Huella corta de un criterio (FNV-1a de su texto normalizado): sirve para saber
 // cuáles son nuevos y cuáles se borraron desde una versión de la skill. Editar
 // un criterio cuenta como uno nuevo y uno borrado.
-export function criterionKey(c: { title: string; detail: string }) {
-  const text = `${c.title}|${c.detail}`.toLowerCase().replace(/\s+/g, " ").trim();
+export function criterionKey(criterion: string) {
+  const text = criterion.toLowerCase().replace(/\s+/g, " ").trim();
   let h = 0x811c9dc5;
   for (let i = 0; i < text.length; i++) {
     h ^= text.charCodeAt(i);

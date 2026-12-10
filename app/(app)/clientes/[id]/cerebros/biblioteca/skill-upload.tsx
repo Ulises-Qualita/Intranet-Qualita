@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { HoopRim, useHoop } from "@/components/hoop";
 import { Icon } from "@/components/icons";
 import { fileSize } from "@/lib/format";
 import {
@@ -49,6 +50,8 @@ export function UploadDialog({ area: initial, skill, file: dropped, locked, onCl
     if (problem) return setError(problem);
     setFile(next);
   }
+  // Aro de básquet: la zona es el tablero y el archivo soltado vuela al aro.
+  const hoop = useHoop((files) => pick(files[0]));
 
   async function send(f: File): Promise<string | null> {
     const signed = await createSkillUpload(area, { name: f.name, size: f.size });
@@ -106,7 +109,7 @@ export function UploadDialog({ area: initial, skill, file: dropped, locked, onCl
           )}
           <button
             type="button"
-            className={`brain-drop${drag ? " drag" : ""}`}
+            className={`brain-drop hoop-zone${drag ? " drag" : ""}`}
             disabled={busy}
             onClick={() => input.current?.click()}
             onDragOver={(e) => {
@@ -117,12 +120,14 @@ export function UploadDialog({ area: initial, skill, file: dropped, locked, onCl
             onDrop={(e) => {
               e.preventDefault();
               setDrag(false);
+              hoop.shoot(e, e.dataTransfer.files[0]);
               pick(e.dataTransfer.files[0]);
             }}
           >
             <span className="brain-drop-ico">
               <Icon name={file ? "check" : "upload"} size={22} />
             </span>
+            <HoopRim hoop={hoop} over={drag} />
             <b>{file ? file.name : "Arrastrá la skill o hacé clic"}</b>
             <span>{file ? fileSize(file.size) : `SKILL.md, .zip o .skill, hasta ${SKILL_MAX_LABEL}`}</span>
           </button>

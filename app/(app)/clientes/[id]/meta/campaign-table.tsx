@@ -79,7 +79,7 @@ export function CampaignTable({
               </tr>,
               ...(expanded
                 ? campaign.ads.map((ad) => (
-                    <tr key={`${campaign.id}-${ad.id}`} className={`ad-row${ad.name === highlight ? " on" : ""}`}>
+                    <tr key={`${campaign.id}-${ad.id}`} className={`camp-child${ad.name === highlight ? " on" : ""}`}>
                       <td>
                         <div className="cl-cell">
                           <AdThumb ad={ad} clientSlug={clientSlug} />

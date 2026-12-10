@@ -50,6 +50,39 @@ describe("isStaffClaims", () => {
     expect(isStaffClaims({ email: "a@qualita.studio", app_metadata: { provider: "google" } })).toBe(true);
     expect(isStaffClaims({ email: "a@qualita.studio", app_metadata: { provider: "email" } })).toBe(false);
   });
+  describe("miembro externo (dado de alta por un admin)", () => {
+    const extGoogle = { ...google, intranet_staff: "google" };
+    const extPassword = { provider: "email", providers: ["email"], intranet_staff: "password" };
+    const password = [{ method: "password", timestamp: 1 }];
+
+    it("modo Google: entra con Google", () => {
+      expect(isStaffClaims({ email: "a@gmail.com", app_metadata: extGoogle, amr: oauth })).toBe(true);
+    });
+    it("modo Google: con contraseña no entra", () => {
+      expect(
+        isStaffClaims({ email: "a@gmail.com", app_metadata: { ...extGoogle, providers: ["email", "google"] }, amr: password }),
+      ).toBe(false);
+    });
+    it("modo contraseña: entra con contraseña", () => {
+      expect(isStaffClaims({ email: "a@estudio.com", app_metadata: extPassword, amr: password })).toBe(true);
+    });
+    it("modo contraseña: con Google no entra", () => {
+      expect(isStaffClaims({ email: "a@estudio.com", app_metadata: { ...extPassword, providers: ["email", "google"] }, amr: oauth })).toBe(false);
+    });
+    it("sin amr no entra", () => {
+      expect(isStaffClaims({ email: "a@gmail.com", app_metadata: extGoogle })).toBe(false);
+      expect(isStaffClaims({ email: "a@estudio.com", app_metadata: extPassword })).toBe(false);
+    });
+    it("sin la marca, o con un valor raro, es una cuenta de cliente", () => {
+      expect(isStaffClaims({ email: "a@estudio.com", app_metadata: { provider: "email" }, amr: password })).toBe(false);
+      expect(isStaffClaims({ email: "a@estudio.com", app_metadata: { provider: "email", intranet_staff: true }, amr: password })).toBe(false);
+    });
+    it("la marca no cambia las reglas del dominio: @qualita.studio con contraseña no entra", () => {
+      expect(
+        isStaffClaims({ email: "a@qualita.studio", app_metadata: { ...extPassword }, amr: password }),
+      ).toBe(false);
+    });
+  });
   it("claims raras o ausentes no pasan", () => {
     expect(isStaffClaims(null)).toBe(false);
     expect(isStaffClaims(undefined)).toBe(false);

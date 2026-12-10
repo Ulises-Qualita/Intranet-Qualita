@@ -2,6 +2,7 @@
 
 import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import { HoopRim, useHoop } from "@/components/hoop";
 import { Icon } from "@/components/icons";
 import { REPORT_FILE_MAX_BYTES, REPORTS_BUCKET, reportFileType } from "@/lib/report/files";
 import type { ReportMetrics } from "@/lib/report/metrics";
@@ -41,6 +42,10 @@ export function ManualReport({ clientSlug }: { clientSlug: string }) {
     }
     setFile(picked);
   };
+  // Aro de básquet: la zona es el tablero y el archivo soltado vuela al aro.
+  const hoop = useHoop((files) => {
+    if (!busy) choose(files[0] ?? null);
+  });
   const clear = () => {
     setFile(null);
     if (input.current) input.current.value = "";
@@ -93,7 +98,7 @@ export function ManualReport({ clientSlug }: { clientSlug: string }) {
       <div className="report-form">
         {/* Recuadro para soltar el archivo o hacer clic; el input queda oculto adentro. */}
         <label
-          className={`file-drop${dragging ? " over" : ""}${file ? " has-file" : ""}${busy ? " busy" : ""}`}
+          className={`file-drop hoop-zone${dragging ? " over" : ""}${file ? " has-file" : ""}${busy ? " busy" : ""}`}
           onDragOver={(e) => {
             e.preventDefault();
             if (!busy) setDragging(true);
@@ -105,7 +110,9 @@ export function ManualReport({ clientSlug }: { clientSlug: string }) {
           onDrop={(e) => {
             e.preventDefault();
             setDragging(false);
-            if (!busy) choose(e.dataTransfer.files?.[0] ?? null);
+            if (busy) return;
+            hoop.shoot(e, e.dataTransfer.files?.[0]);
+            choose(e.dataTransfer.files?.[0] ?? null);
           }}
         >
           <input
@@ -119,6 +126,7 @@ export function ManualReport({ clientSlug }: { clientSlug: string }) {
           <span className="file-drop-ico">
             <Icon name={file ? "doc" : "upload"} size={22} />
           </span>
+          <HoopRim hoop={hoop} over={dragging} />
           {file ? (
             <span className="file-drop-text">
               <b>{file.name}</b>

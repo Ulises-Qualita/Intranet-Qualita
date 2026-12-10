@@ -1,6 +1,6 @@
 import { unstable_cache } from "next/cache";
 import { cache } from "react";
-import { initialsOf, type Profile } from "./auth-shared";
+import { externalStaffLogin, initialsOf, isQualitaEmail, type Profile, type StaffLogin } from "./auth-shared";
 import { type AdStatus, isAdStatus, mainAdStatus } from "./ad-status";
 import type { ClientStatus } from "./client-status";
 import { type CrmExclusion, isCrmExclusion } from "./crm-shared";
@@ -1118,7 +1118,14 @@ export function leadFunnel(leads: Lead[], order: string[] = STAGE_ORDER) {
 
 // jobTitle: puesto (Diseñador, Project manager…). Lo define un admin y es solo
 // para mostrar; los permisos siguen saliendo de role + areas.
-export type TeamMember = Profile & { name: string; avatarUrl: string | null; invited: boolean; jobTitle: string | null };
+// externalLogin: miembro sin mail @qualita.studio y cómo ingresa (null = del dominio).
+export type TeamMember = Profile & {
+  name: string;
+  avatarUrl: string | null;
+  invited: boolean;
+  jobTitle: string | null;
+  externalLogin: StaffLogin | null;
+};
 
 // Miembros del equipo con su foto de Google. Usa service_role (RLS solo deja ver
 // el propio perfil a los members): llamar únicamente después de validar canAccess.
@@ -1151,8 +1158,9 @@ export const getTeam = cache(async (): Promise<TeamMember[]> => {
         // Si el login no trajo la foto, se pide a Google (solo activos: un dado de
         // baja puede no existir más en Workspace).
         avatarUrl: meta.avatar_url || meta.picture || (p.active ? await googlePhoto(p.email) : null),
-        // Alta hecha desde Administración que todavía no ingresó con Google.
+        // Alta hecha desde Administración que todavía no ingresó.
         invited: !user?.last_sign_in_at,
+        externalLogin: isQualitaEmail(p.email) ? null : externalStaffLogin(user?.app_metadata),
       };
     }),
   );

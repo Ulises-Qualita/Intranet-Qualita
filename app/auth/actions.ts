@@ -1,7 +1,7 @@
 "use server";
 
 import { redirect } from "next/navigation";
-import { isQualitaEmail } from "@/lib/auth-shared";
+import { isQualitaEmail, isStaffClaims } from "@/lib/auth-shared";
 import { createClient } from "@/lib/supabase/server";
 
 export async function signOut() {
@@ -12,10 +12,11 @@ export async function signOut() {
 
 export type PasswordLoginState = { error: string | null };
 
-// Ingreso de las cuentas de clientes (mail + contraseña). El equipo entra con
-// Google: una cuenta @qualita.studio acá se rechaza aunque tenga contraseña. Solo
-// pasa una cuenta que tenga empresa asignada y esté activa; si no, se cierra la
-// sesión recién abierta para no dejar a nadie logueado sin acceso.
+// Ingreso con mail + contraseña: cuentas de clientes y miembros externos del
+// equipo dados de alta con contraseña. Una cuenta @qualita.studio acá se rechaza
+// aunque tenga contraseña (entra con Google). Un cliente pasa solo si tiene
+// empresa asignada y está activo; si no, se cierra la sesión recién abierta para
+// no dejar a nadie logueado sin acceso.
 export async function signInWithPassword(_prev: PasswordLoginState, form: FormData): Promise<PasswordLoginState> {
   const email = String(form.get("email") ?? "")
     .trim()
@@ -27,6 +28,11 @@ export async function signInWithPassword(_prev: PasswordLoginState, form: FormDa
   const supabase = await createClient();
   const { data, error } = await supabase.auth.signInWithPassword({ email, password });
   if (error || !data.user) return { error: "Mail o contraseña incorrectos." };
+
+  // Miembro externo del equipo dado de alta con contraseña: va al panel del
+  // equipo, donde getSession vuelve a validar el JWT y el perfil activo.
+  const { data: verified } = await supabase.auth.getClaims();
+  if (verified?.claims?.sub === data.user.id && isStaffClaims(verified.claims)) redirect("/");
 
   const { data: account } = await supabase
     .from("intranet_client_users")

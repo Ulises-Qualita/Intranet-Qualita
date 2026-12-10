@@ -3,9 +3,11 @@
 import { useActionState, useEffect, useOptimistic, useRef, useState, useTransition } from "react";
 import { Card, Pill } from "@/components/ui";
 import { UserAvatar } from "@/components/user-avatar";
-import { AREAS, type AreaKey, type Role } from "@/lib/auth-shared";
+import { ActionButton, ConfirmDialog } from "@/components/actions";
+import { AREAS, isQualitaEmail, type AreaKey, type Role, type StaffLogin } from "@/lib/auth-shared";
 import type { TeamMember } from "@/lib/data";
-import { addMember, updateUserAccess } from "./actions";
+import { addMember, setMemberPassword, updateUserAccess } from "./actions";
+import { CopyButton, PasswordField, randomPassword } from "./client-accounts";
 import { Busy } from "@/components/loader";
 
 type Patch = { id: string; role?: Role; areas?: Record<AreaKey, boolean>; active?: boolean; jobTitle?: string | null };
@@ -13,27 +15,123 @@ type Patch = { id: string; role?: Role; areas?: Record<AreaKey, boolean>; active
 const fullAreas = (m: TeamMember) =>
   Object.fromEntries(AREAS.map(([k]) => [k, m.areas?.[k] === true])) as Record<AreaKey, boolean>;
 
+const isEmail = (v: string) => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v.trim());
+
+// Alta de un miembro. Con un mail @qualita.studio entra con Google, como siempre.
+// Con otro mail (externo) se elige cómo ingresa: Google (cualquier cuenta de
+// Google con ese mail) o mail y contraseña, que se muestra una vez para pasársela.
 function AddMemberForm() {
   const [state, formAction, pending] = useActionState(addMember, null);
   const formRef = useRef<HTMLFormElement>(null);
+  const [email, setEmail] = useState("");
+  const [login, setLogin] = useState<StaffLogin>("google");
+  // Vacía hasta elegir contraseña: generarla al montar daría otra en el server y
+  // en el navegador.
+  const [password, setPassword] = useState("");
+  const external = isEmail(email) && !isQualitaEmail(email);
 
   useEffect(() => {
-    if (state?.ok) formRef.current?.reset();
+    if (!state?.ok) return;
+    formRef.current?.reset();
+    setEmail("");
+    setLogin("google");
+    setPassword("");
   }, [state]);
 
+  const chooseLogin = (value: StaffLogin) => {
+    setLogin(value);
+    if (value === "password" && !password) setPassword(randomPassword());
+  };
+
   return (
-    <Card title="Agregar al equipo" hint="Solo correos @qualita.studio" className="mb-4">
-      <form ref={formRef} action={formAction} className="invite-row">
-        <input name="email" type="email" required placeholder="nombre@qualita.studio" autoComplete="off" />
-        <button type="submit" className="connect-btn" disabled={pending}>
-          {pending ? <Busy>Agregando</Busy> : "Agregar"}
-        </button>
+    <Card title="Agregar al equipo" hint="Correo @qualita.studio, o de afuera eligiendo cómo ingresa" className="mb-4">
+      <form ref={formRef} action={formAction}>
+        <div className="invite-row">
+          <input
+            name="email"
+            type="email"
+            required
+            placeholder="nombre@qualita.studio o cualquier mail"
+            autoComplete="off"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+          />
+          <button type="submit" className="connect-btn" disabled={pending}>
+            {pending ? <Busy>Agregando</Busy> : "Agregar"}
+          </button>
+        </div>
+        {external && (
+          <div className="member-login">
+            <input type="hidden" name="login" value={login} />
+            <span>No es @qualita.studio. Ingresa con:</span>
+            <div className="chips" role="group" aria-label="Cómo ingresa">
+              <button type="button" className={`chip${login === "google" ? " on" : ""}`} aria-pressed={login === "google"} onClick={() => chooseLogin("google")}>
+                Google
+              </button>
+              <button type="button" className={`chip${login === "password" ? " on" : ""}`} aria-pressed={login === "password"} onClick={() => chooseLogin("password")}>
+                Mail y contraseña
+              </button>
+            </div>
+            <small>
+              {login === "google"
+                ? "Entra con el botón de Google, con una cuenta de Google de ese mail."
+                : "Entra con mail y contraseña desde la pantalla de ingreso. Pasale la contraseña por un canal privado."}
+            </small>
+            {login === "password" && <PasswordField value={password} onChange={setPassword} disabled={pending} />}
+          </div>
+        )}
       </form>
       {state?.error && <p className="form-error form-msg">{state.error}</p>}
-      {state?.ok && (
+      {state?.ok && !state.password && (
         <p className="form-ok form-msg">Agregado. Ya podés darle acceso a sus áreas; entra con su cuenta de Google.</p>
       )}
+      {state?.ok && state.password && (
+        <div className="form-msg member-cred">
+          <p className="form-ok">Agregado. Pasale estos datos para ingresar (la contraseña no se vuelve a mostrar):</p>
+          <code>{state.email}</code>
+          <code>{state.password}</code>
+          <CopyButton text={`Mail: ${state.email}\nContraseña: ${state.password}`} label="Copiar datos" />
+        </div>
+      )}
     </Card>
+  );
+}
+
+// Contraseña nueva para un miembro externo que ingresa con mail y contraseña.
+function NewPasswordAction({ member }: { member: TeamMember }) {
+  const [confirming, setConfirming] = useState(false);
+  const [generated, setGenerated] = useState<string | null>(null);
+
+  return (
+    <>
+      <ActionButton icon="key" onClick={() => setConfirming(true)}>
+        Nueva contraseña
+      </ActionButton>
+      {generated && (
+        <div className="member-cred">
+          <code>{generated}</code>
+          <CopyButton text={`Mail: ${member.email}\nContraseña: ${generated}`} label="Copiar datos" />
+        </div>
+      )}
+      {confirming && (
+        <ConfirmDialog
+          title="¿Generar una contraseña nueva?"
+          confirmLabel="Generar"
+          pendingLabel="Generando"
+          icon="key"
+          danger={false}
+          onClose={() => setConfirming(false)}
+          onConfirm={async () => {
+            const next = randomPassword();
+            const result = await setMemberPassword(member.id, next);
+            if (result.ok) setGenerated(next);
+            return result;
+          }}
+        >
+          {member.name} deja de poder entrar con la contraseña actual. La nueva se muestra acá para que se la pases.
+        </ConfirmDialog>
+      )}
+    </>
   );
 }
 
@@ -99,8 +197,14 @@ export function UsersAdmin({
                         <div>
                           <b>{m.name}</b>
                           <span>{m.email}</span>
+                          {m.externalLogin && (
+                            <span className="member-ext">
+                              Externo · {m.externalLogin === "google" ? "ingresa con Google" : "ingresa con contraseña"}
+                            </span>
+                          )}
                         </div>
                       </div>
+                      {canEdit && m.externalLogin === "password" && <NewPasswordAction member={m} />}
                     </td>
                     <td>
                       {/* key: si el guardado falla y el optimista vuelve atrás, el input se resetea. */}

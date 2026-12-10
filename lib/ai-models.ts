@@ -35,6 +35,12 @@ export const AI_TASKS = [
     detail: "La lectura del brandbook en PDF: colores, tipografías, logo y tono. Sin esfuerzo elegido usa Medio.",
   },
   {
+    key: "conversaciones",
+    label: "Análisis de conversaciones",
+    detail:
+      "\"Analizar con Claude\" en la solapa Conversaciones: lee los chats por tandas y arma el informe. Sin esfuerzo elegido usa Medio en la lectura y Alto en el informe.",
+  },
+  {
     key: "cerebro",
     label: "Cerebros",
     detail: "La interpretación de una reunión cargada a un cerebro de área.",

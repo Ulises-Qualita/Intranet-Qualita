@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { HoopRim, useHoop } from "@/components/hoop";
 import { Icon, type IconName } from "@/components/icons";
 import {
   type CalendarDoc,
@@ -150,11 +151,13 @@ function FileMode({ onText, onError }: { onText: (text: string, fileName: string
       if (input.current) input.current.value = "";
     }
   };
+  // Aro de básquet: la zona es el tablero y el archivo soltado vuela al aro.
+  const hoop = useHoop((files) => void take(files));
 
   return (
     <button
       type="button"
-      className={`brain-drop${drag ? " drag" : ""}`}
+      className={`brain-drop hoop-zone${drag ? " drag" : ""}`}
       disabled={reading}
       onClick={() => input.current?.click()}
       onDragOver={(e) => {
@@ -165,10 +168,12 @@ function FileMode({ onText, onError }: { onText: (text: string, fileName: string
       onDrop={(e) => {
         e.preventDefault();
         setDrag(false);
+        hoop.shoot(e, e.dataTransfer.files[0]);
         take(e.dataTransfer.files);
       }}
     >
       <span className="brain-drop-ico">{reading ? <Spinner size={18} /> : <Icon name="upload" size={22} />}</span>
+      <HoopRim hoop={hoop} over={drag} />
       <b>{reading ? "Leyendo el archivo" : "Arrastrá la reunión o hacé clic"}</b>
       <span>Export de Claude meetings (.md), transcripción (.txt, .vtt), Word o PDF</span>
       <input ref={input} type="file" accept={MEETING_ACCEPT} hidden onChange={(e) => take(e.target.files)} />

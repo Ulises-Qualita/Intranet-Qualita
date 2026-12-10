@@ -77,7 +77,7 @@ export const getClientSession = cache(async (): Promise<ClientSession | null> =>
   const { data } = await supabase.auth.getClaims();
   const claims = data?.claims;
   const email = claims?.email as string | undefined;
-  if (!claims || !email || isQualitaEmail(email)) return null;
+  if (!claims || !email || isQualitaEmail(email) || isStaffClaims(claims)) return null;
 
   const row = await readOwnRow<{ client_id: string; active: boolean }>(
     "intranet_client_users",

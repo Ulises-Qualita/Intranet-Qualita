@@ -1,7 +1,16 @@
 "use server";
 
 import { revalidatePath, revalidateTag } from "next/cache";
-import { AREAS, DEFAULT_MEMBER_AREAS, isQualitaEmail, type AreaKey, type Role } from "@/lib/auth-shared";
+import {
+  AREAS,
+  DEFAULT_MEMBER_AREAS,
+  EXTERNAL_STAFF_KEY,
+  externalStaffLogin,
+  isQualitaEmail,
+  type AreaKey,
+  type Role,
+  type StaffLogin,
+} from "@/lib/auth-shared";
 import { getSession } from "@/lib/auth";
 import { AI_SETTINGS_KEY } from "@/lib/ai-config";
 import { readClientPassword, storeClientPassword } from "@/lib/client-passwords";
@@ -71,29 +80,58 @@ export async function updateUserAccess(
   return { ok: true, error: null };
 }
 
+export type AddMemberResult = (ActionResult & { password?: undefined }) | { ok: true; error: null; password: string; email: string };
+
 // Da de alta a alguien del equipo antes de su primer ingreso, para poder asignarle
-// áreas de antemano. Crea el usuario en Auth (sin mandar mails); cuando entre con
-// Google, Supabase vincula la identidad por email verificado.
-export async function addMember(_prev: ActionResult | null, formData: FormData): Promise<ActionResult> {
+// áreas de antemano. Crea el usuario en Auth (sin mandar mails).
+// - @qualita.studio: entra siempre con Google; Supabase vincula la identidad por
+//   email verificado.
+// - Otro mail (miembro externo): el admin elige si entra con Google (cualquier
+//   cuenta de Google con ese mail) o con mail y contraseña. El modo va en
+//   app_metadata (EXTERNAL_STAFF_KEY), que es lo que mira isStaffClaims.
+export async function addMember(_prev: AddMemberResult | null, formData: FormData): Promise<AddMemberResult> {
   if (!(await requireAdmin())) return { ok: false, error: "Solo un administrador puede agregar miembros." };
 
   const email = String(formData.get("email") ?? "").trim().toLowerCase();
-  if (!/^[^@\s]+@[^@\s]+$/.test(email) || !isQualitaEmail(email)) {
-    return { ok: false, error: "Ingresá un correo @qualita.studio válido." };
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return { ok: false, error: "Ingresá un correo válido." };
+
+  const internal = isQualitaEmail(email);
+  const login: StaffLogin = internal || formData.get("login") !== "password" ? "google" : "password";
+  const password = String(formData.get("password") ?? "");
+  if (login === "password" && password.length < MIN_PASSWORD) {
+    return { ok: false, error: `La contraseña tiene que tener al menos ${MIN_PASSWORD} caracteres.` };
   }
 
   const admin = createAdminClient();
 
   const { data: existing } = await admin.from("intranet_profiles").select("id").eq("email", email).maybeSingle();
   if (existing) return { ok: false, error: "Ese correo ya está en la lista." };
+  const { data: clientUser } = await admin.from("intranet_client_users").select("user_id").eq("email", email).maybeSingle();
+  if (clientUser) return { ok: false, error: "Ese correo es de una cuenta de cliente. Usá otro." };
 
   // Auth es compartido con el otro app: puede que la persona ya exista ahí.
   const { data: list, error: listError } = await admin.auth.admin.listUsers({ perPage: 1000 });
   if (listError) return { ok: false, error: "No se pudo verificar el correo." };
-  let userId = list.users.find((u) => u.email?.toLowerCase() === email)?.id;
+  const found = list.users.find((u) => u.email?.toLowerCase() === email);
+  let userId = found?.id;
+  const app_metadata = internal ? undefined : { [EXTERNAL_STAFF_KEY]: login };
 
+  if (found && login === "password") {
+    // No se pisa la contraseña de alguien que ya tiene cuenta (en el otro app).
+    return { ok: false, error: "Ese correo ya tiene una cuenta. Elegí que entre con Google." };
+  }
+  if (found && app_metadata) {
+    // Auth suma estas claves a las que ya tiene app_metadata (no las reemplaza).
+    const { error } = await admin.auth.admin.updateUserById(found.id, { app_metadata });
+    if (error) return { ok: false, error: "No se pudo dar de alta al usuario." };
+  }
   if (!userId) {
-    const { data: created, error } = await admin.auth.admin.createUser({ email, email_confirm: true });
+    const { data: created, error } = await admin.auth.admin.createUser({
+      email,
+      email_confirm: true,
+      ...(login === "password" ? { password } : {}),
+      ...(app_metadata ? { app_metadata } : {}),
+    });
     if (error || !created.user) return { ok: false, error: "No se pudo crear el usuario." };
     userId = created.user.id;
   }
@@ -106,6 +144,26 @@ export async function addMember(_prev: ActionResult | null, formData: FormData):
   if (profileError) return { ok: false, error: "Se creó el usuario pero no su perfil de intranet." };
 
   revalidatePath("/", "layout");
+  // La contraseña vuelve para que el admin la copie y se la pase; no se guarda.
+  return login === "password" ? { ok: true, error: null, password, email } : { ok: true, error: null };
+}
+
+// Contraseña nueva para un miembro externo que ingresa con mail y contraseña (por
+// ejemplo, si la olvidó). Solo esos: a un miembro de
+// Google no se le crea una contraseña, porque con ella no pasaría isStaffClaims.
+export async function setMemberPassword(userId: string, password: string): Promise<ActionResult> {
+  if (!(await requireAdmin())) return { ok: false, error: "Solo un administrador puede cambiar contraseñas." };
+  if (password.length < MIN_PASSWORD) return { ok: false, error: `La contraseña tiene que tener al menos ${MIN_PASSWORD} caracteres.` };
+
+  const admin = createAdminClient();
+  const { data, error: getError } = await admin.auth.admin.getUserById(userId);
+  if (getError || !data.user) return { ok: false, error: "No se encontró el usuario." };
+  if (isQualitaEmail(data.user.email) || externalStaffLogin(data.user.app_metadata) !== "password") {
+    return { ok: false, error: "Este miembro ingresa con Google." };
+  }
+
+  const { error } = await admin.auth.admin.updateUserById(userId, { password });
+  if (error) return { ok: false, error: "No se pudo cambiar la contraseña." };
   return { ok: true, error: null };
 }
 

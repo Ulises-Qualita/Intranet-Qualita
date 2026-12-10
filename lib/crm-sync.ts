@@ -8,6 +8,7 @@ import { after } from "next/server";
 import { crmExclusions, crmStatusOf, type CrmLead, type CrmProvider } from "./crm-shared";
 import { todayISO } from "./format";
 import { syncKommoChats } from "./crm-chat-sync";
+import { syncKommoMessages } from "./crm-message-sync";
 import { syncKommoStages, syncOdooStages } from "./crm-stage-sync";
 import { readKommo, readKommoAmountDates, type KommoCredentials } from "./kommo";
 import { getOdooOpportunities, getOdooStages, getOdooWonDates, odooConnect, type OdooCredentials } from "./odoo";
@@ -16,6 +17,9 @@ import { createAdminClient, isMissingTable } from "./supabase/server";
 
 // Antigüedad a partir de la cual abrir la vista dispara un sync.
 const STALE_MS = 6 * 60 * 60 * 1000;
+// Tiempo por corrida para leer el texto de los chats: el cron tiene 60 s para todo.
+// Lo que no entra lo completa la próxima corrida o el análisis de Conversaciones.
+const MESSAGE_BUDGET_MS = 10_000;
 
 // Tope de filas por respuesta de PostgREST.
 const PAGE_SIZE = 1000;
@@ -61,6 +65,8 @@ export type CrmSecrets = {
   chat_error?: string | null;
   // Historial de etapas (lib/crm-stage-sync.ts): igual que chat_error.
   stage_error?: string | null;
+  // Texto de los chats (lib/crm-message-sync.ts, Chats API): igual que chat_error.
+  message_error?: string | null;
   // Planilla de ventas confirmadas (lib/sales-sheet.ts). Con ella, la venta y su
   // monto salen de la planilla y no del CRM.
   sales_sheet?: { id: string; url: string; title?: string };
@@ -455,6 +461,12 @@ export async function syncCrmClient(clientId: string): Promise<CrmSyncResult> {
         : secrets.provider === "odoo" && secrets.odoo
           ? await syncOdooStages(clientId, secrets.odoo)
           : null;
+    // Texto de los chats (Chats API): un rato por corrida, sigue en la próxima. Sin
+    // la Chats API se saltea solo. Tampoco tira.
+    const texts =
+      secrets.provider === "kommo" && secrets.kommo && !secrets.demo
+        ? await syncKommoMessages(clientId, secrets.kommo, { budgetMs: MESSAGE_BUDGET_MS })
+        : null;
 
     await saveCrmSecrets(clientId, {
       ...secrets,
@@ -463,6 +475,7 @@ export async function syncCrmClient(clientId: string): Promise<CrmSyncResult> {
       sync_error: null,
       chat_error: chats?.error ?? null,
       stage_error: stageHistory?.error ?? null,
+      message_error: texts?.error ?? null,
       ...(sales ? { sales_error: sales.error, sales_stats: sales.stats ?? secrets.sales_stats } : {}),
     });
     return { clientId, ok: true, leads: counted.length };

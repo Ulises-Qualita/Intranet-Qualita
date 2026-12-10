@@ -15,10 +15,31 @@ paths:
   notas) y, más adelante, de grabaciones de reuniones (sin definir: grabaciones de
   Workspace / Meet o una herramienta como Read.ai). Con ese contexto y criterio se
   van a generar **skills** de cada área.
-- Estado: **las reuniones ya se guardan** (Etapa 1, 2026-11-26, ver abajo).
-  Documentos y notas siguen siendo **solo interfaz**: la carga deja lo elegido en
-  pantalla como "Sin guardar", con el aviso de que no está conectada. No inventar
-  fuentes ni datos de muestra.
+- Estado: **reuniones, documentos y notas se guardan** y Claude saca sus criterios
+  (reuniones desde 2026-11-26; documentos y notas desde 2026-12-10, pedido: "que
+  tanto los archivos como las notas que se suban, todo lo analice Claude y genere
+  los criterios al igual que con las reuniones"). No inventar fuentes ni datos de
+  muestra.
+- **Documentos y notas** (Cargar información → Archivos / Nota, `brain-uploader.tsx`):
+  mismo camino que una reunión. El texto se saca en el navegador
+  (`extract-text.ts`: PDF, Word .docx, Markdown, texto, CSV y PowerPoint .pptx, este
+  con un lector de zip propio + `DecompressionStream`; el .doc viejo no se puede leer
+  y no se acepta, `DOCUMENT_ACCEPT`), `POST /api/cerebros/interpretar` con fuente
+  `documento` o `nota`, `interpretMeeting` con instrucciones según el tipo
+  (`systemPrompt(area, kind)`, `sourceKind` / `KIND_LABEL` en
+  `brain-meetings-shared.ts`: un documento no tiene quién habló; una nota ya son
+  criterios del equipo y se respeta su redacción), borrador en
+  `intranet_brain_meetings` y revisión en `MeetingReview` (dice "Documento" o
+  "Nota"). Sin fecha propia, un documento o una nota quedan con la del día de carga
+  (la skill la usa para desempatar). Mínimo de texto por tipo (`MIN_TEXT`: reunión
+  200 caracteres, documento 80, nota 20). Archivos: se pueden soltar varios; van en
+  **cola, de a uno**, cada uno con su revisión, y la lista dice en qué está
+  (En espera, Leyendo, Claude está interpretando, Para revisar, Sumado al cerebro,
+  Descartado o el error). Nota: "Analizar con Claude"; sumada se limpia, descartada
+  queda para corregirla. Hace falta `docs/sql/2026-12-10-cerebros-documentos.sql`
+  (suma `documento` y `nota` al check de `source`; sin él, el error lo pide). En
+  "Criterios y aprendizajes" la pestaña "Reuniones" pasó a **"Fuentes"** (ícono por
+  tipo) y el encabezado del área cuenta Fuentes / Reuniones / Archivos y notas.
 - Reuniones (Etapa 1, carga manual por área; pedido: "en un futuro que se carguen
   solas dependiendo la nomenclatura de la reunión o quién participe" = Etapa 2,
   pendiente, con sugerencias para aceptar antes de cargar solas). Tabla
@@ -48,16 +69,22 @@ paths:
   `guardada` y cerrar sin guardar borra el borrador. "Lo que sabe"
   (tarjeta **"Criterios y aprendizajes"**, `brain-knowledge.tsx`; pedido: "más
   lindos, no todo texto, tipo bullets") muestra en "Criterios" los de todas las
-  reuniones del área como bullets: cada criterio es `{ title, detail }` (título de
-  3–7 palabras + la regla en una oración, con el porqué), con la reunión y fecha de
+  reuniones del área como bullets: **cada criterio es un solo texto** (la regla en
+  una o dos oraciones, con el porqué; pedido 2026-12-10: "sin título, los criterios
+  son solo 1 texto"; antes era `{ title, detail }`), con la reunión y fecha de
   origen; en "Reuniones", de dónde salieron, con Borrar (ConfirmDialog). Para que
   no quede "larguísima" (pedido): cada lista tiene alto fijo (420 px) con scroll
-  propio (clase `q-scroll`, barra de Qualita), **solo se ven los títulos** (elegido
-  entre opciones: solo títulos / por tema / chips / principios destilados; las
-  otras quedan como idea) y al tocar uno se abre la regla con su origen, y la grilla va con
-  `align-items: start` para no estirar la de criterios; la de **Cargar información sí se estira** al alto de la fila (`.brain-upload` con `align-self: stretch`, pedido: "que tenga el mismo alto que los criterios") y su contenido crece (zona de arrastre centrada, el texto pegado más alto). Las
-  primeras reuniones guardaron cada criterio como texto suelto: `parseInsights`
-  los lee como `detail` sin título.
+  propio (clase `q-scroll`, barra de Qualita), cada criterio se ve en **un renglón** con "…" al final (pedido)
+  y al tocarlo se ve entero con su origen, y la grilla va con
+  `align-items: start` para no estirar la de criterios; la de **Cargar información sí se estira** al alto de la fila (`.brain-upload` con `align-self: stretch`, pedido: "que tenga el mismo alto que los criterios") y su contenido crece (zona de arrastre centrada, el texto pegado más alto). `parseInsights` lee también el formato viejo `{ title, detail }` y se queda con
+  la regla (o el título si no había otra cosa). **Cada criterio se edita o borra a mano**
+  (pedido 2026-12-10): al abrirlo aparecen Editar (el texto en el lugar,
+  Guardar / Cancelar, Escape cancela) y Borrar (`ConfirmDialog`; la reunión
+  queda cargada aunque se quede sin criterios). `updateBrainCriterion` /
+  `deleteBrainCriterion` en `cerebros/actions.ts` (service_role después de
+  validar equipo): ubican el criterio por reunión + posición en
+  `insights.learnings` y confirman que siga siendo el texto que se veía; si otro lo cambió, piden recargar. Para la skill, editar uno cuenta como
+  uno nuevo y uno borrado (`criterionKey`).
   `drive_ids` marca en el calendario las "Ya cargadas".
 - **De Notion** (2026-11-27, pedido: "tengo en notion una base de datos que es
   reuniones… en esas páginas están las transcripciones"; antes se descartó
@@ -148,8 +175,8 @@ paths:
   `react-dom/server` a un HTML con `globals.css` y sacarle captura con Chrome
   headless (así se ajustó).
 - Pantalla de un área (`cerebros/[area]/page.tsx`): volver + saltar a otra área,
-  encabezado con fuentes (reuniones + archivos) / reuniones / archivos (pedido;
-  antes era skills; archivos cuenta 0 hasta que se guarden),
+  encabezado con fuentes / reuniones / archivos y notas (pedido;
+  antes era skills),
   solapas Cerebro / Biblioteca (`brain-tabs.tsx`, ver `skills.md`). En Cerebro: la
   **skill principal** arriba, "Lo que sabe", "Cargar información"
   (`brain-uploader.tsx`: reunión, archivos o nota) y Reuniones automáticas (próximamente).

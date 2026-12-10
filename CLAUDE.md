@@ -60,6 +60,15 @@ npm run test:e2e # E2E (Playwright + axe), tests/e2e, en el 3000
     Google (cuenta del Workspace) y no acepta `next` con `//` ni `\`. Nunca decidir
     "es del equipo" con `isQualitaEmail` solo. Trigger del perfil:
     `docs/sql/2026-12-09-perfil-solo-google.sql`.
+  - Miembros externos (sin mail del dominio, 2026-12-10): los da de alta un admin en
+    `/admin` (`addMember`), eligiendo si entran con Google o con mail y contraseña. El
+    modo va en `app_metadata.intranet_staff` (`"google"` | `"password"`, solo lo
+    escribe service_role) e `isStaffClaims` exige que la sesión (`amr`) se haya
+    abierto por ese modo; sin `amr` no pasan. Entran por el mismo `/login`: Google
+    por el callback (el `hd` se pide solo a los del dominio), contraseña por
+    `signInWithPassword`, que los manda a `/` en vez de `/mi-empresa`. La contraseña
+    se muestra una vez al crearla y con "Nueva contraseña" (`setMemberPassword`);
+    no se guarda copia. Un mail de una cuenta de cliente no se puede dar de alta.
   - Cabeceras de seguridad (X-Frame-Options, HSTS, nosniff, Referrer-Policy,
     Permissions-Policy) en `next.config.ts`. Sin CSP global: hay rutas con CSP propia
     (reportes en sandbox, SVG del manual de marca).
@@ -207,6 +216,41 @@ npm run test:e2e # E2E (Playwright + axe), tests/e2e, en el 3000
   ícono), `Loading` para un bloque que se lee (con líneas esqueleto), `Working` para un
   proceso largo, `Spinner` suelto. El texto va sin puntos suspensivos ni puntos animados;
   `pendingLabel` de `ConfirmDialog`, también.
+- Zonas para soltar archivos (pedido del usuario, 2026-12-10: "en todos lados donde se
+  pueda hacer drag and drop", con un video de referencia: "Drop files here / or take
+  the shot") son un aro de básquet (`components/hoop.tsx`): la zona es el tablero
+  (clase `hoop-zone`, con el cuadrado naranja abajo) y el aro con la red cuelgan de
+  su borde inferior (`<HoopRim hoop={hoop} over={arrastrando} />` dentro de la zona,
+  `const hoop = useHoop(recibirArchivos)`, declarado **después** de esa función).
+  Mientras se arrastra un archivo por la pantalla, una curva punteada (degradado de
+  marca, puntos que avanzan) va del cursor al aro que lo recibe: el de la zona de
+  abajo, si no el de un modal abierto, si no el más cercano; esa zona se enciende
+  (`.aimed`). **Se puede tirar desde cualquier lado** (pedido): soltado fuera de la
+  zona, un listener global de `window` se lo pasa a `recibirArchivos` de ese aro.
+  Soltado en la zona, lo maneja su `onDrop`, que llama a `hoop.shoot(e, archivo)`
+  para la animación (el global ignora lo ya `defaultPrevented`, así no choca con
+  Drive). El archivo vuela como una hoja con la etiqueta de su extensión, entra por
+  el aro (una copia del frente del aro y la red va encima) y sale un "+2".
+  **Desde afuera se puede errar** (pedido: "que no se cargue el archivo"; "que no
+  siempre apunte al centro del aro"; sin porcentajes a la vista): la punta de la
+  curva oscila alrededor del aro, más cuanto más lejos (`aimOffset`, redibujada en
+  cada cuadro), y el tiro va adonde apuntaba al soltar. Dentro de la boca
+  (`scores`: ±30 % del ancho del aro) entra; si no, pega en el borde y rebota, o
+  pasa de largo, dice "Afuera" y **no** se pasa a la zona. Soltado en el tablero es
+  una volcada y entra siempre. Desde debajo del aro la curva se abre hacia un
+  costado y entra desde arriba: es **una sola cúbica** cuyo desvío crece de a poco
+  con lo abajo y cerca que está el cursor, y el costado cambia en unos cuadros
+  (`side` suavizado en `tick`, con histéresis bajo el aro); antes eran dos curvas
+  y la línea "se rompía" al pasar de una a otra. El tiro (archivo y copia del
+  frente del aro) va en un escenario `.hoop-stage` que sigue al aro en cada
+  cuadro, así no se separa ni se duplica si se scrollea durante el tiro. Curva y
+  tiro se dibujan en el `<dialog>` abierto si el aro está en un modal (un
+  `showModal` tapa todo lo de `body`). La
+  biblioteca de skills muestra su aro con cualquier arrastre (`useFilesDragging`);
+  Drive tiene su propio manejo de `window`. Los carteles se quedan mientras
+  `hoop.shot` para que se vea el tiro. Hoy: reportes a mano, Cerebros (archivos,
+  reunión, skill y biblioteca) y Drive. Una zona nueva tiene que usarlo. El
+  `hoop-zone` deja lugar abajo para la red (margen inferior).
 - Modales: todo lo que scrollea dentro de un `<dialog class="modal">` lleva la barra
   de scroll con el estilo de Qualita (fina, colores de la intranet, sin carril), por
   regla general en globals.css (`.modal *::-webkit-scrollbar`, junto a la del manual

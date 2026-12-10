@@ -66,11 +66,13 @@ export const BRAIN_AREAS: BrainArea[] = [
     name: "Tracking",
     description: "Cómo medimos: eventos, píxeles, UTM y conversiones.",
     icon: "funnel",
-    feeds: ["Planes de medición", "Nomenclaturas y UTM", "Auditorías de eventos"],
+    feeds: [
+      "Planes de medición",
+      "Nomenclaturas y UTM",
+      "Auditorías de eventos",
+    ],
   },
 ];
 
-export const brainArea = (key: string) => BRAIN_AREAS.find((a) => a.key === key) ?? null;
-
-// Formatos que se van a poder cargar a mano.
-export const BRAIN_ACCEPT = ".pdf,.md,.txt,.docx,.doc,.csv,.pptx";
+export const brainArea = (key: string) =>
+  BRAIN_AREAS.find((a) => a.key === key) ?? null;

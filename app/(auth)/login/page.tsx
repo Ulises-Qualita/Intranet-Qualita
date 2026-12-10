@@ -8,7 +8,7 @@ export const metadata: Metadata = {
 };
 
 const ERRORS: Record<string, string> = {
-  dominio: "Solo se permiten cuentas @qualita.studio. Ingresá con tu cuenta corporativa.",
+  dominio: "Esa cuenta de Google no tiene acceso. Ingresá con tu cuenta @qualita.studio o la que dio de alta un admin.",
   auth: "No se pudo completar el ingreso. Probá de nuevo.",
 };
 
@@ -30,10 +30,10 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
         />
         {message && <p className="login-err login-err-box">{message}</p>}
         <GoogleButton />
-        <p className="login-note">El equipo ingresa con su cuenta @qualita.studio.</p>
+        <p className="login-note">El equipo ingresa con su cuenta de Google.</p>
 
         <div className="login-sep">
-          <span>¿Sos cliente de Qualita?</span>
+          <span>O con mail y contraseña</span>
         </div>
         <PasswordForm />
       </div>
