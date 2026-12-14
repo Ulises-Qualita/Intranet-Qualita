@@ -236,3 +236,57 @@ export async function deleteBrainCriterion(
 ): Promise<BrainResult> {
   return changeCriterion(id, index, seen, null);
 }
+
+// Agregar un criterio a mano desde "Criterios y aprendizajes" (pedido
+// 2026-12-14). Va como una nota ya guardada, sin pasar por Claude: así tiene su
+// fecha (la skill la usa para desempatar criterios que se contradicen) y se puede
+// borrar desde Fuentes como cualquier otra.
+const MANUAL_TITLE = "Cargado a mano";
+
+export async function addBrainCriterion(
+  area: string,
+  text: string,
+): Promise<BrainResult> {
+  const session = await requireTeam();
+  if (!session) return NO_ACCESS;
+  if (!brainArea(area)) return { ok: false, error: "Esa área no existe." };
+  const criterion = String(text ?? "")
+    .trim()
+    .slice(0, 1000);
+  if (!criterion) return { ok: false, error: "Escribí el criterio." };
+
+  const today = new Date().toLocaleDateString("en-CA", {
+    timeZone: "America/Argentina/Buenos_Aires",
+  });
+  const insights: MeetingInsights = {
+    learnings: [criterion],
+    relevance: "alta",
+    relevanceNote: "",
+  };
+  const { error } = await createAdminClient().from(TABLE).insert({
+    area,
+    status: "guardada",
+    source: "nota",
+    title: MANUAL_TITLE,
+    met_on: today,
+    participants: [],
+    file_name: null,
+    drive_ids: [],
+    transcript: criterion,
+    insights,
+    created_by: session.user.id,
+  });
+  if (error) {
+    if (error.code === "PGRST205") return MISSING;
+    if (error.code === "23514")
+      return {
+        ok: false,
+        error:
+          "Falta correr docs/sql/2026-12-10-cerebros-documentos.sql en Supabase.",
+      };
+    console.error("[cerebros] agregar criterio", error);
+    return { ok: false, error: "No se pudo guardar el criterio." };
+  }
+  await revalidateArea(area);
+  return { ok: true, error: null };
+}

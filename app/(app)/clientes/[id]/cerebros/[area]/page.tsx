@@ -121,6 +121,7 @@ export default async function BrainAreaPage({
         <div className="brain-grid">
           <BrainKnowledge
             meetings={meetings}
+            area={area.key}
             areaName={area.name}
             missing={loaded === null}
           />

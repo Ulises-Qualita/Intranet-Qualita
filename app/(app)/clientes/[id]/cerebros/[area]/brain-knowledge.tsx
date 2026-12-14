@@ -14,6 +14,7 @@ import {
 } from "@/lib/brain-meetings-shared";
 import { Busy } from "@/components/loader";
 import {
+  addBrainCriterion,
   deleteBrainCriterion,
   deleteBrainMeeting,
   updateBrainCriterion,
@@ -24,7 +25,9 @@ import {
 // tocarlo se ve entero con la reunión de origen). La lista tiene alto fijo y scroll propio
 // para que la tarjeta no se estire. "Fuentes" lista de dónde salió cada uno
 // (reuniones, documentos y notas).
-// Cada criterio abierto se puede editar o borrar a mano (pedido 2026-12-10).
+// Cada criterio abierto se puede editar o borrar a mano (pedido 2026-12-10), y
+// "Agregar criterio" suma uno escrito a mano (pedido 2026-12-14; se guarda como
+// una nota "Cargado a mano", sin pasar por Claude).
 
 type View = "criterios" | "fuentes";
 
@@ -39,14 +42,17 @@ const day = (iso: string) =>
 
 export function BrainKnowledge({
   meetings,
+  area,
   areaName,
   missing,
 }: {
   meetings: BrainMeeting[];
+  area: string;
   areaName: string;
   missing: boolean;
 }) {
   const [view, setView] = useState<View>("criterios");
+  const [adding, setAdding] = useState(false);
   const [removing, setRemoving] = useState<BrainMeeting | null>(null);
   const [dropping, setDropping] = useState<{
     meeting: BrainMeeting;
@@ -67,6 +73,17 @@ export function BrainKnowledge({
     <div className="card brain-knowledge">
       <div className="brain-upload-head">
         <h3>Criterios y aprendizajes</h3>
+        {!missing && !adding && (
+          <ActionButton
+            icon="plus"
+            onClick={() => {
+              setView("criterios");
+              setAdding(true);
+            }}
+          >
+            Agregar criterio
+          </ActionButton>
+        )}
         {meetings.length > 0 && (
           <div className="brain-seg" role="tablist" aria-label="Ver">
             <button
@@ -91,16 +108,33 @@ export function BrainKnowledge({
         )}
       </div>
 
+      {adding && !missing && (
+        <CriterionForm
+          onCancel={() => setAdding(false)}
+          onSave={async (text) => {
+            const res = await addBrainCriterion(area, text);
+            if (res.ok) {
+              setAdding(false);
+              router.refresh();
+            }
+            return res;
+          }}
+        />
+      )}
+
       {missing ? (
         <EmptyState label="Pendiente">
           Falta correr docs/sql/2026-11-26-cerebros-reuniones.sql en Supabase
           para guardar reuniones.
         </EmptyState>
       ) : !meetings.length ? (
-        <EmptyState label="Vacío">
-          Todavía no tiene criterios. Cargá una reunión, un archivo o una nota y
-          Claude saca los criterios y aprendizajes de {areaName}.
-        </EmptyState>
+        adding ? null : (
+          <EmptyState label="Vacío">
+            Todavía no tiene criterios. Cargá una reunión, un archivo o una nota
+            y Claude saca los criterios y aprendizajes de {areaName}, o agregá
+            uno a mano.
+          </EmptyState>
+        )
       ) : view === "criterios" ? (
         <ul className="brain-bullets q-scroll">
           {criteria.map(({ key, l, index, from }) => (
@@ -202,62 +236,20 @@ function CriterionItem({
 }) {
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState<Learning | null>(null);
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState<string | null>(null);
 
-  if (draft) {
-    const save = async () => {
-      setSaving(true);
-      setError(null);
-      const res = await onSave(draft);
-      setSaving(false);
-      if (res.ok) setDraft(null);
-      else setError(res.error);
-    };
+  if (draft !== null) {
     return (
       <li className="brain-bullet editing">
         <span className="brain-bullet-dot" aria-hidden />
-        <form
-          className="brain-bullet-form"
-          onSubmit={(e) => {
-            e.preventDefault();
-            void save();
+        <CriterionForm
+          initial={draft}
+          onCancel={() => setDraft(null)}
+          onSave={async (next) => {
+            const res = await onSave(next);
+            if (res.ok) setDraft(null);
+            return res;
           }}
-        >
-          <div className="brain-review-item">
-            <textarea
-              className="input"
-              rows={3}
-              value={draft}
-              placeholder="La regla y por qué"
-              maxLength={1000}
-              aria-label="Criterio"
-              autoFocus
-              onChange={(e) => setDraft(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Escape") setDraft(null);
-              }}
-            />
-          </div>
-          {error && <p className="form-error">{error}</p>}
-          <div className="brain-bullet-actions">
-            <button
-              type="button"
-              className="btn-secondary"
-              onClick={() => setDraft(null)}
-              disabled={saving}
-            >
-              Cancelar
-            </button>
-            <button
-              type="submit"
-              className="btn-secondary btn-primary"
-              disabled={saving || !draft.trim()}
-            >
-              {saving ? <Busy>Guardando</Busy> : "Guardar"}
-            </button>
-          </div>
-        </form>
+        />
       </li>
     );
   }
@@ -286,5 +278,71 @@ function CriterionItem({
         )}
       </div>
     </li>
+  );
+}
+
+// Texto de un criterio con Guardar / Cancelar (Escape cancela): para editar uno
+// y para agregar uno nuevo.
+function CriterionForm({
+  initial = "",
+  onSave,
+  onCancel,
+}: {
+  initial?: string;
+  onSave: (text: Learning) => Promise<{ ok: boolean; error: string | null }>;
+  onCancel: () => void;
+}) {
+  const [draft, setDraft] = useState(initial);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const save = async () => {
+    setSaving(true);
+    setError(null);
+    const res = await onSave(draft);
+    setSaving(false);
+    if (!res.ok) setError(res.error);
+  };
+  return (
+    <form
+      className="brain-bullet-form"
+      onSubmit={(e) => {
+        e.preventDefault();
+        void save();
+      }}
+    >
+      <div className="brain-review-item">
+        <textarea
+          className="input"
+          rows={3}
+          value={draft}
+          placeholder="La regla y por qué"
+          maxLength={1000}
+          aria-label="Criterio"
+          autoFocus
+          onChange={(e) => setDraft(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Escape") onCancel();
+          }}
+        />
+      </div>
+      {error && <p className="form-error">{error}</p>}
+      <div className="brain-bullet-actions">
+        <button
+          type="button"
+          className="btn-secondary"
+          onClick={() => onCancel()}
+          disabled={saving}
+        >
+          Cancelar
+        </button>
+        <button
+          type="submit"
+          className="btn-secondary btn-primary"
+          disabled={saving || !draft.trim()}
+        >
+          {saving ? <Busy>Guardando</Busy> : "Guardar"}
+        </button>
+      </div>
+    </form>
   );
 }

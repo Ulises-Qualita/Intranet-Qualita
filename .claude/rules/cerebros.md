@@ -85,6 +85,13 @@ paths:
   validar equipo): ubican el criterio por reunión + posición en
   `insights.learnings` y confirman que siga siendo el texto que se veía; si otro lo cambió, piden recargar. Para la skill, editar uno cuenta como
   uno nuevo y uno borrado (`criterionKey`).
+  **Agregar criterio** (pedido 2026-12-14: "debería dejarte agregar criterios"): en el
+  encabezado de la card abre el mismo formulario arriba de la lista (`CriterionForm`,
+  compartido con Editar); `addBrainCriterion` lo guarda como una fuente `nota` ya
+  `guardada` con título "Cargado a mano", la fecha del día y ese único criterio, sin
+  pasar por Claude (así tiene fecha para la skill y se borra desde Fuentes). En la
+  revisión (`MeetingReview`) el botón "Agregar criterio" pasó al lado del título de la
+  lista (abajo de una lista larga no se veía) y el nuevo toma el foco.
   `drive_ids` marca en el calendario las "Ya cargadas".
 - **De Notion** (2026-11-27, pedido: "tengo en notion una base de datos que es
   reuniones… en esas páginas están las transcripciones"; antes se descartó

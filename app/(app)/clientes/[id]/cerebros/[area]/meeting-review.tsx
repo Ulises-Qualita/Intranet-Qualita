@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
+import { ActionButton } from "@/components/actions";
 import { Icon } from "@/components/icons";
 import {
   KIND_LABEL,
@@ -42,6 +43,13 @@ export function MeetingReview({
   );
   const { relevance, relevanceNote } = draft.insights;
   const filled = items.map((i) => i.text.trim()).filter(Boolean);
+  // El criterio recién agregado toma el foco (y el navegador lo trae a la vista).
+  const [added, setAdded] = useState<number | null>(null);
+  const add = () => {
+    const key = nextKey++;
+    setItems((l) => [...l, { key, text: "" }]);
+    setAdded(key);
+  };
   const edit = (key: number, text: string) =>
     setItems((l) => l.map((x) => (x.key === key ? { ...x, text } : x)));
 
@@ -118,9 +126,15 @@ export function MeetingReview({
         )}
 
         <div className="brain-review-list">
-          <h3>
-            Criterios y aprendizajes <span>{filled.length}</span>
-          </h3>
+          {/* Agregar va arriba (pedido 2026-12-14): abajo de una lista larga no se veía. */}
+          <div className="brain-review-title">
+            <h3>
+              Criterios y aprendizajes <span>{filled.length}</span>
+            </h3>
+            <ActionButton icon="plus" onClick={add}>
+              Agregar criterio
+            </ActionButton>
+          </div>
           {items.length ? (
             <ol>
               {items.map((item, i) => (
@@ -132,6 +146,7 @@ export function MeetingReview({
                       value={item.text}
                       placeholder="La regla y por qué"
                       aria-label={`Criterio ${i + 1}`}
+                      autoFocus={item.key === added}
                       onChange={(e) => edit(item.key, e.target.value)}
                     />
                   </div>
@@ -155,16 +170,6 @@ export function MeetingReview({
               {kind.the.startsWith("la") ? "la" : "lo"}.
             </p>
           )}
-          <button
-            type="button"
-            className="act-btn"
-            onClick={() =>
-              setItems((l) => [...l, { key: nextKey++, text: "" }])
-            }
-          >
-            <Icon name="plus" size={14} />
-            Agregar criterio
-          </button>
         </div>
 
         {error && <p className="form-error">{error}</p>}

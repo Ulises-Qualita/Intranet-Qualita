@@ -3732,6 +3732,10 @@ body {
   .brain-bullet-form { min-width: 0; flex: 1; display: flex; flex-direction: column; gap: 8px; }
   .brain-bullet-form .brain-review-item { background: var(--surface); }
   .brain-bullet-form .form-error { margin: 0; }
+  .brain-knowledge .brain-upload-head h3 { margin-right: auto; }
+  .brain-knowledge > .brain-bullet-form { margin-bottom: 14px; }
+  .brain-review-list .brain-review-title { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 8px; }
+  .brain-review-list .brain-review-title h3 { margin: 0; }
   .brain-bullet-body > button:focus-visible { outline: 2px solid var(--magenta); outline-offset: 2px; border-radius: 6px; }
   /* Cerrado se ve solo el título (pedido: "solo títulos"); un criterio viejo sin
      título muestra la regla en una línea. */
