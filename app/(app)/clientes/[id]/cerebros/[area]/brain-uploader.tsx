@@ -7,6 +7,7 @@ import { Busy, Spinner } from "@/components/loader";
 import {
   DOCUMENT_ACCEPT,
   MAX_MEETING_FILE,
+  MAX_MEETING_FILE_LABEL,
   MIN_TEXT,
   type MeetingDraft,
 } from "@/lib/brain-meetings-shared";
@@ -105,7 +106,7 @@ export function BrainUploader({
     try {
       set(item.id, "leyendo");
       if (item.file.size > MAX_MEETING_FILE)
-        throw new Error("El archivo pasa los 20 MB.");
+        throw new Error(`El archivo pasa los ${MAX_MEETING_FILE_LABEL}.`);
       const text = (await meetingFileText(item.file)).trim();
       if (text.length < MIN_TEXT.documento)
         throw new Error(

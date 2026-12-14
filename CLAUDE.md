@@ -69,6 +69,16 @@ npm run test:e2e # E2E (Playwright + axe), tests/e2e, en el 3000
     `signInWithPassword`, que los manda a `/` en vez de `/mi-empresa`. La contraseña
     se muestra una vez al crearla y con "Nueva contraseña" (`setMemberPassword`);
     no se guarda copia. Un mail de una cuenta de cliente no se puede dar de alta.
+  - Borrar un usuario del equipo (`/admin`, "Borrar" en su fila; pedido 2026-12-14):
+    `deleteMember`. Auth es compartido con el otro app (que solo usa Google
+    `@qualita.studio`), así que depende del mail: externo (Google o contraseña) → se
+    borra de Auth y se puede volver a dar de alta; `@qualita.studio` → solo el perfil y sus
+    asignaciones (si vuelve a entrar con Google, el callback le crea un perfil nuevo
+    con los accesos por defecto: para cortarle el acceso, Desactivar). No se puede
+    borrar a uno mismo ni una cuenta de cliente. `addMember` reusa una cuenta externa
+    que ya existe en Auth (también con contraseña: se la pone), por ejemplo la de un
+    externo borrado antes de este cambio; solo una de `@qualita.studio` no recibe
+    contraseña.
   - Cabeceras de seguridad (X-Frame-Options, HSTS, nosniff, Referrer-Policy,
     Permissions-Policy) en `next.config.ts`. Sin CSP global: hay rutas con CSP propia
     (reportes en sandbox, SVG del manual de marca).

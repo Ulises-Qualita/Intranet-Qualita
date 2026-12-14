@@ -131,7 +131,10 @@ export const notionRef = (pageId: string) =>
 
 // Archivos que se pueden subir: el texto se saca en el navegador.
 export const MEETING_ACCEPT = ".md,.txt,.vtt,.srt,.docx,.pdf";
-export const MAX_MEETING_FILE = 20 * 1024 * 1024;
+// Tope del archivo (pedido 2026-12-14: de 20 a 40 MB). El archivo no se sube: el
+// texto se saca en el navegador y al server va solo el texto (MAX_TRANSCRIPT).
+export const MAX_MEETING_FILE = 40 * 1024 * 1024;
+export const MAX_MEETING_FILE_LABEL = "40 MB";
 // Tope del texto que se manda a Claude y se guarda (~100k tokens): una reunión
 // de varias horas entra de sobra.
 export const MAX_TRANSCRIPT = 400_000;

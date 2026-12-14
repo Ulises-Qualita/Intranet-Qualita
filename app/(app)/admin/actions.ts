@@ -116,13 +116,21 @@ export async function addMember(_prev: AddMemberResult | null, formData: FormDat
   let userId = found?.id;
   const app_metadata = internal ? undefined : { [EXTERNAL_STAFF_KEY]: login };
 
-  if (found && login === "password") {
-    // No se pisa la contraseña de alguien que ya tiene cuenta (en el otro app).
+  // Una cuenta externa que ya existe se reusa, también con contraseña (pedido
+  // 2026-12-14: "borré el usuario y al crearlo de nuevo con mail y contraseña me
+  // dice que ya tiene una cuenta"; deleteMember deja la cuenta de un externo de
+  // Google). Es seguro porque el otro app solo usa cuentas de Google
+  // @qualita.studio (AGENTS.md), a las que nunca se les pone contraseña (login es
+  // "google" para el dominio), y las cuentas de clientes se rechazan arriba.
+  if (found && login === "password" && internal) {
     return { ok: false, error: "Ese correo ya tiene una cuenta. Elegí que entre con Google." };
   }
   if (found && app_metadata) {
     // Auth suma estas claves a las que ya tiene app_metadata (no las reemplaza).
-    const { error } = await admin.auth.admin.updateUserById(found.id, { app_metadata });
+    const { error } = await admin.auth.admin.updateUserById(found.id, {
+      app_metadata,
+      ...(login === "password" ? { password } : {}),
+    });
     if (error) return { ok: false, error: "No se pudo dar de alta al usuario." };
   }
   if (!userId) {
@@ -164,6 +172,45 @@ export async function setMemberPassword(userId: string, password: string): Promi
 
   const { error } = await admin.auth.admin.updateUserById(userId, { password });
   if (error) return { ok: false, error: "No se pudo cambiar la contraseña." };
+  return { ok: true, error: null };
+}
+
+// Sacar a alguien del equipo de la intranet (pedido 2026-12-14: "no puedo borrar
+// usuarios"). Auth es COMPARTIDO con el otro app, que solo usa cuentas de Google
+// @qualita.studio (AGENTS.md):
+// - externo (otro dominio, con Google o contraseña): la cuenta es de la intranet y
+//   se borra de Auth (el perfil cae en cascada); se puede volver a dar de alta;
+// - @qualita.studio: se borra su perfil y sus asignaciones; la cuenta de Google
+//   sigue en el otro app. Si vuelve a entrar, el callback le crea un perfil nuevo
+//   con los accesos por defecto: para que no entre, se desactiva.
+// Con el perfil borrado, una sesión abierta ve "Cuenta sin acceso" al navegar.
+export async function deleteMember(userId: string): Promise<ActionResult> {
+  const session = await requireAdmin();
+  if (!session) return { ok: false, error: "Solo un administrador puede borrar usuarios." };
+  if (userId === session.user.id) return { ok: false, error: "No podés borrar tu propia cuenta." };
+
+  const admin = createAdminClient();
+  const { data: profile } = await admin.from("intranet_profiles").select("id, email").eq("id", userId).maybeSingle<{ id: string; email: string | null }>();
+  if (!profile) return { ok: false, error: "Ese usuario ya no está en la lista." };
+  const { data: clientUser } = await admin.from("intranet_client_users").select("user_id").eq("user_id", userId).maybeSingle();
+  if (clientUser) return { ok: false, error: "Es una cuenta de cliente: borrala desde Cuentas de clientes." };
+
+  const { data: auth } = await admin.auth.admin.getUserById(userId);
+  const email = auth?.user?.email ?? profile.email;
+  const internal = isQualitaEmail(email);
+
+  const { error: assignError } = await admin.from("intranet_client_assignments").delete().eq("user_id", userId);
+  if (assignError) return { ok: false, error: "No se pudieron sacar sus clientes asignados." };
+
+  if (!internal && auth?.user) {
+    const { error } = await admin.auth.admin.deleteUser(userId);
+    if (error) return { ok: false, error: "No se pudo borrar la cuenta." };
+  } else {
+    const { error } = await admin.from("intranet_profiles").delete().eq("id", userId);
+    if (error) return { ok: false, error: "No se pudo borrar el usuario." };
+  }
+
+  revalidatePath("/", "layout");
   return { ok: true, error: null };
 }
 

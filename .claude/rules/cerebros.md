@@ -32,7 +32,8 @@ paths:
   `intranet_brain_meetings` y revisión en `MeetingReview` (dice "Documento" o
   "Nota"). Sin fecha propia, un documento o una nota quedan con la del día de carga
   (la skill la usa para desempatar). Mínimo de texto por tipo (`MIN_TEXT`: reunión
-  200 caracteres, documento 80, nota 20). Archivos: se pueden soltar varios; van en
+  200 caracteres, documento 80, nota 20). Archivos de hasta 40 MB (`MAX_MEETING_FILE`, antes 20; pedido
+  2026-12-14), para documentos y reuniones: el archivo no se sube, solo su texto. Archivos: se pueden soltar varios; van en
   **cola, de a uno**, cada uno con su revisión, y la lista dice en qué está
   (En espera, Leyendo, Claude está interpretando, Para revisar, Sumado al cerebro,
   Descartado o el error). Nota: "Analizar con Claude"; sumada se limpia, descartada

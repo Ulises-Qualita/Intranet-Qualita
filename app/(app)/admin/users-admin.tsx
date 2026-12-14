@@ -6,7 +6,7 @@ import { UserAvatar } from "@/components/user-avatar";
 import { ActionButton, ConfirmDialog } from "@/components/actions";
 import { AREAS, isQualitaEmail, type AreaKey, type Role, type StaffLogin } from "@/lib/auth-shared";
 import type { TeamMember } from "@/lib/data";
-import { addMember, setMemberPassword, updateUserAccess } from "./actions";
+import { addMember, deleteMember, setMemberPassword, updateUserAccess } from "./actions";
 import { CopyButton, PasswordField, randomPassword } from "./client-accounts";
 import { Busy } from "@/components/loader";
 
@@ -135,6 +135,33 @@ function NewPasswordAction({ member }: { member: TeamMember }) {
   );
 }
 
+// Borrar a alguien del equipo (pedido 2026-12-14). Lo que pasa depende de cómo
+// entra: ver deleteMember en actions.ts (el login es compartido con el otro app).
+function DeleteMemberAction({ member }: { member: TeamMember }) {
+  const [confirming, setConfirming] = useState(false);
+  const internal = isQualitaEmail(member.email);
+  return (
+    <>
+      <ActionButton icon="trash" danger onClick={() => setConfirming(true)}>
+        Borrar
+      </ActionButton>
+      {confirming && (
+        <ConfirmDialog
+          title={`¿Borrar a ${member.name}?`}
+          confirmLabel="Borrar"
+          onClose={() => setConfirming(false)}
+          onConfirm={() => deleteMember(member.id)}
+        >
+          Sale de la intranet con sus accesos y sus clientes asignados.{" "}
+          {internal
+            ? "Su cuenta de Google de Qualita no se toca (la usa el otro app del equipo): si vuelve a entrar, aparece de nuevo como miembro con los accesos por defecto. Para que no pueda entrar, desactivalo en vez de borrarlo."
+            : "Su cuenta se borra y ya no puede ingresar. Se puede volver a dar de alta cuando quieras."}
+        </ConfirmDialog>
+      )}
+    </>
+  );
+}
+
 export function UsersAdmin({
   members,
   currentUserId,
@@ -182,6 +209,7 @@ export function UsersAdmin({
                 <th>Rol</th>
                 <th>Estado</th>
                 <th>Acceso a áreas</th>
+                {canEdit && <th aria-label="Acciones" />}
               </tr>
             </thead>
             <tbody>
@@ -269,6 +297,11 @@ export function UsersAdmin({
                         ))}
                       </div>
                     </td>
+                    {canEdit && (
+                      <td>
+                        <div className="row-actions">{!isSelf && <DeleteMemberAction member={m} />}</div>
+                      </td>
+                    )}
                   </tr>
                 );
               })}

@@ -9,6 +9,7 @@ import {
   type NotionMeeting,
   type RecordedMeeting,
   MAX_MEETING_FILE,
+  MAX_MEETING_FILE_LABEL,
   MEETING_ACCEPT,
   MIN_TRANSCRIPT,
 } from "@/lib/brain-meetings-shared";
@@ -147,7 +148,7 @@ function FileMode({ onText, onError }: { onText: (text: string, fileName: string
     const file = files?.[0];
     if (!file) return;
     onError(null);
-    if (file.size > MAX_MEETING_FILE) return onError("El archivo pasa los 20 MB.");
+    if (file.size > MAX_MEETING_FILE) return onError(`El archivo pasa los ${MAX_MEETING_FILE_LABEL}.`);
     setReading(true);
     try {
       const text = (await meetingFileText(file)).trim();
