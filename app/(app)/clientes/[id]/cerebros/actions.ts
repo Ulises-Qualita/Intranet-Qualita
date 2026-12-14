@@ -2,8 +2,18 @@
 
 import { revalidatePath } from "next/cache";
 import { getAreaSession } from "@/lib/auth";
-import { BrainMeetingsError, getRecordedMeetings } from "@/lib/brain-meetings";
 import {
+  BrainMeetingsError,
+  STAGES_SETTINGS_KEY,
+  getAllBrainStages,
+  getRecordedMeetings,
+} from "@/lib/brain-meetings";
+import {
+  type BrainStage,
+  MAX_STAGES,
+  parseStages,
+  type Importance,
+  isImportance,
   type Learning,
   type MeetingInsights,
   type NotionMeeting,
@@ -102,10 +112,19 @@ export async function saveBrainMeeting(
   const metOn =
     input.metOn && /^\d{4}-\d{2}-\d{2}$/.test(input.metOn) ? input.metOn : null;
   const insights = parseInsights(input.insights);
-  insights.learnings = insights.learnings
-    .map((l) => l.slice(0, 1000))
-    .filter(Boolean)
+  // Texto e importancia van de a pares: se filtran juntos.
+  const pairs = insights.learnings
+    .map((l, i) => ({
+      text: l.slice(0, 1000),
+      importance: insights.importance[i],
+      stage: insights.stage[i],
+    }))
+    .filter((p) => p.text)
     .slice(0, 60);
+  insights.learnings = pairs.map((p) => p.text);
+  insights.importance = pairs.map((p) => p.importance);
+  insights.stage = pairs.map((p) => p.stage);
+  insights.position = pairs.map(() => null);
   if (!insights.learnings.length)
     return { ok: false, error: "Dejá al menos un criterio o aprendizaje." };
 
@@ -173,7 +192,12 @@ async function changeCriterion(
   id: string,
   index: number,
   seen: Learning,
-  next: Learning | null,
+  next: {
+    text?: Learning;
+    importance?: Importance;
+    // undefined = no cambia; null = sin etapa.
+    stage?: string | null;
+  } | null,
 ): Promise<BrainResult> {
   if (!(await requireTeam())) return NO_ACCESS;
   const db = createAdminClient();
@@ -197,8 +221,20 @@ async function changeCriterion(
         "Ese criterio cambió mientras tanto. Recargá la página y probá de nuevo.",
     };
 
-  if (next) insights.learnings[index] = next;
-  else insights.learnings.splice(index, 1);
+  if (next) {
+    if (next.text) insights.learnings[index] = next.text;
+    if (next.importance) insights.importance[index] = next.importance;
+    // Al cambiar de etapa va al final de la nueva (pierde su lugar a mano).
+    if (next.stage !== undefined && next.stage !== insights.stage[index]) {
+      insights.stage[index] = next.stage;
+      insights.position[index] = null;
+    }
+  } else {
+    insights.learnings.splice(index, 1);
+    insights.importance.splice(index, 1);
+    insights.stage.splice(index, 1);
+    insights.position.splice(index, 1);
+  }
   const { error: saveError } = await db
     .from(TABLE)
     .update({ insights, updated_at: new Date().toISOString() })
@@ -221,12 +257,146 @@ export async function updateBrainCriterion(
   index: number,
   seen: Learning,
   next: Learning,
+  importance?: Importance,
+  stage?: string | null,
 ): Promise<BrainResult> {
   const text = String(next ?? "")
     .trim()
     .slice(0, 1000);
   if (!text) return { ok: false, error: "Escribí el criterio." };
-  return changeCriterion(id, index, seen, text);
+  return changeCriterion(id, index, seen, {
+    text,
+    importance: isImportance(importance) ? importance : undefined,
+    stage: stage === undefined ? undefined : stageId(stage),
+  });
+}
+
+const stageId = (v: unknown) =>
+  typeof v === "string" && v.trim() ? v.trim().slice(0, 40) : null;
+
+// Pasar un criterio a otra etapa (o a "Sin etapa" con null).
+export async function setBrainCriterionStage(
+  id: string,
+  index: number,
+  seen: Learning,
+  stage: string | null,
+): Promise<BrainResult> {
+  return changeCriterion(id, index, seen, { stage: stageId(stage) });
+}
+
+// Orden a mano dentro de una etapa (pedido 2026-12-14: "que se ordenen a mano"):
+// la pantalla manda los criterios de la etapa en el orden nuevo y cada uno
+// guarda su lugar. Los criterios viven en sus fuentes: se actualiza cada fuente
+// tocada, confirmando que cada criterio siga siendo el que se veía.
+//
+// Con `stage` (un id o null), además los pasa a todos a esa etapa: así se suelta
+// un criterio arrastrado de otra etapa en un lugar exacto, en una sola acción.
+export async function reorderBrainCriteria(
+  items: { id: string; index: number; seen: Learning }[],
+  stage?: string | null,
+): Promise<BrainResult> {
+  const target = stage === undefined ? undefined : stageId(stage);
+  if (!(await requireTeam())) return NO_ACCESS;
+  const list = (Array.isArray(items) ? items : []).slice(0, 500);
+  const byRow = new Map<string, { index: number; seen: string; position: number }[]>();
+  list.forEach((item, position) => {
+    const id = String(item?.id ?? "");
+    if (!id || !Number.isInteger(item.index)) return;
+    const row = byRow.get(id) ?? [];
+    row.push({ index: item.index, seen: String(item.seen ?? "").trim(), position });
+    byRow.set(id, row);
+  });
+  if (!byRow.size) return { ok: true, error: null };
+
+  const db = createAdminClient();
+  const { data, error } = await db
+    .from(TABLE)
+    .select("id, area, insights")
+    .in("id", [...byRow.keys()])
+    .eq("status", "guardada")
+    .returns<{ id: string; area: string; insights: unknown }[]>();
+  if (error) {
+    if (error.code === "PGRST205") return MISSING;
+    console.error("[cerebros] ordenar", error);
+    return { ok: false, error: "No se pudo leer los criterios." };
+  }
+  const changed = "Los criterios cambiaron mientras tanto. Recargá la página y probá de nuevo.";
+  if ((data ?? []).length !== byRow.size) return { ok: false, error: changed };
+
+  const updates = [];
+  for (const row of data ?? []) {
+    const insights = parseInsights(row.insights);
+    for (const item of byRow.get(row.id) ?? []) {
+      if (insights.learnings[item.index] !== item.seen) return { ok: false, error: changed };
+      insights.position[item.index] = item.position;
+      if (target !== undefined) insights.stage[item.index] = target;
+    }
+    updates.push({ id: row.id, area: row.area, insights });
+  }
+  for (const u of updates) {
+    const { error: saveError } = await db
+      .from(TABLE)
+      .update({ insights: u.insights, updated_at: new Date().toISOString() })
+      .eq("id", u.id);
+    if (saveError) {
+      console.error("[cerebros] ordenar", saveError);
+      return { ok: false, error: "No se pudo guardar el orden." };
+    }
+  }
+  await revalidateArea(updates[0].area);
+  return { ok: true, error: null };
+}
+
+// Etapas del proceso de un área (las carga el equipo en el cerebro). Se guardan
+// en intranet_settings (fila brain_stages) con service_role después de validar
+// equipo, como el resto de los cerebros. Borrar una etapa deja sus criterios en
+// "Sin etapa".
+export async function saveBrainStages(
+  area: string,
+  stages: BrainStage[],
+): Promise<BrainResult> {
+  if (!(await requireTeam())) return NO_ACCESS;
+  if (!brainArea(area)?.stages)
+    return { ok: false, error: "Esta área no tiene etapas." };
+  const clean = parseStages(stages);
+  if (clean.length !== (Array.isArray(stages) ? stages.length : 0))
+    return { ok: false, error: "Cada etapa necesita un nombre." };
+  if (clean.length > MAX_STAGES)
+    return { ok: false, error: `Hasta ${MAX_STAGES} etapas.` };
+  if (new Set(clean.map((s) => s.id)).size !== clean.length)
+    return { ok: false, error: "Hay etapas repetidas. Recargá la página." };
+
+  const all = await getAllBrainStages();
+  const { error } = await createAdminClient()
+    .from("intranet_settings")
+    .upsert({
+      key: STAGES_SETTINGS_KEY,
+      value: { ...all, [area]: clean },
+      updated_at: new Date().toISOString(),
+    });
+  if (error) {
+    if (error.code === "PGRST205")
+      return {
+        ok: false,
+        error: "Falta correr docs/sql/2026-09-17-intranet-settings.sql en Supabase.",
+      };
+    console.error("[cerebros] etapas", error);
+    return { ok: false, error: "No se pudieron guardar las etapas." };
+  }
+  await revalidateArea(area);
+  return { ok: true, error: null };
+}
+
+// Cambiar solo la importancia de un criterio (para ordenarlos por importancia).
+export async function setBrainCriterionImportance(
+  id: string,
+  index: number,
+  seen: Learning,
+  importance: Importance,
+): Promise<BrainResult> {
+  if (!isImportance(importance))
+    return { ok: false, error: "Elegí alta, media o baja." };
+  return changeCriterion(id, index, seen, { importance });
 }
 
 export async function deleteBrainCriterion(
@@ -246,6 +416,8 @@ const MANUAL_TITLE = "Cargado a mano";
 export async function addBrainCriterion(
   area: string,
   text: string,
+  importance: Importance = "media",
+  stage: string | null = null,
 ): Promise<BrainResult> {
   const session = await requireTeam();
   if (!session) return NO_ACCESS;
@@ -260,6 +432,9 @@ export async function addBrainCriterion(
   });
   const insights: MeetingInsights = {
     learnings: [criterion],
+    importance: [isImportance(importance) ? importance : "media"],
+    stage: [stageId(stage)],
+    position: [null],
     relevance: "alta",
     relevanceNote: "",
   };

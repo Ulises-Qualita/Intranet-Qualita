@@ -3736,6 +3736,80 @@ body {
   .brain-knowledge > .brain-bullet-form { margin-bottom: 14px; }
   .brain-review-list .brain-review-title { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 8px; }
   .brain-review-list .brain-review-title h3 { margin: 0; }
+  /* Importancia de cada criterio y orden de la lista (pedido 2026-12-14). */
+  .brain-bullet-line { display: flex; align-items: center; gap: 8px; min-width: 0; }
+  .brain-bullet-line .brain-bullet-text { flex: 1; min-width: 0; }
+  .brain-bullet.open .brain-bullet-line { align-items: flex-start; }
+  .brain-imp-tag { flex: none; padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 600; line-height: 1.5; }
+  .brain-imp-tag.alta, .brain-imp-opt.alta.on { color: var(--magenta); background: rgba(181, 12, 197, .12); }
+  .brain-imp-tag.media, .brain-imp-opt.media.on { color: var(--warn); background: var(--warn-soft); }
+  .brain-imp-tag.baja, .brain-imp-opt.baja.on { color: var(--muted); background: var(--surface-2); }
+  .brain-imp { display: inline-flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+  .brain-crit-meta { display: flex; align-items: center; gap: 8px 14px; flex-wrap: wrap; }
+  .brain-bullet-actions { align-items: center; }
+  .brain-bullet-actions .brain-crit-meta { margin-right: auto; }
+  /* Etapas del proceso (pedido 2026-12-14: Branding por etapas y entregables). */
+  .brain-stage-pick { display: inline-flex; align-items: center; gap: 6px; }
+  .brain-stage-pick > span { font-size: 12px; font-weight: 600; color: var(--muted); }
+  .brain-stage-select { font-family: inherit; font-size: 12.5px; padding: 4px 8px; border: 1px solid var(--line-strong); border-radius: 9px; background: var(--surface); color: var(--ink); cursor: pointer; max-width: 220px; }
+  .brain-stage-select:focus-visible { outline: 2px solid var(--magenta); outline-offset: 2px; }
+  .brain-stage-group + .brain-stage-group { margin-top: 10px; }
+  .brain-stage-group ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+  .brain-stage-title { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; gap: 8px; margin: 0; padding: 7px 8px; background: var(--surface); border-bottom: 1px solid var(--line); font-family: var(--font-display); font-size: 12.5px; font-weight: 600; color: var(--ink); }
+  .brain-stage-deliv { padding: 1px 8px; border-radius: 999px; font-family: var(--font-body, inherit); font-size: 11px; font-weight: 600; color: #fff; background: var(--grad); }
+  .brain-stage-empty, .brain-stages-hint, .brain-stages-note { margin: 6px 8px; font-size: 12.5px; color: var(--muted-2); }
+  .brain-stages-hint { margin: -2px 0 10px; color: var(--muted); }
+  .brain-stages-move { display: inline-flex; align-items: center; gap: 2px; }
+  .brain-stages-move button { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 8px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); cursor: pointer; }
+  .brain-stages-move button svg { transform: rotate(-90deg); }
+  .brain-stages-move button.down svg { transform: rotate(90deg); }
+  .brain-stages-move button:hover:not(:disabled) { border-color: var(--magenta); color: var(--magenta); }
+  .brain-stages-move button:disabled { opacity: .35; cursor: default; }
+  .brain-stages { max-width: 560px; text-align: left; }
+  .brain-stages-list { list-style: none; margin: 6px 0 12px; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+  .brain-stages-list li { display: flex; align-items: center; gap: 8px; }
+  .brain-stages-list .input { flex: 1; min-width: 0; }
+  .brain-stages-n { flex: none; width: 22px; text-align: center; font-family: var(--font-display); font-weight: 600; color: var(--muted); }
+  .brain-stages-check { flex: none; display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--muted); cursor: pointer; }
+  .brain-stages-check input { accent-color: var(--magenta); }
+  .brain-review .brain-stages-check { display: inline-flex; }
+  .brain-review .brain-stage-pick > span { display: inline; margin: 0; }
+  /* Ordenar arrastrando (pedido 2026-12-14: "que sea más fácil ordenar"). */
+  .brain-sort-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px 12px; flex-wrap: wrap; margin: -4px 0 10px; }
+  .brain-sort-bar .brain-sort { margin: 0; }
+  .brain-sort-hint { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted-2); }
+  .brain-bullet.draggable { gap: 8px; cursor: grab; position: relative; }
+  .brain-bullet.draggable:active { cursor: grabbing; }
+  .brain-grip { flex: none; display: grid; place-items: center; width: 18px; height: 22px; margin-left: -4px; border-radius: 6px; color: var(--muted-2); opacity: .45; transition: opacity .15s, color .15s, background .15s; }
+  .brain-bullet:hover .brain-grip, .brain-bullet.open .brain-grip { opacity: 1; color: var(--magenta); background: var(--surface); }
+  .brain-bullet.dragged { opacity: .35; }
+  /* Línea que marca dónde cae lo arrastrado. */
+  .brain-bullet.line-before::before, .brain-bullet.line-after::after { content: ""; position: absolute; left: 6px; right: 6px; height: 3px; border-radius: 3px; background: var(--grad); box-shadow: 0 0 0 3px rgba(181, 12, 197, .12); pointer-events: none; }
+  .brain-bullet.line-before::before { top: -2px; }
+  .brain-bullet.line-after::after { bottom: -2px; }
+  .brain-stage-group { border-radius: 12px; transition: background .15s, box-shadow .15s; }
+  .brain-bullets.is-dragging .brain-stage-group { box-shadow: inset 0 0 0 1px var(--line); }
+  .brain-stage-group.drop-over { background: var(--grad-soft, rgba(181, 12, 197, .06)); box-shadow: inset 0 0 0 1.5px var(--magenta) !important; }
+  .brain-stage-group.drop-over .brain-stage-title { background: transparent; }
+  .brain-bullets.is-dragging .brain-stage-empty { padding: 14px 8px; margin: 6px; border: 1.5px dashed var(--line-strong); border-radius: 10px; text-align: center; color: var(--muted); }
+  .brain-stage-group.drop-over .brain-stage-empty { border-color: var(--magenta); color: var(--magenta); }
+  .brain-tone-dot { width: 8px; height: 8px; border-radius: 50%; flex: none; }
+  .brain-tone-dot.alta { background: var(--magenta); }
+  .brain-tone-dot.media { background: var(--warn); }
+  .brain-tone-dot.baja { background: var(--muted-2); }
+  .brain-stage-tag { flex: none; max-width: 140px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--line); font-size: 11px; font-weight: 500; color: var(--muted); }
+  .brain-imp-label { font-size: 12px; font-weight: 600; color: var(--muted); margin-right: 4px; }
+  .brain-imp-opt { font-family: inherit; font-size: 12px; font-weight: 600; padding: 4px 10px; border-radius: 999px; border: 1px solid var(--line); background: var(--surface); color: var(--muted); cursor: pointer; transition: border-color .14s, background .14s, color .14s; }
+  .brain-imp-opt:hover:not(:disabled) { border-color: var(--line-strong); color: var(--ink); }
+  .brain-imp-opt.on { border-color: transparent; }
+  .brain-imp-opt:disabled { cursor: default; opacity: .7; }
+  .brain-imp-opt:focus-visible, .brain-sort button:focus-visible { outline: 2px solid var(--magenta); outline-offset: 2px; }
+  .brain-review-item .brain-imp { padding: 2px 2px 0; }
+  .brain-sort { display: flex; align-items: center; gap: 4px; margin: -4px 0 10px; flex-wrap: wrap; }
+  .brain-sort > span { font-size: 12px; font-weight: 600; color: var(--muted); margin-right: 4px; }
+  .brain-sort button { font-family: inherit; font-size: 12.5px; font-weight: 500; padding: 5px 11px; border-radius: 9px; border: 1px solid transparent; background: none; color: var(--muted); cursor: pointer; }
+  .brain-sort button:hover { color: var(--ink); background: var(--surface-2); }
+  .brain-sort button.on { color: var(--magenta); background: var(--surface-2); border-color: var(--line); font-weight: 600; }
   .brain-bullet-body > button:focus-visible { outline: 2px solid var(--magenta); outline-offset: 2px; border-radius: 6px; }
   /* Cerrado se ve solo el título (pedido: "solo títulos"); un criterio viejo sin
      título muestra la regla en una línea. */

@@ -24,8 +24,42 @@ export const KIND_LABEL: Record<SourceKind, { one: string; the: string }> = {
 // (pedido 2026-12-10: "sin título, los criterios son solo 1 texto").
 export type Learning = string;
 
+// Importancia de cada criterio para el área (pedido 2026-12-14: ordenarlos por
+// importancia). La propone Claude al interpretar y se cambia a mano.
+export type Importance = "alta" | "media" | "baja";
+export const IMPORTANCE: readonly Importance[] = ["alta", "media", "baja"];
+export const IMPORTANCE_LABEL: Record<Importance, string> = {
+  alta: "Alta",
+  media: "Media",
+  baja: "Baja",
+};
+export const isImportance = (v: unknown): v is Importance =>
+  v === "alta" || v === "media" || v === "baja";
+
+// Etapas del proceso de un área (Branding: 4, las tres últimas entregables), en
+// orden. Las carga el equipo en el cerebro; los criterios se asignan a mano.
+export type BrainStage = { id: string; name: string; deliverable: boolean };
+export const MAX_STAGES = 12;
+
+export function parseStages(v: unknown): BrainStage[] {
+  return (Array.isArray(v) ? v : [])
+    .map((s) => ({
+      id: str(s?.id),
+      name: str(s?.name).slice(0, 60),
+      deliverable: s?.deliverable === true,
+    }))
+    .filter((s) => s.id && s.name)
+    .slice(0, MAX_STAGES);
+}
+
 export type MeetingInsights = {
   learnings: Learning[];
+  // Una por criterio, en el mismo orden que learnings.
+  importance: Importance[];
+  // Etapa (id de BrainStage) y lugar dentro de ella, elegidos a mano; null =
+  // sin etapa / sin lugar propio. Mismo orden que learnings.
+  stage: (string | null)[];
+  position: (number | null)[];
   // Cuánto aporta al criterio del área (una reunión puede tocarla de costado).
   relevance: "alta" | "media" | "baja";
   relevanceNote: string;
@@ -136,14 +170,38 @@ export function parseInsights(v: unknown): MeetingInsights {
     o.relevance === "alta" || o.relevance === "media" || o.relevance === "baja"
       ? o.relevance
       : "media";
+  // Cada criterio puede venir como texto (lo guardado), como { text, importance }
+  // (lo que devuelve Claude) o como { title, detail } (formato viejo: queda la
+  // regla, o el título si no había otra cosa). Sin importancia propia (criterios
+  // de antes del 2026-12-14), toma la relevancia de su fuente.
+  const saved = Array.isArray(o.importance) ? o.importance : [];
+  const stages = Array.isArray(o.stage) ? o.stage : [];
+  const positions = Array.isArray(o.position) ? o.position : [];
+  const pairs = (Array.isArray(o.learnings) ? o.learnings : [])
+    .map((l, i) => {
+      const text =
+        typeof l === "string"
+          ? str(l)
+          : str(l?.text) || str(l?.detail) || str(l?.title);
+      const own = typeof l === "object" && l ? l.importance : saved[i];
+      const stage = str(stages[i]) || null;
+      const position = positions[i];
+      return {
+        text,
+        importance: isImportance(own) ? own : rel,
+        stage,
+        position:
+          typeof position === "number" && Number.isFinite(position)
+            ? position
+            : null,
+      };
+    })
+    .filter((p) => p.text);
   return {
-    learnings: (Array.isArray(o.learnings) ? o.learnings : [])
-      // Hubo un tiempo en que cada criterio era { title, detail }: queda la regla
-      // (detail, que ya era autocontenida) o el título si no había otra cosa.
-      .map((l) =>
-        typeof l === "string" ? str(l) : str(l?.detail) || str(l?.title),
-      )
-      .filter(Boolean),
+    learnings: pairs.map((p) => p.text),
+    importance: pairs.map((p) => p.importance),
+    stage: pairs.map((p) => p.stage),
+    position: pairs.map((p) => p.position),
     relevance: rel,
     relevanceNote: str(o.relevanceNote),
   };

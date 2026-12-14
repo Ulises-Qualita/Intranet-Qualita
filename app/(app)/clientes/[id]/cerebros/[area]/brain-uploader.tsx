@@ -12,6 +12,7 @@ import {
 } from "@/lib/brain-meetings-shared";
 import { meetingFileText } from "./extract-text";
 import { MeetingLoader } from "./meeting-loader";
+import type { BrainStage } from "@/lib/brain-meetings-shared";
 import { MeetingReview } from "./meeting-review";
 
 // Carga manual de información a un cerebro: reuniones (meeting-loader.tsx),
@@ -68,9 +69,11 @@ async function interpret(
 export function BrainUploader({
   area,
   areaName,
+  stages,
 }: {
   area: string;
   areaName: string;
+  stages: BrainStage[];
 }) {
   const input = useRef<HTMLInputElement>(null);
   const [drag, setDrag] = useState(false);
@@ -213,7 +216,7 @@ export function BrainUploader({
       </div>
 
       {mode === "reunion" ? (
-        <MeetingLoader area={area} areaName={areaName} />
+        <MeetingLoader area={area} areaName={areaName} stages={stages} />
       ) : mode === "archivos" ? (
         <button
           type="button"
@@ -351,6 +354,7 @@ export function BrainUploader({
         <MeetingReview
           draft={draft.draft}
           areaName={areaName}
+          stages={stages}
           onClose={closeReview}
         />
       )}

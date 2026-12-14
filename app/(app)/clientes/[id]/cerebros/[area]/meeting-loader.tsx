@@ -14,6 +14,7 @@ import {
 } from "@/lib/brain-meetings-shared";
 import { listNotionMeetingsAction, listRecordedMeetings } from "../actions";
 import { meetingFileText } from "./extract-text";
+import type { BrainStage } from "@/lib/brain-meetings-shared";
 import { MeetingReview } from "./meeting-review";
 import { Spinner } from "@/components/loader";
 
@@ -42,7 +43,15 @@ const DOC_LABEL = { transcripcion: "Transcripción", gemini: "Notas de Gemini", 
 const DOC_RANK: Record<CalendarDoc["kind"], number> = { transcripcion: 0, gemini: 1, documento: 2 };
 const bestDoc = (docs: CalendarDoc[]) => [...docs].sort((a, b) => DOC_RANK[a.kind] - DOC_RANK[b.kind])[0];
 
-export function MeetingLoader({ area, areaName }: { area: string; areaName: string }) {
+export function MeetingLoader({
+  area,
+  areaName,
+  stages,
+}: {
+  area: string;
+  areaName: string;
+  stages: BrainStage[];
+}) {
   const [mode, setMode] = useState<Mode>("archivo");
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -124,7 +133,7 @@ export function MeetingLoader({ area, areaName }: { area: string; areaName: stri
 
       {error && <p className="form-error brain-meeting-error">{error}</p>}
 
-      {draft && <MeetingReview draft={draft} areaName={areaName} onClose={() => setDraft(null)} />}
+      {draft && <MeetingReview draft={draft} areaName={areaName} stages={stages} onClose={() => setDraft(null)} />}
     </div>
   );
 }

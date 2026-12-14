@@ -92,6 +92,56 @@ paths:
   pasar por Claude (así tiene fecha para la skill y se borra desde Fuentes). En la
   revisión (`MeetingReview`) el botón "Agregar criterio" pasó al lado del título de la
   lista (abajo de una lista larga no se veía) y el nuevo toma el foco.
+  **Importancia y orden** (pedido 2026-12-14: "deberían poder ordenarse por orden
+  cronológico y por importancia"): cada criterio tiene importancia alta / media /
+  baja en `insights.importance` (array paralelo a `learnings`, sin migración: es
+  jsonb). La propone Claude al interpretar (en el schema cada criterio es
+  `{ text, importance }`; alta = regla de base, media = buena práctica, baja =
+  detalle) y se cambia a mano: en la revisión (`ImportancePicker` en cada
+  criterio), al agregar o editar (`CriterionForm`) y con el criterio abierto en la
+  card (`setBrainCriterionImportance`, se guarda al tocar). `parseInsights` le da a
+  un criterio sin importancia propia (los de antes) la relevancia de su fuente, y
+  filtra texto e importancia juntos (`tests/unit/brain-insights.test.ts`). Cada
+  criterio muestra su marca de importancia aunque esté cerrado.
+  **Orden por etapas** (pedido 2026-12-14: "no me refería a más recientes sino a
+  orden cronológico, en branding el manual va por fases o entregas"; Branding tiene
+  4 etapas, las 3 últimas entregables; "las cargo yo en cada cerebro"; "que se
+  ordenen a mano"). Solo las áreas con `stages: true` en `BRAIN_AREAS` (por ahora
+  Branding). Las etapas (`BrainStage`: id, nombre, entregable) se cargan con el
+  botón **Etapas** de la card (`stages-dialog.tsx`: nombre, Entregable, subir /
+  bajar, sacar) y se guardan en `intranet_settings`, fila `brain_stages` =
+  `{ [área]: BrainStage[] }` (`saveBrainStages`, service_role después de validar
+  equipo; `getBrainStages` en `lib/brain-meetings.ts`). Cada criterio guarda
+  `insights.stage` (id de etapa o null) e `insights.position` (lugar a mano dentro
+  de la etapa o null), arrays paralelos a `learnings`. La etapa se elige a mano
+  (Claude no la asigna): en la revisión, al agregar o editar y con el criterio
+  abierto (`setBrainCriterionStage`; al cambiar de etapa pierde su lugar y va al
+  final). "Por etapa" (la vista por defecto en esas áreas) muestra una sección por
+  etapa en orden (título fijo al scrollear, "Entregable"), y al final "Sin etapa"
+  (ahí caen también los de una etapa borrada); dentro, primero los que tienen lugar
+  a mano y después el resto por importancia. Subir / Bajar con el criterio abierto
+  (`reorderBrainCriteria`: manda la etapa entera en el orden nuevo y guarda el
+  lugar de cada uno, fuente por fuente, confirmando el texto). La otra opción es
+  "Más importantes" (alta → baja y, dentro, los más nuevos); en las áreas sin
+  etapas es el único orden y no hay selector. La skill recibe importancia y etapa
+  de cada criterio: pone primero los de alta y, con etapas, arma "Cómo trabajamos"
+  por etapa en orden. Cambiar solo la importancia, la etapa o el lugar no cuenta
+  como criterio nuevo en "Desde esta versión" (`criterionKey` es del texto).
+  **Ordenar arrastrando** (pedido 2026-12-14: "que sea más fácil ordenar tanto por
+  importancia como por etapa"): la lista va en secciones siempre visibles (vacías
+  también, son lugares donde soltar). "Por etapa": una por etapa + "Sin etapa";
+  "Por importancia": Alta / Media / Baja (antes "Más importantes", lista plana).
+  Cada criterio se arrastra de su manija (ícono `grip`, HTML5 drag and drop sin
+  librerías): en etapas una línea con el degradado marca el lugar exacto y soltar
+  ordena o pasa a otra etapa (`reorderBrainCriteria(items, stage)` guarda en una
+  sola acción la etapa entera con su lugar y su etapa); en importancia, soltar en
+  otra sección cambia la importancia. Todo se ve en su lugar nuevo al toque
+  (`useOptimistic` sobre los cambios, dentro de una transición con
+  `router.refresh()`) y "Guardando" en la barra; si falla, vuelve y avisa. En
+  "Por importancia" al lado del texto va la etapa en vez de la marca de
+  importancia. Sin arrastre (celular, teclado) siguen los controles del criterio
+  abierto: importancia, etapa y Subir / Bajar. No usa el aro de básquet: eso es
+  para soltar archivos.
   `drive_ids` marca en el calendario las "Ya cargadas".
 - **De Notion** (2026-11-27, pedido: "tengo en notion una base de datos que es
   reuniones… en esas páginas están las transcripciones"; antes se descartó

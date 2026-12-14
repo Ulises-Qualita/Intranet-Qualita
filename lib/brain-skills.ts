@@ -8,7 +8,7 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { addUsage, emptyTokens, recordUsage } from "./agent/usage";
 import { aiChoice, effortParam } from "./ai-config";
-import { getBrainMeetings } from "./brain-meetings";
+import { getBrainMeetings, getBrainStages } from "./brain-meetings";
 import { type BrainSkill, MIN_SKILL_CRITERIA, criterionKey, skillName } from "./brain-skills-shared";
 import type { BrainArea } from "./brains";
 import { createAdminClient } from "./supabase/server";
@@ -68,13 +68,14 @@ Formato:
   - description: en tercera persona, hasta 900 caracteres, qué hace la skill y cuándo usarla, con las situaciones y palabras concretas que la deberían activar (tareas típicas de ${area.name.toLowerCase()} para clientes de Qualita). Entre comillas dobles.
 - Después, el cuerpo en markdown, en español rioplatense, claro y directo:
   1. "# Criterio de Qualita: ${area.name}" y un párrafo corto de para qué sirve.
-  2. "## Cómo trabajamos": los criterios agrupados por tema, con un "###" por tema. Cada criterio como regla accionable en imperativo y, en la misma viñeta, el porqué en pocas palabras.
+  2. "## Cómo trabajamos": los criterios agrupados por tema, con un "###" por tema (si los criterios traen etapa del proceso, un "###" por etapa en el orden en que vienen numeradas, marcando las que son entregables, y al final los que no tienen etapa). Cada criterio como regla accionable en imperativo y, en la misma viñeta, el porqué en pocas palabras.
   3. "## Antes de entregar": un checklist corto (casillas "- [ ]") que sale de esos criterios.
   4. "## Cuando hay dudas": 2 a 4 líneas sobre cómo decidir lo que los criterios no cubren, con el espíritu que se desprende de ellos.
 
 Reglas:
 - Usá solo lo que dicen los criterios: no inventes reglas, números, herramientas ni procesos. Podés agruparlos, juntar los repetidos y redactarlos mejor.
 - Si dos criterios se contradicen, quedate con el más reciente.
+- Cada criterio trae su importancia para el área (alta, media o baja): los de importancia alta van primero y con más peso; los de baja pueden ir como detalle o juntarse con otros.
 - Sin nombres de personas, clientes ni reuniones: es criterio general del estudio.
 - Hasta unas 300 líneas.`;
 }
@@ -83,13 +84,24 @@ Reglas:
 export async function generateBrainSkill(area: BrainArea, userId: string): Promise<BrainSkill> {
   const meetings = await getBrainMeetings(area.key);
   if (meetings === null) throw new BrainSkillError("Falta correr docs/sql/2026-11-26-cerebros-reuniones.sql en Supabase.");
-  const criteria = meetings.flatMap((m) => m.insights.learnings.map((text) => ({ text, date: m.metOn })));
+  const stages = area.stages ? await getBrainStages(area.key) : [];
+  const stageLabel = new Map(
+    stages.map((s, i) => [s.id, `etapa ${i + 1}: ${s.name}${s.deliverable ? " (entregable)" : ""}`]),
+  );
+  const criteria = meetings.flatMap((m) =>
+    m.insights.learnings.map((text, i) => ({
+      text,
+      date: m.metOn,
+      importance: m.insights.importance[i],
+      stage: stageLabel.get(m.insights.stage[i] ?? "") ?? null,
+    })),
+  );
   if (criteria.length < MIN_SKILL_CRITERIA) {
     throw new BrainSkillError(`Hacen falta al menos ${MIN_SKILL_CRITERIA} criterios para armar la skill. Cargá más reuniones, archivos o notas.`);
   }
   const name = skillName(area.key);
   const list = criteria
-    .map((c, i) => `${i + 1}. ${c.date ? `[${c.date}] ` : ""}${c.text}`)
+    .map((c, i) => `${i + 1}. ${c.date ? `[${c.date}] ` : ""}[importancia ${c.importance}] ${c.stage ? `[${c.stage}] ` : ""}${c.text}`)
     .join("\n");
 
   const ai = await aiChoice("cerebro");

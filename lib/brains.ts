@@ -16,6 +16,9 @@ export type BrainArea = {
   icon: IconName;
   // Qué tipo de material le sirve, para orientar a quien carga.
   feeds: string[];
+  // Tiene etapas del proceso para ordenar sus criterios (pedido 2026-12-14: "por
+  // ahora solo branding"). Las etapas las carga el equipo en el cerebro.
+  stages?: boolean;
 };
 
 export const BRAIN_AREAS: BrainArea[] = [
@@ -53,6 +56,7 @@ export const BRAIN_AREAS: BrainArea[] = [
     description: "Proceso de marca, identidad y manuales.",
     icon: "pen",
     feeds: ["Manuales de marca", "Metodología", "Presentaciones"],
+    stages: true,
   },
   {
     key: "estrategia",

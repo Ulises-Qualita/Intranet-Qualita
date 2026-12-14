@@ -24,6 +24,7 @@ import {
   sourceKind,
   parseInsights,
 } from "./brain-meetings-shared";
+import { type BrainStage, parseStages } from "./brain-meetings-shared";
 import { attendeeName } from "./calendar";
 import { GoogleAuthError, googleAccessToken, googleConfigured } from "./google";
 import { createAdminClient } from "./supabase/server";
@@ -88,6 +89,24 @@ export async function getBrainMeetings(
     return null;
   }
   return (data ?? []).map(toMeeting);
+}
+
+// Etapas del proceso de cada área (fila brain_stages de intranet_settings:
+// { [area]: BrainStage[] }). Sin fila o sin tabla, ninguna.
+export const STAGES_SETTINGS_KEY = "brain_stages";
+
+export async function getAllBrainStages(): Promise<Record<string, unknown>> {
+  const { data, error } = await createAdminClient()
+    .from("intranet_settings")
+    .select("value")
+    .eq("key", STAGES_SETTINGS_KEY)
+    .maybeSingle<{ value: Record<string, unknown> }>();
+  if (error) return {};
+  return data?.value && typeof data.value === "object" ? data.value : {};
+}
+
+export async function getBrainStages(area: string): Promise<BrainStage[]> {
+  return parseStages((await getAllBrainStages())[area]);
 }
 
 // ---------- Calendario y Drive ----------
@@ -249,7 +268,18 @@ export const INSIGHTS_SCHEMA = {
     title: { type: "string" },
     date: nullableString,
     participants: { type: "array", items: { type: "string" } },
-    learnings: { type: "array", items: { type: "string" } },
+    learnings: {
+      type: "array",
+      items: {
+        type: "object",
+        additionalProperties: false,
+        required: ["text", "importance"],
+        properties: {
+          text: { type: "string" },
+          importance: { type: "string", enum: ["alta", "media", "baja"] },
+        },
+      },
+    },
     relevance: { type: "string", enum: ["alta", "media", "baja"] },
     relevanceNote: { type: "string" },
   },
@@ -298,6 +328,7 @@ Devolvé, en español rioplatense neutro y profesional:
   - un solo texto, sin título ni encabezado: la regla en una oración (dos como mucho, hasta ~35 palabras), con el porqué si se dice; directa, sin relato ni rodeos;
   - autocontenido: tiene que entenderse sin haber leído ${source};
   - si sale de un caso de un cliente puntual, nombrá el cliente como ejemplo.
+  Cada criterio va como { text, importance }: text es la regla; importance (alta, media o baja) es cuánto pesa para trabajar bien en ${area.name}: alta = regla de base que, si no se sigue, el trabajo sale mal; media = buena práctica que mejora el resultado; baja = detalle, preferencia o caso puntual.
   No van tareas, fechas, plazos puntuales, quién hace qué, estado de proyectos ni temas de otras áreas. Si ${source} no deja ningún criterio de ${area.name}, la lista va vacía.
 - relevance: cuánto aporta ${source} al criterio de ${area.name} (alta, media o baja), y en relevanceNote, una oración que lo explique.
 ${title}

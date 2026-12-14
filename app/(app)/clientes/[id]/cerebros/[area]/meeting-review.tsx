@@ -5,6 +5,8 @@ import { useRouter } from "next/navigation";
 import { ActionButton } from "@/components/actions";
 import { Icon } from "@/components/icons";
 import {
+  type BrainStage,
+  type Importance,
   KIND_LABEL,
   type MeetingDraft,
   RELEVANCE_LABEL,
@@ -12,6 +14,7 @@ import {
 } from "@/lib/brain-meetings-shared";
 import { discardBrainMeeting, saveBrainMeeting } from "../actions";
 import { Busy } from "@/components/loader";
+import { ImportancePicker, StageSelect } from "./importance-picker";
 
 // Revisión de los criterios y aprendizajes que Claude sacó de una reunión (o de
 // un documento o una nota), antes
@@ -23,10 +26,12 @@ let nextKey = 1;
 export function MeetingReview({
   draft,
   areaName,
+  stages = [],
   onClose,
 }: {
   draft: MeetingDraft;
   areaName: string;
+  stages?: BrainStage[];
   // saved: si se sumó al cerebro (si no, el borrador se descartó).
   onClose: (saved: boolean) => void;
 }) {
@@ -39,19 +44,34 @@ export function MeetingReview({
   const [title, setTitle] = useState(draft.title);
   const [metOn, setMetOn] = useState(draft.metOn ?? "");
   const [items, setItems] = useState(() =>
-    draft.insights.learnings.map((text) => ({ key: nextKey++, text })),
+    draft.insights.learnings.map((text, i) => ({
+      key: nextKey++,
+      text,
+      importance: draft.insights.importance[i] as Importance,
+      stage: null as string | null,
+    })),
   );
   const { relevance, relevanceNote } = draft.insights;
-  const filled = items.map((i) => i.text.trim()).filter(Boolean);
+  const kept = items.filter((i) => i.text.trim());
+  const filled = kept.map((i) => i.text.trim());
   // El criterio recién agregado toma el foco (y el navegador lo trae a la vista).
   const [added, setAdded] = useState<number | null>(null);
   const add = () => {
     const key = nextKey++;
-    setItems((l) => [...l, { key, text: "" }]);
+    setItems((l) => [
+      ...l,
+      { key, text: "", importance: "media" as Importance, stage: null },
+    ]);
     setAdded(key);
   };
-  const edit = (key: number, text: string) =>
-    setItems((l) => l.map((x) => (x.key === key ? { ...x, text } : x)));
+  const edit = (
+    key: number,
+    change: Partial<{
+      text: string;
+      importance: Importance;
+      stage: string | null;
+    }>,
+  ) => setItems((l) => l.map((x) => (x.key === key ? { ...x, ...change } : x)));
 
   useEffect(() => {
     ref.current?.showModal();
@@ -67,7 +87,14 @@ export function MeetingReview({
       const r = await saveBrainMeeting(draft.id, {
         title,
         metOn: metOn || null,
-        insights: { learnings: filled, relevance, relevanceNote },
+        insights: {
+          learnings: filled,
+          importance: kept.map((i) => i.importance),
+          stage: kept.map((i) => i.stage),
+          position: kept.map(() => null),
+          relevance,
+          relevanceNote,
+        },
       });
       if (!r.ok) return setError(r.error);
       saved.current = true;
@@ -147,8 +174,21 @@ export function MeetingReview({
                       placeholder="La regla y por qué"
                       aria-label={`Criterio ${i + 1}`}
                       autoFocus={item.key === added}
-                      onChange={(e) => edit(item.key, e.target.value)}
+                      onChange={(e) => edit(item.key, { text: e.target.value })}
                     />
+                    <div className="brain-crit-meta">
+                      <ImportancePicker
+                        value={item.importance}
+                        onChange={(importance) => edit(item.key, { importance })}
+                        label={`Importancia del criterio ${i + 1}`}
+                      />
+                      <StageSelect
+                        stages={stages}
+                        value={item.stage}
+                        onChange={(stage) => edit(item.key, { stage })}
+                        label={`Etapa del criterio ${i + 1}`}
+                      />
+                    </div>
                   </div>
                   <button
                     type="button"

@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { Icon } from "@/components/icons";
 import { NoAccess, Pill } from "@/components/ui";
 import { getAreaSession } from "@/lib/auth";
-import { getBrainMeetings } from "@/lib/brain-meetings";
+import { getBrainMeetings, getBrainStages } from "@/lib/brain-meetings";
 import { getBrainSkill } from "@/lib/brain-skills";
 import { criterionKey } from "@/lib/brain-skills-shared";
 import { BRAIN_AREAS, brainArea } from "@/lib/brains";
@@ -37,13 +37,14 @@ export default async function BrainAreaPage({
   const area = brainArea(key);
   if (!client?.internal || !area) notFound();
 
-  const [loaded, skill, library] = await Promise.all([
+  const [loaded, skill, library, stages] = await Promise.all([
     getBrainMeetings(area.key),
     getBrainSkill(area.key),
     getSkills(session).catch((e) => {
       console.error("[skills] leer", e);
       return undefined;
     }),
+    area.stages ? getBrainStages(area.key) : null,
   ]);
   const skills =
     library?.filter((s) => s.area === area.key) ??
@@ -123,10 +124,15 @@ export default async function BrainAreaPage({
             meetings={meetings}
             area={area.key}
             areaName={area.name}
+            stages={stages}
             missing={loaded === null}
           />
 
-          <BrainUploader area={area.key} areaName={area.name} />
+          <BrainUploader
+            area={area.key}
+            areaName={area.name}
+            stages={stages ?? []}
+          />
         </div>
 
         <div className="brain-next">
