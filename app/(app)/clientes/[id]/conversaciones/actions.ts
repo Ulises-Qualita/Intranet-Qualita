@@ -9,7 +9,7 @@ export type CriterionState = { ok: boolean; error?: string };
 
 const MAX_CHARS = 8000;
 
-// Criterio del cliente para "Analizar con Claude" (solapa Conversaciones). Se
+// Criterio del cliente para el chat de "Analizar con agente" (solapa Conversaciones). Se
 // escribe con la sesión: la RLS pide el área CRM y que el cliente esté asignado.
 export async function saveConversationCriterion(
   slug: string,
@@ -48,30 +48,4 @@ export async function saveConversationCriterion(
   }
   revalidatePath(`/clientes/${slug}/conversaciones`);
   return { ok: true };
-}
-
-// Borra un análisis guardado (lista "Análisis anteriores"). Con la sesión: la RLS
-// pide el área CRM y que el cliente esté asignado.
-export async function deleteConversationAnalysis(
-  slug: string,
-  id: string,
-): Promise<{ ok: boolean; error: string | null }> {
-  if (!(await getAreaSession("crm")))
-    return { ok: false, error: "No tenés acceso a esta sección." };
-  const client = await getClient(slug);
-  if (!client) return { ok: false, error: "No se encontró el cliente." };
-  const supabase = await createClient();
-  const { data, error } = await supabase
-    .from("intranet_conversation_analyses")
-    .delete()
-    .eq("client_id", client.id)
-    .eq("id", id)
-    .select("id");
-  if (error) {
-    console.error("[conversaciones] borrar análisis", client.id, error);
-    return { ok: false, error: "No se pudo borrar el análisis." };
-  }
-  if (!data?.length) return { ok: false, error: "El análisis ya no existe." };
-  revalidatePath(`/clientes/${slug}/conversaciones`);
-  return { ok: true, error: null };
 }

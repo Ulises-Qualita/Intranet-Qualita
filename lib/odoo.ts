@@ -349,3 +349,141 @@ export async function readOdooStageEvents(
     };
   });
 }
+
+// ---------- Propiedades (para el agente) ----------
+
+// Una propiedad de una oportunidad, ya traducida a algo legible: la etiqueta que
+// ve el equipo en Odoo, el tipo y el valor (texto, número, sí/no o lista).
+export type OdooPropertyValue = {
+  label: string;
+  type: string;
+  value: string | number | boolean | string[] | null;
+};
+
+// Lo que llega en lead_properties: la definición de cada propiedad con su valor.
+// selection y tags traen las opciones para pasar de la clave a la etiqueta.
+type OdooPropertyDef = OdooProperty & {
+  selection?: [string, string][];
+  tags?: [string, string, number?][];
+};
+
+const plain = (html: string) =>
+  html
+    .replace(/<[^>]+>/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, 300);
+
+function propertyValue(p: OdooPropertyDef): OdooPropertyValue["value"] {
+  const v = p.value;
+  if (p.type === "boolean") return !!v;
+  if (v === false || v === null || v === undefined || v === "") return null;
+  switch (p.type) {
+    case "selection":
+      return p.selection?.find(([key]) => key === v)?.[1] ?? String(v);
+    case "tags":
+      return (Array.isArray(v) ? v : []).map((key) => p.tags?.find(([t]) => t === key)?.[1] ?? String(key));
+    case "many2one":
+      return Array.isArray(v) ? String(v[1] ?? v[0]) : String(v);
+    case "many2many":
+      return (Array.isArray(v) ? v : []).map((x) => (Array.isArray(x) ? String(x[1] ?? x[0]) : String(x)));
+    case "integer":
+    case "float":
+    case "monetary": {
+      const n = typeof v === "number" ? v : Number(v);
+      return Number.isFinite(n) ? n : null;
+    }
+    default:
+      return typeof v === "string" ? plain(v) : String(v);
+  }
+}
+
+const propertiesOf = (raw: unknown): OdooPropertyValue[] =>
+  (Array.isArray(raw) ? (raw as OdooPropertyDef[]) : [])
+    // Los separadores no tienen valor: son solo títulos en el formulario.
+    .filter((p) => p && p.type !== "separator" && p.string)
+    .map((p) => ({ label: p.string, type: p.type, value: propertyValue(p) }));
+
+// Las propiedades de cada oportunidad, por id. Las archivadas (perdidas) también:
+// `read` por id no las filtra.
+export async function readOdooLeadProperties(session: OdooSession, leadIds: string[]) {
+  const out = new Map<string, OdooPropertyValue[]>();
+  for (let i = 0; i < leadIds.length; i += HISTORY_BATCH) {
+    const ids = leadIds.slice(i, i + HISTORY_BATCH).map(Number).filter(Number.isFinite);
+    if (!ids.length) continue;
+    const rows = await query<{ id: number; lead_properties?: unknown }[]>(session, "crm.lead", "read", [ids, ["lead_properties"]], {
+      context: { active_test: false },
+    });
+    for (const r of rows) out.set(String(r.id), propertiesOf(r.lead_properties));
+  }
+  return out;
+}
+
+// Campos estándar de la ficha que se muestran al pedir una oportunidad puntual.
+// Sin teléfono ni mail del contacto: el agente no los necesita.
+const DETAIL_FIELDS: Record<string, string> = {
+  name: "titulo",
+  partner_name: "empresa",
+  contact_name: "contacto",
+  stage_id: "etapa",
+  user_id: "vendedor",
+  team_id: "equipo_de_ventas",
+  source_id: "origen",
+  medium_id: "medio",
+  campaign_id: "campana",
+  expected_revenue: "ingreso_esperado",
+  probability: "probabilidad",
+  priority: "prioridad",
+  lost_reason_id: "motivo_de_perdida",
+  create_date: "creada",
+  date_closed: "cerrada",
+  date_deadline: "cierre_previsto",
+  city: "ciudad",
+  country_id: "pais",
+  active: "activa",
+};
+
+export type OdooLeadDetail = { id: string; fields: Record<string, unknown>; tags: string[]; properties: OdooPropertyValue[] };
+
+// Oportunidades que coinciden con un nombre (título, empresa o contacto), con todos
+// sus campos y propiedades. Pide antes qué campos existen: cambian entre versiones
+// de Odoo y uno que no exista hace fallar toda la consulta.
+export async function searchOdooLeads(session: OdooSession, search: string, limit = 5): Promise<OdooLeadDetail[]> {
+  const available = await query<Record<string, unknown>>(session, "crm.lead", "fields_get", [], { attributes: ["type"] });
+  const fields = Object.keys(DETAIL_FIELDS).filter((f) => f in available);
+  const withProps = "lead_properties" in available;
+
+  const rows = await query<Record<string, unknown>[]>(
+    session,
+    "crm.lead",
+    "search_read",
+    [
+      ["|", "|", ["name", "ilike", search], ["partner_name", "ilike", search], ["contact_name", "ilike", search]],
+      ["id", "tag_ids", ...fields, ...(withProps ? ["lead_properties"] : [])],
+    ],
+    { context: { active_test: false }, order: "create_date desc", limit },
+  );
+
+  const tagIds = [...new Set(rows.flatMap((r) => (Array.isArray(r.tag_ids) ? (r.tag_ids as number[]) : [])))];
+  const tags = tagIds.length
+    ? await query<{ id: number; name: string }[]>(session, "crm.tag", "read", [tagIds, ["name"]])
+    : [];
+  const tagName = new Map(tags.map((t) => [t.id, t.name]));
+
+  return rows.map((r) => {
+    const out: Record<string, unknown> = {};
+    for (const f of fields) {
+      const v = r[f];
+      if (f === "active") out[DETAIL_FIELDS[f]] = v !== false;
+      else if (Array.isArray(v)) out[DETAIL_FIELDS[f]] = v[1] ?? null;
+      else if (typeof v === "string" && (f === "create_date" || f === "date_closed")) out[DETAIL_FIELDS[f]] = utc(v);
+      else out[DETAIL_FIELDS[f]] = v === false ? null : v;
+    }
+    return {
+      id: String(r.id),
+      fields: out,
+      tags: ((r.tag_ids as number[] | undefined) ?? []).map((id) => tagName.get(id)).filter((t): t is string => !!t),
+      properties: withProps ? propertiesOf(r.lead_properties) : [],
+    };
+  });
+}

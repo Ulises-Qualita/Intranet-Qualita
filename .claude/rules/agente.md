@@ -67,3 +67,36 @@ paths:
   la etapa final. "Rechazada" se reconoce por el nombre de la etapa (`isRejected`),
   porque los CRM las dejan abiertas. Lo posterior al cierre no suma, y los leads
   anteriores al historial quedan fuera de los tiempos por etapa.
+- `crm_propiedades` (solo Odoo, 2026-12-11; pedido: "le pregunté sobre propiedades
+  del CRM de Odoo y me dijo que no puede acceder"): del `lead_properties` solo se
+  sincronizan Ticket y Anuncio, así que lee en vivo de Odoo. Sin `lead`, reparte
+  los valores de cada propiedad entre las oportunidades que cuentan creadas en el
+  período (las de `getLeads`), con ganadas/perdidas por valor según el estado de
+  la intranet, y suma/promedio si es numérica (`readOdooLeadProperties`). Con
+  `lead`, busca por nombre/empresa/contacto en todo Odoo y da la ficha completa
+  (`searchOdooLeads`, pide `fields_get` antes porque los campos cambian entre
+  versiones; sin teléfono ni mail).
+- `gads_metricas` (área meta), `web_metricas` (Clarity) y `seo_busquedas` (Search
+  Console), área clientes (2026-12-11): lo de las solapas GADS, WEB y SEO. Clarity
+  se lee por días hacia atrás y se corta al período; Search Console en vivo
+  (`getSearchConsoleReport`, cacheado). `toolsFor(profile, onlyClient)` arma la
+  lista para el chat de Conversaciones: sin las del estudio y con el cliente fijo.
+- Interfaz del chat (`agent-store.tsx`): el envío se traba con un ref (`sending`),
+  no con `busy`, que llegaba tarde y dejaba mandar dos veces; el SSE tolera `\r\n`,
+  un evento ilegible y el último evento sin línea en blanco; si el stream termina
+  sin `done`/`error` se avisa que la respuesta se cortó. El server separa con un
+  párrafo el texto de cada vuelta del loop (antes quedaba pegado) y no rompe si el
+  navegador se desconectó.
+- Arranque con cliente y período (pedido 2026-12-11: "que antes de la primera
+  pregunta te haga elegir en unas pills sobre qué cliente y qué período"): en una
+  conversación nueva, `ScopePicker` (`agent-conversation.tsx`) muestra pills con
+  los clientes (+ "Todos los clientes"; sin área clientes no hay fila y queda en
+  todos) y los últimos tres meses (`agentOptions` en `lib/agent/suggestions.ts`,
+  armado en el server). Hasta elegir las dos el campo está deshabilitado. Lo
+  elegido es `scope` del store, viaja con cada pregunta y `/api/agente` lo valida
+  (cliente visible, mes no futuro) y lo agrega como un bloque de texto antes de la
+  pregunta (`scopeNote`): no va al prompt del sistema (se rompería la caché) ni se
+  guarda en el historial, así que una conversación retomada no lo tiene. Las
+  sugerencias salen de lo elegido (`agentSuggestions(cliente, access, n)`).
+  Empezada la charla, `.agent-scope-bar` lo muestra bajo la cabecera; para
+  cambiarlo, consulta nueva (o "Cambiar" antes de la primera pregunta).

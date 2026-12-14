@@ -2,19 +2,28 @@
 // negrita y código. Sin librería: el prompt le pide justamente ese subconjunto,
 // y una dependencia de markdown completo traería tablas y HTML crudo que en una
 // burbuja de 380px no entran ni conviene renderizar.
-import { Fragment } from "react";
+import { Fragment, type ReactNode } from "react";
+
+// Convierte una referencia (p. ej. "C12", una conversación en la solapa
+// Conversaciones) en algo clickeable; null deja el texto como está.
+type RefRenderer = (id: string, key: string) => ReactNode | null;
 
 // **negrita** y `código`, sin anidar. Se parte por los dos delimitadores a la vez
 // para no tener que recorrer el texto dos veces.
-function inline(text: string, key: string) {
-  return text.split(/(\*\*[^*]+\*\*|`[^`]+`)/g).map((part, i) => {
+function inline(text: string, key: string, refs?: RefRenderer): ReactNode[] {
+  return text.split(/(\*\*[^*]+\*\*|`[^`]+`)/g).flatMap((part, i): ReactNode[] => {
     if (part.startsWith("**") && part.endsWith("**") && part.length > 4) {
-      return <b key={`${key}-${i}`}>{part.slice(2, -2)}</b>;
+      return [<b key={`${key}-${i}`}>{inline(part.slice(2, -2), `${key}-${i}b`, refs)}</b>];
     }
     if (part.startsWith("`") && part.endsWith("`") && part.length > 2) {
-      return <code key={`${key}-${i}`}>{part.slice(1, -1)}</code>;
+      return [<code key={`${key}-${i}`}>{part.slice(1, -1)}</code>];
     }
-    return <Fragment key={`${key}-${i}`}>{part}</Fragment>;
+    if (refs) {
+      return part.split(/\b(C\d{1,4})\b/g).map((piece, j) =>
+        j % 2 ? (refs(piece, `${key}-${i}-${j}`) ?? <Fragment key={`${key}-${i}-${j}`}>{piece}</Fragment>) : <Fragment key={`${key}-${i}-${j}`}>{piece}</Fragment>,
+      );
+    }
+    return [<Fragment key={`${key}-${i}`}>{part}</Fragment>];
   });
 }
 
@@ -58,17 +67,17 @@ function parse(markdown: string): Block[] {
   return blocks.filter((b) => b.lines.length);
 }
 
-export function RichText({ children }: { children: string }) {
+export function RichText({ children, refs }: { children: string; refs?: RefRenderer }) {
   return (
     <>
       {parse(children).map((block, i) => {
-        if (block.type === "h") return <h4 key={i}>{inline(block.lines[0], `h${i}`)}</h4>;
-        if (block.type === "p") return <p key={i}>{inline(block.lines.join(" "), `p${i}`)}</p>;
+        if (block.type === "h") return <h4 key={i}>{inline(block.lines[0], `h${i}`, refs)}</h4>;
+        if (block.type === "p") return <p key={i}>{inline(block.lines.join(" "), `p${i}`, refs)}</p>;
         const List = block.type === "ul" ? "ul" : "ol";
         return (
           <List key={i}>
             {block.lines.map((line, j) => (
-              <li key={j}>{inline(line, `l${i}-${j}`)}</li>
+              <li key={j}>{inline(line, `l${i}-${j}`, refs)}</li>
             ))}
           </List>
         );

@@ -8,7 +8,8 @@ import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { Icon } from "../icons";
-import { TOOL_LABELS, useAgent, type Message } from "./agent-store";
+import { TOOL_LABELS, useAgent, type AgentScope, type Message } from "./agent-store";
+import { agentSuggestions, type AgentClient, type AgentOptions } from "@/lib/agent/suggestions";
 import { RichText } from "./rich-text";
 import { Busy } from "@/components/loader";
 
@@ -19,7 +20,7 @@ const dateLabel = (iso: string) =>
 
 export function AgentConversation({
   userName,
-  suggestions,
+  options,
   variant,
   initialThreadId = null,
   initialMessages = [],
@@ -27,7 +28,7 @@ export function AgentConversation({
   onClose,
 }: {
   userName: string;
-  suggestions: string[];
+  options: AgentOptions;
   variant: "panel" | "page";
   // Conversación con la que se abre /agente?hilo=…: el server la lee y llega
   // renderizada. Sin hilo, se sigue la que esté abierta en la burbuja.
@@ -56,7 +57,34 @@ export function AgentConversation({
   const messages = pending ? initialMessages : agent.messages;
   const threadId = pending ? initialThreadId : agent.threadId;
   const title = pending ? initialTitle : agent.title;
-  const { busy, activity, error } = agent;
+  const { busy, activity, error, scope } = agent;
+
+  // Antes de la primera pregunta se elige cliente y período. Lo elegido a medias
+  // vive acá; con los dos, pasa al provider (y viaja con cada pregunta). Sin el
+  // área de clientes no hay lista: el cliente queda en "Todos".
+  const askClient = options.clients.length > 0;
+  const [pickedClient, setPickedClient] = useState<AgentClient | null | undefined>(askClient ? undefined : null);
+  const [pickedMonth, setPickedMonth] = useState<string | null>(null);
+  const needsScope = !messages.length && !scope;
+
+  function pick(client: AgentClient | null | undefined, month: string | null) {
+    setPickedClient(client);
+    setPickedMonth(month);
+    const period = options.periods.find((p) => p.month === month);
+    if (client === undefined || !period) return;
+    agent.setScope({ client: client && { slug: client.slug, name: client.name }, month: period.month, label: period.label });
+  }
+
+  // "Cambiar" vuelve a las pills con lo elegido marcado, para tocar solo una.
+  function changeScope() {
+    if (!scope) return;
+    setPickedClient(scope.client ? options.clients.find((c) => c.slug === scope.client!.slug) : null);
+    setPickedMonth(scope.month);
+    agent.setScope(null);
+  }
+
+  const scopeClient = scope?.client ? (options.clients.find((c) => c.slug === scope.client!.slug) ?? null) : null;
+  const suggestions = scope ? agentSuggestions(scopeClient, options.access, options.clients.length) : [];
 
   const scroller = useRef<HTMLDivElement>(null);
   const field = useRef<HTMLTextAreaElement>(null);
@@ -69,6 +97,12 @@ export function AgentConversation({
     if (box.scrollHeight - box.scrollTop - box.clientHeight < 120) box.scrollTop = box.scrollHeight;
   }, [messages, activity]);
 
+  // Con el contexto elegido se habilita el campo: el foco va ahí para escribir
+  // sin otro clic. (Antes de eso el textarea está deshabilitado y no lo toma.)
+  useEffect(() => {
+    if (scope) field.current?.focus();
+  }, [scope]);
+
   // Al abrir, la conversación retomada arranca desde el último mensaje.
   useEffect(() => {
     const box = scroller.current;
@@ -77,7 +111,7 @@ export function AgentConversation({
   }, []);
 
   function send(question: string) {
-    if (!question.trim() || busy) return;
+    if (!question.trim() || busy || needsScope) return;
     setInput("");
     setThreads(null);
     agent.send(question);
@@ -85,6 +119,8 @@ export function AgentConversation({
 
   function reset() {
     agent.reset();
+    setPickedClient(askClient ? undefined : null);
+    setPickedMonth(null);
     setThreads(null);
     field.current?.focus();
   }
@@ -145,6 +181,15 @@ export function AgentConversation({
         </div>
       </header>
 
+      {/* Ya empezada la conversación, de qué se está hablando. Para cambiarlo,
+          una consulta nueva. */}
+      {scope && messages.length > 0 && (
+        <div className="agent-scope-bar">
+          <span>{scope.client?.name ?? "Todos los clientes"}</span>
+          <span>{scope.label}</span>
+        </div>
+      )}
+
       {threads && (
         <div className="agent-threads">
           {threads.length ? (
@@ -174,26 +219,40 @@ export function AgentConversation({
               <div className="agent-hero">
                 <Image src="/Agente.png" alt="" width={72} height={72} priority />
                 <h2>¿Qué querés saber, {userName.split(" ")[0]}?</h2>
-                <p>Leo los clientes, el CRM y Meta del estudio, en vivo. Preguntame con tus palabras.</p>
-                <div className="agent-cards">
-                  {suggestions.map((s) => (
-                    <button type="button" key={s} onClick={() => send(s)}>
-                      <span>{s}</span>
-                      <Icon name="chevron" size={15} strokeWidth={2} />
-                    </button>
-                  ))}
-                </div>
+                <p>Leo los clientes, el CRM y Meta del estudio, en vivo. Elegí de qué querés hablar y preguntame con tus palabras.</p>
+                {scope ? (
+                  <>
+                    <ScopeSummary scope={scope} onChange={changeScope} />
+                    <div className="agent-cards">
+                      {suggestions.map((s) => (
+                        <button type="button" key={s} onClick={() => send(s)}>
+                          <span>{s}</span>
+                          <Icon name="chevron" size={15} strokeWidth={2} />
+                        </button>
+                      ))}
+                    </div>
+                  </>
+                ) : (
+                  <ScopePicker options={options} client={pickedClient} month={pickedMonth} onPick={pick} />
+                )}
               </div>
             ) : (
               <div className="agent-empty">
-                <p>Hola {userName.split(" ")[0]}. Preguntame lo que necesites sobre los clientes, el CRM o Meta.</p>
-                <div className="agent-chips">
-                  {suggestions.map((s) => (
-                    <button type="button" key={s} onClick={() => send(s)}>
-                      {s}
-                    </button>
-                  ))}
-                </div>
+                <p>Hola {userName.split(" ")[0]}. Elegí de qué querés hablar y preguntame lo que necesites.</p>
+                {scope ? (
+                  <>
+                    <ScopeSummary scope={scope} onChange={changeScope} />
+                    <div className="agent-chips">
+                      {suggestions.map((s) => (
+                        <button type="button" key={s} onClick={() => send(s)}>
+                          {s}
+                        </button>
+                      ))}
+                    </div>
+                  </>
+                ) : (
+                  <ScopePicker options={options} client={pickedClient} month={pickedMonth} onPick={pick} />
+                )}
               </div>
             )
           ) : (
@@ -239,7 +298,8 @@ export function AgentConversation({
             ref={field}
             value={input}
             rows={1}
-            placeholder="Preguntá algo…"
+            placeholder={needsScope ? "Elegí cliente y período para empezar" : "Preguntá algo…"}
+            disabled={needsScope}
             onChange={(e) => setInput(e.target.value)}
             onKeyDown={(e) => {
               // Enter manda, Shift+Enter hace salto de línea.
@@ -249,11 +309,82 @@ export function AgentConversation({
               }
             }}
           />
-          <button type="submit" disabled={busy || !input.trim()} aria-label="Enviar">
+          <button type="submit" disabled={busy || needsScope || !input.trim()} aria-label="Enviar">
             <Icon name="send" size={17} />
           </button>
         </div>
       </form>
     </div>
+  );
+}
+
+// Las dos filas de pills del arranque. Elegir las dos fija el contexto.
+function ScopePicker({
+  options,
+  client,
+  month,
+  onPick,
+}: {
+  options: AgentOptions;
+  client: AgentClient | null | undefined;
+  month: string | null;
+  onPick: (client: AgentClient | null | undefined, month: string | null) => void;
+}) {
+  return (
+    <div className="agent-scope">
+      {options.clients.length > 0 && (
+        <div className="agent-scope-row">
+          <p className="agent-scope-q">¿De qué cliente querés hablar?</p>
+          <div className="agent-pills q-scroll">
+            {options.clients.map((c) => (
+              <button
+                type="button"
+                key={c.slug}
+                className={client?.slug === c.slug ? "on" : undefined}
+                aria-pressed={client?.slug === c.slug}
+                onClick={() => onPick(c, month)}
+              >
+                {c.name}
+              </button>
+            ))}
+            <button
+              type="button"
+              className={client === null ? "on" : undefined}
+              aria-pressed={client === null}
+              onClick={() => onPick(null, month)}
+            >
+              Todos los clientes
+            </button>
+          </div>
+        </div>
+      )}
+      <div className="agent-scope-row">
+        <p className="agent-scope-q">¿De qué período?</p>
+        <div className="agent-pills">
+          {options.periods.map((p) => (
+            <button
+              type="button"
+              key={p.month}
+              className={month === p.month ? "on" : undefined}
+              aria-pressed={month === p.month}
+              onClick={() => onPick(client, p.month)}
+            >
+              {p.label}
+            </button>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function ScopeSummary({ scope, onChange }: { scope: AgentScope; onChange: () => void }) {
+  return (
+    <p className="agent-scope-sum">
+      <b>{scope.client?.name ?? "Todos los clientes"}</b> · <b>{scope.label}</b>
+      <button type="button" onClick={onChange}>
+        Cambiar
+      </button>
+    </p>
   );
 }

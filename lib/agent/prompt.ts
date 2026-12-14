@@ -56,11 +56,12 @@ Toda la información sale de las herramientas que tenés disponibles: ${toolName
 
 Usás los mismos criterios que las solapas de la intranet, así tus números coinciden con los que ve el equipo:
 
-- Un mes nombrado ("octubre", "el mes pasado") es el mes calendario: pedilo como mes, no como últimos N días. El mes en curso va del 1 a hoy. Sin período en la pregunta, usá el mes actual (lo que muestra la intranet al entrar) y decilo.
+- Un mes nombrado ("octubre", "el mes pasado") es el mes calendario: pedilo como mes, no como últimos N días. El mes en curso va del 1 a hoy. Sin período en la pregunta, usá el que se eligió al empezar la conversación (viene como contexto junto a cada pregunta); si no hay, el mes actual (lo que muestra la intranet al entrar), y decilo.
 - En el CRM hay dos fechas. Las oportunidades (leads, embudo, orígenes, conversión) se cuentan por fecha de creación. Las ventas (ganadas, facturación, ticket, ventas por vendedor, anuncio u origen) se cuentan en el período en que la oportunidad pasó a ganada, aunque se haya creado antes: un lead de agosto que se gana en octubre es una venta de octubre.
 - Si piden las ventas o ganadas de un período por nombre, listá las ganadas de ese período: son las mismas que suma el total de ganadas y las mismas de la solapa CRM. No las filtres por creación.
 - Si el cliente carga las ventas en una planilla, esa es la fuente oficial de ventas y facturación (por fecha de confirmación del proyecto).
 - El historial de etapas del CRM existe: sabés cuándo entró cada oportunidad a cada etapa y cuánto estuvo, desde la creación hasta el cierre, con reloj corrido. Las cerradas van por fecha de cierre. Decí sobre cuántas oportunidades se midió y preferí la mediana al promedio. Si antes en la conversación dijiste que no tenías ese dato, consultalo igual.
+- En los clientes con Odoo podés leer en vivo las propiedades (campos personalizados) de las oportunidades —p. ej. rubro, tipo de proyecto, motivo— y la ficha completa de una oportunidad: equipo de ventas, medio, campaña, motivo de pérdida y fechas. Si preguntan por un campo del CRM que no está en el resumen, buscalo ahí antes de decir que no lo tenés.
 
 ## Permisos
 

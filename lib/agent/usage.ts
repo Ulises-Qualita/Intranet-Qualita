@@ -22,9 +22,9 @@ export const USAGE_KINDS = [
   { kind: "cerebro", title: "Cerebros", unit: ["reunión", "reuniones"], empty: "Todavía no se interpretaron reuniones en este período." },
   {
     kind: "conversaciones",
-    title: "Análisis de conversaciones",
-    unit: ["análisis", "análisis"],
-    empty: "Todavía no se analizaron conversaciones en este período.",
+    title: "Chat de conversaciones",
+    unit: ["pregunta", "preguntas"],
+    empty: "Todavía no se le preguntó a Claude sobre conversaciones en este período.",
   },
 ] as const;
 
@@ -51,6 +51,8 @@ const PRICES: Record<string, { input: number; output: number }> = {
 };
 
 const CACHE_WRITE_RATE = 1.25;
+// La escritura con TTL de 1 hora cuesta 2x (la de 5 minutos, 1,25x).
+const CACHE_WRITE_1H_RATE = 2;
 const CACHE_READ_RATE = 0.1;
 const FALLBACK = PRICES["claude-opus-5"];
 
@@ -58,10 +60,12 @@ export type TokenCounts = {
   input: number;
   output: number;
   cacheCreation: number;
+  // Parte de cacheCreation escrita con TTL de 1 hora (se cobra más).
+  cacheCreation1h: number;
   cacheRead: number;
 };
 
-export const emptyTokens = (): TokenCounts => ({ input: 0, output: 0, cacheCreation: 0, cacheRead: 0 });
+export const emptyTokens = (): TokenCounts => ({ input: 0, output: 0, cacheCreation: 0, cacheCreation1h: 0, cacheRead: 0 });
 
 // Suma el uso de un turno al acumulado. Una consulta puede dar varias vueltas al
 // modelo (una por tanda de herramientas) y cada una se factura por separado.
@@ -70,6 +74,7 @@ export function addUsage(total: TokenCounts, usage: Anthropic.Usage): TokenCount
     input: total.input + usage.input_tokens,
     output: total.output + usage.output_tokens,
     cacheCreation: total.cacheCreation + (usage.cache_creation_input_tokens ?? 0),
+    cacheCreation1h: total.cacheCreation1h + (usage.cache_creation?.ephemeral_1h_input_tokens ?? 0),
     cacheRead: total.cacheRead + (usage.cache_read_input_tokens ?? 0),
   };
 }
@@ -83,7 +88,8 @@ export function costOf(model: string, tokens: TokenCounts): number {
 
   return (
     (tokens.input * input +
-      tokens.cacheCreation * input * CACHE_WRITE_RATE +
+      (tokens.cacheCreation - tokens.cacheCreation1h) * input * CACHE_WRITE_RATE +
+      tokens.cacheCreation1h * input * CACHE_WRITE_1H_RATE +
       tokens.cacheRead * input * CACHE_READ_RATE +
       tokens.output * output) /
     1_000_000

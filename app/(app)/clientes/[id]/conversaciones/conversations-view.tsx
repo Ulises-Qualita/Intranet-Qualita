@@ -10,18 +10,10 @@ import {
   filterConversations,
   hasFilters,
 } from "@/lib/conversation-filters";
-import type {
-  ConversationAnalysis,
-  ConversationAnalysisSummary,
-} from "@/lib/conversation-report";
 import type { Conversation } from "@/lib/crm-conversations";
 import type { KommoMessage } from "@/lib/kommo";
-import {
-  AnalysesButton,
-  AnalyzeButton,
-  CriterionDialog,
-} from "./conversation-dialogs";
-import { ConversationReportView } from "./conversation-report-view";
+import { ConversationChat } from "./conversation-chat";
+import { CriterionDialog } from "./conversation-dialogs";
 
 const TZ = "America/Argentina/Buenos_Aires";
 const dayKey = new Intl.DateTimeFormat("en-CA", { timeZone: TZ });
@@ -80,50 +72,47 @@ type Thread =
 // Conversaciones de los leads (Chats API de Kommo). La lista viene armada del
 // server (lib/crm-conversations.ts); el hilo se pide al abrirlo
 // (app/api/conversaciones) y queda guardado mientras la pantalla siga abierta.
-// Arriba, "Analizar con Claude", el criterio del cliente y los análisis
-// guardados; el abierto (?analisis=) se muestra sobre el chat.
+// Arriba, "Analizar con agente" (abre un chat con Claude sobre las
+// conversaciones del período o las filtradas) y el criterio del cliente.
 export function ConversationsView({
   conversations,
   slug,
+  clientName,
   kommoUrl,
   periodPhrase,
   periodLabel,
   periodQuery,
   criterion,
-  analyses,
-  analysis,
   messagesUrl,
   readOnly = false,
 }: {
   conversations: Conversation[];
   slug: string;
+  clientName: string;
   kommoUrl: string;
   periodPhrase: string;
   periodLabel: string;
   // mes=… / desde=…&hasta=…: el período de la solapa, para los links.
   periodQuery: string;
   criterion: string;
-  analyses: ConversationAnalysisSummary[];
-  analysis: ConversationAnalysis | null;
   // Dónde se leen los mensajes de una conversación (?c=…): /api/conversaciones
   // para el equipo, /mi-empresa/conversaciones/mensajes para la cuenta del cliente.
   messagesUrl: string;
   // La cuenta del cliente: solo lee los chats, sin "Analizar con Claude",
-  // criterio ni análisis guardados (pedido 2026-12-14).
+  // criterio ni chat con Claude (pedido 2026-12-14).
   readOnly?: boolean;
 }) {
   const [query, setQuery] = useState("");
   const [owner, setOwner] = useState("");
   const [waitingOnly, setWaitingOnly] = useState(false);
-  // "Ver las N conversaciones" de un patrón del informe.
-  const [pattern, setPattern] = useState<{
-    title: string;
-    keys: Set<string>;
+  // Chat con Claude abierto: un id por cada vez que se toca el botón (vuelve a
+  // preparar) y el filtro de la lista en ese momento, que queda fijo.
+  const [chat, setChat] = useState<{
+    id: number;
+    filters: ConversationFilters;
   } | null>(null);
   const [shown, setShown] = useState(PAGE);
   const [selected, setSelected] = useState<string | null>(null);
-  // Nombre de las conversaciones abiertas desde el informe que no están en la lista (otro período).
-  const [outside, setOutside] = useState<Record<string, string>>({});
   const [threads, setThreads] = useState<Record<string, Thread>>({});
   const criterionRef = useRef<HTMLDialogElement>(null);
   const chatRef = useRef<HTMLDivElement>(null);
@@ -149,33 +138,14 @@ export function ConversationsView({
     () => filterConversations(conversations, filters),
     [conversations, filters],
   );
-  const filtered = useMemo(
-    () =>
-      pattern ? byFilters.filter((c) => pattern.keys.has(c.key)) : byFilters,
-    [byFilters, pattern],
-  );
+  const filtered = byFilters;
   const waitingCount = useMemo(
     () => conversations.filter((c) => c.waiting).length,
     [conversations],
   );
 
   const current: Conversation | null =
-    conversations.find((c) => c.key === selected) ??
-    (selected && outside[selected] !== undefined
-      ? {
-          key: selected,
-          leadId: /^\d+$/.test(selected) ? selected : null,
-          name: outside[selected],
-          owner: null,
-          stage: null,
-          talks: [],
-          incoming: 0,
-          outgoing: 0,
-          last: "",
-          waiting: false,
-          origin: null,
-        }
-      : null);
+    conversations.find((c) => c.key === selected) ?? null;
   const thread = selected ? threads[selected] : undefined;
 
   useEffect(() => {
@@ -232,37 +202,22 @@ export function ConversationsView({
       : null;
   const unnamed = !!current && /^Lead #\d+$/.test(current.name);
 
-  const withPeriod = (extra?: Record<string, string>) => {
-    const q = new URLSearchParams(periodQuery);
-    for (const [k, v] of Object.entries(extra ?? {})) q.set(k, v);
-    return `?${q}`;
-  };
-
-  // Desde el informe: abrir una conversación en el chat de abajo.
-  const openFromReport = (key: string, name: string) => {
-    if (!conversations.some((c) => c.key === key))
-      setOutside((o) => ({ ...o, [key]: name }));
+  // Desde una respuesta del chat: abrir esa conversación en el Inbox.
+  const openFromChat = (key: string) => {
     setSelected(key);
-    chatRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
-  };
-  const showPattern = (p: { title: string; keys: string[] }) => {
-    setPattern({ title: p.title, keys: new Set(p.keys) });
-    setShown(PAGE);
     chatRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
   };
 
   const bar = readOnly ? null : (
     <div className="conv-bar">
-      <AnalyzeButton
-        slug={slug}
-        periodQuery={periodQuery}
-        periodLabel={periodLabel}
-        total={conversations.length}
-        filters={filters}
-        filtered={hasFilters(filters) ? byFilters.length : null}
-        hasCriterion={!!criterion.trim()}
-        onEditCriterion={() => criterionRef.current?.showModal()}
-      />
+      <button
+        type="button"
+        className="connect-btn analyze-btn"
+        onClick={() => setChat({ id: Date.now(), filters })}
+      >
+        <Icon name="sparkles" size={16} />
+        {chat ? "Volver a leer las conversaciones" : "Analizar con agente"}
+      </button>
       <button
         type="button"
         className="act-btn"
@@ -271,13 +226,6 @@ export function ConversationsView({
         <Icon name={criterion.trim() ? "pencil" : "plus"} size={14} />
         {criterion.trim() ? "Criterio del cliente" : "Definir criterio"}
       </button>
-      <AnalysesButton
-        slug={slug}
-        analyses={analyses}
-        openId={analysis?.id ?? null}
-        hrefFor={(id) => withPeriod({ analisis: id })}
-        closeHref={withPeriod()}
-      />
       <CriterionDialog
         key={criterion}
         slug={slug}
@@ -287,12 +235,16 @@ export function ConversationsView({
     </div>
   );
 
-  const report = !readOnly && analysis && (
-    <ConversationReportView
-      analysis={analysis}
-      closeHref={withPeriod()}
-      onOpen={openFromReport}
-      onPattern={showPattern}
+  const report = !readOnly && chat && (
+    <ConversationChat
+      key={chat.id}
+      slug={slug}
+      clientName={clientName}
+      periodQuery={periodQuery}
+      periodLabel={periodLabel}
+      filters={chat.filters}
+      onOpen={openFromChat}
+      onClose={() => setChat(null)}
     />
   );
 
@@ -366,20 +318,6 @@ export function ConversationsView({
                 <span>{waitingCount}</span>
               </button>
             </div>
-            {pattern && (
-              <p className="conv-pattern-filter">
-                <span>
-                  Patrón: <b>{pattern.title}</b>
-                </span>
-                <button
-                  type="button"
-                  onClick={() => setPattern(null)}
-                  aria-label="Quitar el filtro del patrón"
-                >
-                  <Icon name="close" size={13} />
-                </button>
-              </p>
-            )}
             <p className="conv-count">
               {filtered.length === conversations.length
                 ? `${conversations.length} conversaciones ${periodPhrase}`

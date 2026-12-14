@@ -12,6 +12,8 @@ import { canAccess, type AreaKey, type Profile } from "../auth-shared";
 import {
   crmPeriod,
   getAdsTotalsByClient,
+  getClarityDaily,
+  getClarityPages,
   getClients,
   getCrmSnapshot,
   getGadsCampaigns,
@@ -34,7 +36,10 @@ import { chatStats, duration, getChatEvents, getChatStart, getStageEvents, reply
 import { noSourceLabel } from "../crm-shared";
 import { leadJourneys, spread, timeByStage, type LeadJourney } from "../crm-stages";
 import { getCrmSecrets, salesOutsideCrm } from "../crm-sync";
+import { odooConnect, OdooError, readOdooLeadProperties, searchOdooLeads } from "../odoo";
 import { localDate, todayISO } from "../format";
+import { integrationMeta, type Integration } from "../integrations";
+import { getSearchConsoleReport, searchConsoleConfigured, searchConsoleErrorMessage } from "../search-console";
 import { customPeriod, lastDays, monthPeriod, type Period } from "../period";
 import { SHOW_TASKS } from "../tasks";
 
@@ -76,11 +81,9 @@ async function findClient(ref: unknown): Promise<Client> {
 
 // Una integración sin conectar no tiene datos que traer, y decirlo es una
 // respuesta mejor que una lista vacía.
-const PROVIDER_NAMES = { meta: "Meta Ads", google_ads: "Google Ads", crm: "el CRM" } as const;
-
-function requireIntegration(client: Client, provider: keyof typeof PROVIDER_NAMES) {
+function requireIntegration(client: Client, provider: Integration) {
   if (!client.conn[provider]) {
-    throw new ToolError(`${client.name} no tiene ${PROVIDER_NAMES[provider]} conectado, así que no hay datos para ese período.`);
+    throw new ToolError(`${client.name} no tiene ${integrationMeta(provider).title} conectado, así que no hay datos para ese período.`);
   }
 }
 
@@ -351,6 +354,7 @@ const metaCampanas: AgentTool = {
 // ---------- Google Ads ----------
 
 const gadsMetricas: AgentTool = {
+  // Misma área que la solapa GADS: es la publicidad del cliente.
   area: "meta",
   definition: {
     name: "gads_metricas",
@@ -943,7 +947,260 @@ const crmTiemposEtapas: AgentTool = {
   },
 };
 
+// ---------- Web ----------
+
+const webMetricas: AgentTool = {
+  // Misma área que la solapa WEB.
+  area: "clientes",
+  definition: {
+    name: "web_metricas",
+    description:
+      "Analítica del sitio de un cliente (Microsoft Clarity, solapa WEB): sesiones, usuarios, páginas por sesión, scroll, tiempo activo, señales de frustración (rage clicks, dead clicks, quickbacks, errores de script), dispositivos y páginas más visitadas. Clarity guarda desde la primera sincronización: puede no cubrir el período entero.",
+    input_schema: {
+      type: "object",
+      properties: { ...CLIENTE_PROP, ...PERIODO_PROP },
+      required: ["cliente"],
+    },
+  },
+  run: async (input) => {
+    const client = await findClient(input.cliente);
+    requireIntegration(client, "clarity");
+
+    const period = periodFrom(input);
+    // Clarity se lee por días hacia atrás: se trae desde el inicio del período y se corta al final.
+    const back = Math.max(1, Math.ceil((Date.now() - new Date(`${period.since}T00:00:00-03:00`).getTime()) / 86_400_000) + 1);
+    const daily = (await getClarityDaily(client.id, back)).filter((d) => d.as_of >= period.since && d.as_of <= period.until);
+    if (!daily.length) return { cliente: client.name, periodo: periodOut(period), aviso: "No hay datos de Clarity guardados para ese período." };
+
+    // Las páginas se guardan sumadas desde una fecha: es el ranking desde el inicio del período hasta hoy.
+    const pages = await getClarityPages(client.id, back);
+    const sum = (pick: (d: (typeof daily)[number]) => number) => daily.reduce((total, d) => total + pick(d), 0);
+    const avg = (pick: (d: (typeof daily)[number]) => number | null) => {
+      const values = daily.map(pick).filter((v): v is number => v !== null);
+      return values.length ? round(values.reduce((a, b) => a + b, 0) / values.length, 1) : null;
+    };
+    const devices = new Map<string, number>();
+    for (const d of daily) for (const dev of d.devices) devices.set(dev.name, (devices.get(dev.name) ?? 0) + dev.sessions);
+
+    return {
+      cliente: client.name,
+      periodo: { ...periodOut(period), primer_dia_con_datos: daily[0].as_of, ultimo_dia_con_datos: daily.at(-1)!.as_of },
+      totales: {
+        sesiones: sum((d) => d.sessions),
+        sesiones_de_bots: sum((d) => d.bot_sessions),
+        usuarios_distintos: sum((d) => d.distinct_users),
+        paginas_por_sesion_promedio: avg((d) => d.pages_per_session),
+        scroll_promedio_pct: avg((d) => d.scroll_depth),
+        tiempo_activo_promedio_seg: avg((d) => d.active_time),
+        rage_clicks: sum((d) => d.rage_clicks),
+        dead_clicks: sum((d) => d.dead_clicks),
+        scroll_excesivo: sum((d) => d.excessive_scroll),
+        quickbacks: sum((d) => d.quickbacks),
+        errores_de_script: sum((d) => d.script_errors),
+        clics_con_error: sum((d) => d.error_clicks),
+      },
+      dispositivos: [...devices.entries()].sort((a, b) => b[1] - a[1]).map(([nombre, sesiones]) => ({ nombre, sesiones })),
+      paginas_mas_visitadas: { nota: "Visitas por página desde el inicio del período hasta hoy.", paginas: pages.slice(0, 25).map((p) => ({ url: p.url, visitas: p.sessions })) },
+      diario: daily.map((d) => ({ fecha: d.as_of, sesiones: d.sessions, usuarios: d.distinct_users })),
+    };
+  },
+};
+
+const seoBusquedas: AgentTool = {
+  // Misma área que la solapa SEO.
+  area: "clientes",
+  definition: {
+    name: "seo_busquedas",
+    description:
+      "Búsqueda orgánica en Google de un cliente (Search Console, solapa SEO): clics, impresiones, CTR y posición promedio del período contra el período anterior, y las principales búsquedas, páginas, dispositivos y países. Search Console tiene 2 o 3 días de demora.",
+    input_schema: {
+      type: "object",
+      properties: { ...CLIENTE_PROP, ...PERIODO_PROP },
+      required: ["cliente"],
+    },
+  },
+  run: async (input) => {
+    const client = await findClient(input.cliente);
+    const site = client.integrations.search_console;
+    if (!site.connected || !site.accountRef) throw new ToolError(`${client.name} no tiene Search Console conectado.`);
+    if (!searchConsoleConfigured()) throw new ToolError("Falta configurar la cuenta de servicio de Google en el servidor.");
+
+    const period = periodFrom(input);
+    let report;
+    try {
+      report = await getSearchConsoleReport(site.accountRef, period);
+    } catch (e) {
+      throw new ToolError(searchConsoleErrorMessage(e));
+    }
+    if (!report.lastDate) return { cliente: client.name, periodo: periodOut(period), aviso: "Search Console no tiene datos para ese período." };
+
+    const metrics = (m: { clicks: number; impressions: number; ctr: number | null; position: number | null }) => ({
+      clics: m.clicks,
+      impresiones: m.impressions,
+      ctr_pct: m.ctr === null ? null : round(m.ctr),
+      posicion: m.position === null ? null : round(m.position, 1),
+    });
+    const rows = (list: typeof report.queries, n: number) =>
+      list.slice(0, n).map((r) => ({ clave: r.key, ...metrics(r), clics_periodo_anterior: r.prevClicks, posicion_periodo_anterior: r.prevPosition === null ? null : round(r.prevPosition, 1) }));
+
+    return {
+      cliente: client.name,
+      periodo: { desde: report.current.since, hasta: report.current.until, nombre: period.label, ultimo_dia_con_datos: report.lastDate },
+      periodo_anterior: report.previous,
+      totales: metrics(report.totals),
+      totales_periodo_anterior: report.previousTotals ? metrics(report.previousTotals) : null,
+      busquedas: rows(report.queries, 30),
+      paginas: rows(report.pages, 20),
+      dispositivos: rows(report.devices, 5),
+      paises: rows(report.countries, 10),
+    };
+  },
+};
+
 // ---------- Equipo ----------
+
+// Propiedades de las oportunidades de Odoo (los campos que cada cliente agrega a
+// su CRM: rubro, tipo de obra, motivo, etc.). No se sincronizan —solo Ticket y
+// Anuncio—, así que se leen en vivo. La base de oportunidades es la misma de la
+// solapa (las que cuentan, creadas en el período) y el estado, el de la intranet.
+const MAX_VALUES = 20;
+
+type PropertyAgg = {
+  tipo: string;
+  conValor: number;
+  sinValor: number;
+  valores: Map<string, { oportunidades: number; ganadas: number; perdidas: number }>;
+  numeros: number[];
+};
+
+const crmPropiedades: AgentTool = {
+  area: "crm",
+  definition: {
+    name: "crm_propiedades",
+    description:
+      "Propiedades (campos personalizados) de las oportunidades del CRM Odoo de un cliente, leídas en vivo de Odoo. Sin `lead`: qué propiedades hay y cómo se reparten sus valores entre las oportunidades creadas en el período, con cuántas se ganaron y perdieron por valor (y suma/promedio si es numérica). Con `propiedad` se limita a esa. Con `lead`: la ficha completa de esa oportunidad (etapa, vendedor, equipo, origen, medio, campaña, motivo de pérdida, etiquetas, fechas y todas sus propiedades), buscada por nombre en todo el CRM, sin importar el período. Solo para clientes con Odoo.",
+    input_schema: {
+      type: "object",
+      properties: {
+        ...CLIENTE_PROP,
+        ...PERIODO_PROP,
+        propiedad: { type: "string", description: "Etiqueta de la propiedad (coincidencia parcial, sin importar tildes ni mayúsculas)." },
+        lead: { type: "string", description: "Nombre de la oportunidad, la empresa o el contacto, para ver su ficha completa." },
+      },
+      required: ["cliente"],
+    },
+  },
+  run: async (input) => {
+    const client = await findClient(input.cliente);
+    requireIntegration(client, "crm");
+    const secrets = await getCrmSecrets(client.id);
+    if (secrets?.provider !== "odoo" || !secrets.odoo) {
+      throw new ToolError(`${client.name} no usa Odoo: las propiedades del CRM por ahora solo se leen de Odoo.`);
+    }
+
+    let session;
+    try {
+      session = await odooConnect(secrets.odoo);
+    } catch (e) {
+      throw new ToolError(`No se pudo entrar al Odoo de ${client.name}${e instanceof OdooError ? `: ${e.message}` : ""}.`);
+    }
+
+    const filtro = str(input.propiedad);
+    const wanted = (label: string) => !filtro || sinTildes(label).includes(sinTildes(filtro));
+
+    const lead = str(input.lead);
+    if (lead) {
+      const found = await searchOdooLeads(session, lead);
+      if (!found.length) return { cliente: client.name, aviso: `No hay ninguna oportunidad en Odoo que coincida con "${lead}".` };
+      return {
+        cliente: client.name,
+        coincidencias: found.length,
+        oportunidades: found.map((l) => ({
+          ...l.fields,
+          etiquetas: l.tags,
+          propiedades: Object.fromEntries(l.properties.filter((p) => wanted(p.label)).map((p) => [p.label, p.value])),
+        })),
+      };
+    }
+
+    const range = periodFrom(input);
+    const leads = (await getLeads(client.id)).filter((l) => l.external_id && localDate(l.created_at) >= range.since && localDate(l.created_at) <= range.until);
+    if (!leads.length) return { cliente: client.name, periodo: periodOut(range), aviso: "No hay oportunidades creadas en el período." };
+
+    const props = await readOdooLeadProperties(session, leads.map((l) => l.external_id!));
+    const aggs = new Map<string, PropertyAgg>();
+    for (const l of leads) {
+      for (const p of props.get(l.external_id!) ?? []) {
+        if (!wanted(p.label)) continue;
+        const agg: PropertyAgg = aggs.get(p.label) ?? { tipo: p.type, conValor: 0, sinValor: 0, valores: new Map(), numeros: [] };
+        aggs.set(p.label, agg);
+        const empty = p.value === null || (Array.isArray(p.value) && !p.value.length);
+        if (empty) {
+          agg.sinValor++;
+          continue;
+        }
+        agg.conValor++;
+        if (typeof p.value === "number") {
+          agg.numeros.push(p.value);
+          continue;
+        }
+        const values: string[] = Array.isArray(p.value) ? p.value : [typeof p.value === "boolean" ? (p.value ? "Sí" : "No") : String(p.value)];
+        for (const v of values) {
+          const row = agg.valores.get(v) ?? { oportunidades: 0, ganadas: 0, perdidas: 0 };
+          row.oportunidades++;
+          if (l.status === "won") row.ganadas++;
+          if (l.status === "lost") row.perdidas++;
+          agg.valores.set(v, row);
+        }
+      }
+    }
+
+    if (!aggs.size) {
+      return {
+        cliente: client.name,
+        periodo: periodOut(range),
+        oportunidades: leads.length,
+        aviso: filtro
+          ? `Ninguna oportunidad del período tiene una propiedad que se llame "${filtro}".`
+          : "Las oportunidades del período no tienen propiedades cargadas en Odoo.",
+      };
+    }
+
+    return {
+      cliente: client.name,
+      periodo: periodOut(range),
+      criterio:
+        "Oportunidades que cuentan (las de la solapa CRM) creadas en el período. Ganadas y perdidas = estado actual de esas mismas oportunidades, no las ventas del período. Una propiedad con varios valores (etiquetas) suma en cada uno.",
+      oportunidades: leads.length,
+      propiedades: [...aggs].map(([label, a]) => {
+        const valores = [...a.valores].sort((x, y) => y[1].oportunidades - x[1].oportunidades);
+        const nums = a.numeros;
+        return {
+          propiedad: label,
+          tipo: a.tipo,
+          con_valor: a.conValor,
+          sin_valor: a.sinValor,
+          ...(nums.length
+            ? {
+                numeros: {
+                  suma: round(nums.reduce((s, n) => s + n, 0)),
+                  promedio: round(nums.reduce((s, n) => s + n, 0) / nums.length),
+                  minimo: Math.min(...nums),
+                  maximo: Math.max(...nums),
+                },
+              }
+            : {}),
+          ...(valores.length
+            ? {
+                valores_distintos: valores.length,
+                valores: valores.slice(0, MAX_VALUES).map(([valor, r]) => ({ valor, ...r })),
+              }
+            : {}),
+        };
+      }),
+    };
+  },
+};
 
 const equipo: AgentTool = {
   area: "equipo",
@@ -981,12 +1238,18 @@ const equipo: AgentTool = {
 };
 
 // Con las tareas ocultas (SHOW_TASKS) la tool no existe para el modelo.
-const ALL_TOOLS = [listarClientes, ...(SHOW_TASKS ? [tareas] : []), metaMetricas, metaCampanas, gadsMetricas, gadsCampanas, pautaTodos, crmResumen, crmLeads, crmAtencion, crmTiemposEtapas, equipo];
+const ALL_TOOLS = [listarClientes, ...(SHOW_TASKS ? [tareas] : []), metaMetricas, metaCampanas, gadsMetricas, gadsCampanas, pautaTodos, crmResumen, crmLeads, crmAtencion, crmTiemposEtapas, crmPropiedades, webMetricas, seoBusquedas, equipo];
+
+// Las de todo el estudio: no tienen sentido en un chat de un solo cliente.
+const STUDIO_TOOLS = new Set(["listar_clientes", "pauta_todos_los_clientes", "equipo"]);
 
 // Las tools que este usuario puede usar. Es el control de acceso del agente: lo
 // que no está acá no existe para el modelo.
-export function toolsFor(profile: Profile | null) {
-  const allowed = ALL_TOOLS.filter((t) => canAccess(profile, t.area));
+//
+// Con `onlyClient` (chat de la solapa Conversaciones) quedan las de un cliente y
+// el cliente se fija acá: aunque el modelo pida otro, se lee el de la solapa.
+export function toolsFor(profile: Profile | null, onlyClient?: Pick<Client, "slug">) {
+  const allowed = ALL_TOOLS.filter((t) => canAccess(profile, t.area) && !(onlyClient && STUDIO_TOOLS.has(t.definition.name)));
   return {
     definitions: allowed.map((t) => t.definition),
     async run(name: string, input: unknown): Promise<string> {
@@ -995,8 +1258,9 @@ export function toolsFor(profile: Profile | null) {
       // le responde como error en vez de ejecutar nada.
       if (!tool) return JSON.stringify({ error: `La herramienta "${name}" no está disponible para este usuario.` });
 
+      const args = { ...((input ?? {}) as Record<string, unknown>), ...(onlyClient ? { cliente: onlyClient.slug } : {}) };
       try {
-        return JSON.stringify(await tool.run((input ?? {}) as Record<string, unknown>));
+        return JSON.stringify(await tool.run(args));
       } catch (e) {
         if (e instanceof ToolError) return JSON.stringify({ error: e.message });
         console.error("[agente] tool", name, e);

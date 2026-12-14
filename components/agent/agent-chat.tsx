@@ -6,9 +6,10 @@ import Image from "next/image";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import { Icon } from "../icons";
+import type { AgentOptions } from "@/lib/agent/suggestions";
 import { AgentConversation } from "./agent-conversation";
 
-export function AgentChat({ userName, suggestions }: { userName: string; suggestions: string[] }) {
+export function AgentChat({ userName, options }: { userName: string; options: AgentOptions }) {
   const [open, setOpen] = useState(false);
   const pathname = usePathname();
 
@@ -49,7 +50,7 @@ export function AgentChat({ userName, suggestions }: { userName: string; suggest
 
       {open && (
         <section className="agent-panel" aria-label="Agente Q">
-          <AgentConversation userName={userName} suggestions={suggestions} variant="panel" onClose={() => setOpen(false)} />
+          <AgentConversation userName={userName} options={options} variant="panel" onClose={() => setOpen(false)} />
         </section>
       )}
     </>

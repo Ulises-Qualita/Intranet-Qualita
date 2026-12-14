@@ -1,14 +1,10 @@
 import { EmptyState, MissingIntegration } from "@/components/ui";
 import { SyncStatus } from "@/components/sync-status";
-import {
-  getConversationAnalysis,
-  getConversationCriterion,
-  listConversationAnalyses,
-} from "@/lib/conversation-analysis";
+import { getConversationCriterion } from "@/lib/conversation-chat";
 import { getConversations } from "@/lib/crm-conversations";
 import { crmProviderLabel } from "@/lib/crm-shared";
 import { getCrmSecrets } from "@/lib/crm-sync";
-import { type Client, getTeam } from "@/lib/data";
+import { type Client } from "@/lib/data";
 import { type KommoChatAccess, kommoChatAccess } from "@/lib/kommo";
 import { type Period, periodPhrase, periodQuery } from "@/lib/period";
 import { ConversationsView } from "./conversations-view";
@@ -38,12 +34,10 @@ const NOT_ACTIVE: Record<Exclude<KommoChatAccess, "ok">, string> = {
 export async function ConversacionesView({
   c,
   range,
-  analysisId,
   internal,
 }: {
   c: Client;
   range: Period;
-  analysisId?: string;
   internal: boolean;
 }) {
   if (!c.conn.crm) {
@@ -68,7 +62,7 @@ export async function ConversacionesView({
     );
   }
 
-  const [access, conversations, criterion, saved, analysis, team] =
+  const [access, conversations, criterion] =
     await Promise.all([
       // Cliente de demostración: no hay cuenta de Kommo real detrás.
       secrets.demo
@@ -76,16 +70,7 @@ export async function ConversacionesView({
         : kommoChatAccess(secrets.kommo),
       getConversations(c.id, range),
       internal ? getConversationCriterion(c.id) : "",
-      internal ? listConversationAnalyses(c.id) : [],
-      internal && analysisId ? getConversationAnalysis(c.id, analysisId) : null,
-      // Solo para mostrar quién corrió cada análisis (ya se validó el área).
-      internal ? getTeam() : [],
     ]);
-  const names = new Map(team.map((m) => [m.id, m.name]));
-  const analyses = saved.map((a) => ({
-    ...a,
-    author: a.createdBy ? (names.get(a.createdBy) ?? null) : null,
-  }));
   if (access !== "ok") {
     return (
       <section className="view">
@@ -112,13 +97,12 @@ export async function ConversacionesView({
         <ConversationsView
           conversations={conversations}
           slug={c.slug}
+          clientName={c.name}
           kommoUrl={secrets.kommo.url}
           periodPhrase={periodPhrase(range)}
           periodLabel={range.label}
           periodQuery={periodQuery(range)}
           criterion={criterion}
-          analyses={analyses}
-          analysis={analysis}
           messagesUrl={internal ? `/api/conversaciones?cliente=${encodeURIComponent(c.slug)}` : "/mi-empresa/conversaciones/mensajes"}
           readOnly={!internal}
         />

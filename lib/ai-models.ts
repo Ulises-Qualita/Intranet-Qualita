@@ -36,9 +36,9 @@ export const AI_TASKS = [
   },
   {
     key: "conversaciones",
-    label: "Análisis de conversaciones",
+    label: "Chat de conversaciones",
     detail:
-      "\"Analizar con Claude\" en la solapa Conversaciones: lee los chats por tandas y arma el informe. Sin esfuerzo elegido usa Medio en la lectura y Alto en el informe.",
+      "El chat de \"Analizar con agente\" en la solapa Conversaciones: cada pregunta lee todos los chats del período.",
   },
   {
     key: "cerebro",

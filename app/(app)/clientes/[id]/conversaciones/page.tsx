@@ -11,11 +11,11 @@ export default async function ConversacionesPage({
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ mes?: string; dias?: string; desde?: string; hasta?: string; analisis?: string }>;
+  searchParams: Promise<{ mes?: string; dias?: string; desde?: string; hasta?: string }>;
 }) {
   const [{ id }, query] = await Promise.all([params, searchParams]);
   const [session, c] = await Promise.all([getAreaSession("crm"), getClient(id)]);
   if (!session) return <NoAccess />;
   if (!c) notFound();
-  return <ConversacionesView c={c} range={readPeriod(query)} analysisId={query.analisis} internal />;
+  return <ConversacionesView c={c} range={readPeriod(query)} internal />;
 }

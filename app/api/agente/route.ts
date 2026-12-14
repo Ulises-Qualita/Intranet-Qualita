@@ -15,7 +15,9 @@ import { systemPrompt } from "@/lib/agent/prompt";
 import { toolsFor } from "@/lib/agent/tools";
 import { deleteThread, getMessages, history, listThreads, openThread, saveMessage, type ToolCall } from "@/lib/agent/threads";
 import { addUsage, emptyTokens, recordUsage } from "@/lib/agent/usage";
-import { getClients } from "@/lib/data";
+import { getClients, type Client } from "@/lib/data";
+import { todayISO } from "@/lib/format";
+import { monthPeriod } from "@/lib/period";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 120;
@@ -44,7 +46,11 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "Falta configurar ANTHROPIC_API_KEY en el servidor." }, { status: 500 });
   }
 
-  const body = (await request.json().catch(() => null)) as { message?: string; threadId?: string } | null;
+  const body = (await request.json().catch(() => null)) as {
+    message?: string;
+    threadId?: string;
+    scope?: { client?: { slug?: string } | null; month?: string } | null;
+  } | null;
   const question = body?.message?.trim();
   if (!question) return NextResponse.json({ error: "Falta la consulta." }, { status: 400 });
 
@@ -72,15 +78,29 @@ export async function POST(request: NextRequest) {
   if (thread) await saveMessage(thread.id, "user", question).catch((e) => console.error("[agente] saveMessage", e));
 
   const client = new Anthropic();
+  // El contexto va como un bloque aparte de la pregunta y no se guarda: el
+  // historial queda con lo que escribió la persona, y el prompt del sistema no
+  // cambia (sigue cacheado). Se manda en cada pregunta, así vale toda la charla.
+  const context = scopeNote(body?.scope, clients);
   const messages: Anthropic.MessageParam[] = [
     ...(previous as Anthropic.MessageParam[]),
-    { role: "user", content: question },
+    { role: "user", content: context ? [{ type: "text", text: context }, { type: "text", text: question }] : question },
   ];
 
   const encoder = new TextEncoder();
   const stream = new ReadableStream({
     async start(controller) {
-      const send = (event: AgentEvent) => controller.enqueue(encoder.encode(`data: ${JSON.stringify(event)}\n\n`));
+      // Si el navegador se fue (recargó, cerró la pestaña), el stream ya está
+      // cerrado y enqueue tira: se sigue igual, para guardar la respuesta y el gasto.
+      let open = true;
+      const send = (event: AgentEvent) => {
+        if (!open) return;
+        try {
+          controller.enqueue(encoder.encode(`data: ${JSON.stringify(event)}\n\n`));
+        } catch {
+          open = false;
+        }
+      };
 
       // Texto final, herramientas usadas y tokens gastados, para guardar el turno
       // al terminar. Una consulta puede dar varias vueltas al modelo y todas se
@@ -109,6 +129,9 @@ export async function POST(request: NextRequest) {
             messages,
           });
 
+          // El texto de cada vuelta es un párrafo aparte: sin el corte, el "voy a
+          // consultar…" de antes de una herramienta quedaba pegado a la respuesta.
+          let firstText = true;
           for await (const event of turn) {
             if (event.type === "content_block_start" && event.content_block.type === "tool_use") {
               // El input del bloque llega recién al cerrarse; con el nombre ya
@@ -117,8 +140,10 @@ export async function POST(request: NextRequest) {
             }
             if (event.type !== "content_block_delta") continue;
             if (event.delta.type === "text_delta") {
-              answer += event.delta.text;
-              send({ type: "text", text: event.delta.text });
+              const text = firstText && answer.trim() ? `\n\n${event.delta.text}` : event.delta.text;
+              firstText = false;
+              answer += text;
+              send({ type: "text", text });
             }
             if (event.delta.type === "thinking_delta") send({ type: "thinking", text: event.delta.thinking });
           }
@@ -178,7 +203,11 @@ export async function POST(request: NextRequest) {
         if (tokens.input || tokens.output) {
           await recordUsage("agente", session.user.id, thread?.id ?? null, ai.model, tokens);
         }
-        controller.close();
+        if (open) {
+          try {
+            controller.close();
+          } catch {}
+        }
       }
     },
   });
@@ -190,6 +219,19 @@ export async function POST(request: NextRequest) {
       Connection: "keep-alive",
     },
   });
+}
+
+// Cliente y período elegidos en las pills al empezar la conversación. Se validan
+// contra los clientes que ve el usuario y los meses posibles: llegan del navegador.
+function scopeNote(scope: { client?: { slug?: string } | null; month?: string } | null | undefined, clients: Client[]) {
+  if (!scope?.month || !/^\d{4}-(0[1-9]|1[0-2])$/.test(scope.month) || scope.month > todayISO().slice(0, 7)) return null;
+  const period = monthPeriod(scope.month);
+  const slug = scope.client?.slug;
+  const chosen = slug ? clients.find((c) => c.slug === slug) : null;
+  if (slug && !chosen) return null;
+
+  const cliente = chosen ? `el cliente ${chosen.name} (slug: ${chosen.slug})` : "todos los clientes del estudio";
+  return `[Contexto elegido al empezar la conversación: ${cliente}, período ${period.label} (mes ${scope.month}, del ${period.since} al ${period.until}). Si la pregunta no dice otro cliente u otro período, usá estos: pasá el cliente y el mes a las herramientas aunque no los nombre. Si pide otro, respondé por lo que pide.]`;
 }
 
 // Lista de conversaciones, o los mensajes de una.

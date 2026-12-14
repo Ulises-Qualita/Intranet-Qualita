@@ -1,7 +1,7 @@
 import { AgentConversation } from "@/components/agent/agent-conversation";
 import { Topbar } from "@/components/topbar";
 import { NoAccess } from "@/components/ui";
-import { agentSuggestions } from "@/lib/agent/suggestions";
+import { agentOptions } from "@/lib/agent/suggestions";
 import { getMessages, getThread } from "@/lib/agent/threads";
 import { getSession } from "@/lib/auth";
 import { AREAS, canAccess, type AreaKey } from "@/lib/auth-shared";
@@ -38,7 +38,7 @@ export default async function AgentePage({ searchParams }: { searchParams: Promi
       <section className="view view-fill">
         <AgentConversation
           userName={session.user.name}
-          suggestions={agentSuggestions(clients, access)}
+          options={agentOptions(clients, access)}
           variant="page"
           initialThreadId={messages.length ? (hilo ?? null) : null}
           initialMessages={messages.map((m) => ({ role: m.role, content: m.content, tools: m.tools ?? [] }))}

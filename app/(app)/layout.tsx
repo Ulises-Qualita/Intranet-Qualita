@@ -5,7 +5,7 @@ import { AgentChat } from "@/components/agent/agent-chat";
 import { AgentProvider } from "@/components/agent/agent-store";
 import { PresenceProvider } from "@/components/presence";
 import { Sidebar } from "@/components/sidebar";
-import { agentSuggestions } from "@/lib/agent/suggestions";
+import { agentOptions } from "@/lib/agent/suggestions";
 import { AREAS, canAccess, type AreaKey } from "@/lib/auth-shared";
 import { getSession } from "@/lib/auth";
 import { getClients, getInternalClient } from "@/lib/data";
@@ -56,7 +56,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           {/* El agente solo consulta áreas habilitadas; sin ninguna no tendría nada
               que responder, así que directamente no aparece. */}
           {Object.values(access).some(Boolean) && (
-            <AgentChat userName={user.name} suggestions={agentSuggestions(clients, access)} />
+            <AgentChat userName={user.name} options={agentOptions(clients, access)} />
           )}
         </div>
       </PresenceProvider>

@@ -119,61 +119,60 @@ paths:
   service_role) y de cada una pide páginas hasta llegar a lo guardado
   (`stopBefore` de `readKommoTalkMessages`). Trabaja con tiempo límite: 10 s por
   corrida dentro de `syncCrmClient` (`MESSAGE_BUDGET_MS`; el cron tiene 60 s para
-  todo) y 100 s antes de un análisis. Sin Chats API se saltea solo; un fallo va a
+  todo) y 200 s al preparar el chat de "Analizar con agente". Sin Chats API se saltea solo; un fallo va a
   `secrets.message_error`. El hilo de la solapa se sigue leyendo en vivo.
-- **"Analizar con Claude"** (solapa Conversaciones, área CRM): `POST
-  /api/conversaciones/analisis` (SSE, 300 s) → `analyzeConversations` de
-  `lib/conversation-analysis.ts`. Alcance: todo el período o lo filtrado en la
-  lista (`lib/conversation-filters.ts`, el mismo filtro en el navegador y en el
-  server). Primero completa de Kommo lo que falte del período; si no entra en
-  100 s, corta y pide volver a analizar (no analiza a medias). Después Claude lee
-  por tandas de ~110.000 caracteres (8 en paralelo, esfuerzo Medio) y anota
-  patrones con los ids `C<n>` de cada conversación y citas, y una síntesis
-  (esfuerzo Alto) arma el informe (`ConversationReport` de
-  `lib/conversation-report.ts`): patrones con categoría, cuántas y cuáles
-  conversaciones (la cuenta sale de los ids, no la estima Claude), citas que
-  abren la conversación, "Ver las N conversaciones" (filtra la lista), por
-  responsable y qué hacer. Se muestra como **tablero** (pedido 2026-12-10: "mucho
-  texto"; `conversation-report-view.tsx`, clases `.cr-*`): titular de una oración +
-  3-4 puntos clave, cifras (leídas, mensajes, esperando, patrones), repartos que
-  pide el foco (p. ej. por canal de origen: barra apilada, cada segmento filtra la
-  lista; la cuenta sale de los ids), patrones como barras que se despliegan, tabla
-  por responsable y etapas actuales (cifras del CRM, no de Claude) y acciones en
-  tarjetas con impacto. El esquema pide largos máximos por campo; si la síntesis
-  viene incompleta (menos de 3 patrones o sin acciones) se pide una vez más. Los
-  informes anteriores se ven con lo que tengan (un párrafo largo muestra la primera
-  oración y "Leer todo"). "Por responsable", "Qué hacer" y "En qué etapa están hoy" se sacaron
-  (pedido 2026-12-10; ya no se le piden a Claude). Los repartos que pide el foco
-  ("Hasta dónde llega cada lead") se muestran como tabla **cruzada por canal**
-  (`CrossBreakdown`): columnas = canales, % sobre el total de cada canal, "Sin
-  clasificar" = lo que Claude no puso en ningún grupo; antes se mostraba el total
-  de todos los canales y se leía como si fuera de uno. Los patrones tienen la
-  barra partida por canal, el conteo por canal (cada uno filtra la lista) y el
-  canal en cada cita; sale de las claves de `channels` del informe.
+- **"Analizar con agente"** (solapa Conversaciones, área CRM) es un **chat**
+  (pedido 2026-12-11: "quitemos todo el análisis… que aparezca una caja de chat,
+  como si fuera otro agente, solo con contexto del cliente"). Reemplazó al informe
+  por tandas del 2026-12-10 (patrones, tablero `.cr-*`, foco, "Análisis
+  anteriores"): se borraron `lib/conversation-analysis.ts`,
+  `lib/conversation-report.ts` y `conversation-report-view.tsx`; la tabla
+  `intranet_conversation_analyses` queda en la base sin uso. Se mantiene el
+  **criterio del cliente** (`intranet_conversation_criteria`, botón "Criterio del
+  cliente"). Todo en `lib/conversation-chat.ts`:
+  1. `POST /api/conversaciones/preparar` (SSE, 300 s) → `prepareConversations`:
+     completa de Kommo los mensajes del período (hasta 200 s; si no alcanza, corta y
+     pide volver a tocar el botón) y fija un corte `snapshot` (ahora). Devuelve
+     cuántas conversaciones y mensajes, y los `refs` (`C<n>` → conversación).
+  2. `POST /api/conversaciones/chat` (SSE) → `askConversations`: cada pregunta
+     manda la charla entera (no se guarda; vive en `conversation-chat.tsx`) y el
+     server vuelve a armar el texto de todas las conversaciones del período y el
+     filtro **hasta el corte** (`buildCorpus`, determinista: orden por primer
+     mensaje, mismos `C<n>`), que va en el prompt del sistema con
+     `cache_control` de **1 hora** (`ttl: "1h"`; pedido 2026-12-11, con 5 min una
+     pausa para leer volvía a pagar todo): la primera pregunta paga la escritura
+     (2x la entrada, ~USD 2,4 un mes de Arteplac con Opus 5.5), las siguientes
+     dentro de la hora la leen (~USD 0,06) y renuevan el plazo. `costOf` cobra
+     aparte la escritura de 1 hora (`cacheCreation1h`). Arteplac, un mes ≈ 13.000 mensajes ≈ 300.000
+     tokens; tope `MAX_CORPUS_CHARS` (2,4 M caracteres, ~700.000 tokens): más que
+     eso pide acotar con el filtro. Conversación de más de 30.000 caracteres: principio
+     y final.
+  **Con todos los datos del cliente** (pedido 2026-12-11: le preguntaron de qué
+  anuncios vienen los leads que más avanzan y no podía saberlo): cada conversación
+  lleva en el encabezado su oportunidad (`leadText`: estado, creación, origen,
+  anuncio, monto, etiquetas; cruce `Conversation.leadId` = `Lead.external_id`) y
+  el texto arranca con el orden del embudo (`stage_order`). Además el chat es un
+  loop con las herramientas del agente (`toolsFor(profile, cliente)`: las de las
+  áreas de quien pregunta, sin `listar_clientes` ni `equipo`, y con `cliente`
+  forzado al de la solapa), hasta 8 vueltas; la caja muestra qué consulta
+  (`TOOL_LABELS`).
+  Alcance: el filtro de la lista al tocar el botón (queda fijo en esa charla;
+  tocar de nuevo vuelve a preparar). Claude cita `C12` y el chat lo muestra como
+  el nombre del lead, clickeable: abre esa conversación en el Inbox (`RichText`
+  del agente con `refs`). Canal de cada conversación como antes (abajo); las de
+  etapas excluidas o "equipo interno"/"proveedor" van marcadas "No es un cliente".
+  Modelo y esfuerzo: tarea `conversaciones` en `/admin/gastos`; consumo
+  `conversaciones` (una fila por pregunta). `fallbacks: "default"`.
   **Por dónde llegan** (pedido 2026-12-10, 4 canales): lo calcula el código, no
   Claude (`lib/conversation-channels.ts`): el primer mensaje del cliente con el
   texto precargado de un link ("Me contacto desde la web…" → Formulario web, "...
   desde el perfil de Instagram" → Instagram, "... de Facebook" → Facebook), buscado
   en todo lo guardado y no solo en el período; sin precargado, un chat con origen
   `instagram_business` (mensaje directo de Instagram) cuenta como Instagram y el
-  resto es WhatsApp directo. Las etapas excluidas del CRM y las que matchean
-  "equipo interno"/"proveedor" van aparte. Claude recibe el canal en el
-  encabezado de cada conversación. Arteplac, diciembre: 71 web, 35 Instagram (25
-  DM + 10 precargado), 0 Facebook, 67 WhatsApp directo y 17 de "Equipo interno" aparte.
-  El texto precargado de Facebook no se vio todavía: se asumió "Me contacto desde
-  el perfil de Facebook". Una conversación de más de 14.000 caracteres va con
-  principio y final. Recibe el **criterio del cliente** (texto libre por cliente,
-  `intranet_conversation_criteria`, se edita en la solapa con "Criterio del
-  cliente") y el **foco** de la corrida, que arranca con `DEFAULT_FOCUS` de
-  `conversation-dialogs.tsx` (comparar los 4 canales; pedido 2026-12-10, igual para
-  todos los clientes), editable en el modal y restaurado al volver a abrirlo. Se guarda en
-  `intranet_conversation_analyses` (con el criterio y el foco tal como estaban) y
-  se abre con `?analisis=<id>`; "Análisis anteriores" (botón de la barra) abre un
-  modal con la lista al estilo del historial de Reportes (período, filtro, quién y
-  cuándo, foco), con Ver y Borrar (`AnalysesButton`, `deleteConversationAnalysis`
-  con la sesión y `ConfirmDialog`; si se borra el abierto, se cierra). Modelo y esfuerzo:
-  tarea `conversaciones` en `/admin/gastos`; consumo `conversaciones`. Las
-  llamadas usan `fallbacks: "default"` (beta `server-side-fallback-2026-07-01`).
+  resto es WhatsApp directo. Arteplac, diciembre: 71 web, 35 Instagram (25 DM + 10
+  precargado), 0 Facebook, 67 WhatsApp directo y 17 de "Equipo interno". El texto
+  precargado de Facebook no se vio todavía: se asumió "Me contacto desde el perfil
+  de Facebook".
 - Historial de etapas (solo Kommo): `intranet_crm_stage_events`
   (`docs/sql/2026-10-22-crm-etapas.sql`), un registro por cambio de etapa
   (`lead_status_changed` de la API de eventos, nombres de etapa como en
