@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Profile } from "@/lib/auth-shared";
-import { CLIENT_TABS, NO_HIDDEN_TABS, applyTabChange, parseHiddenTabs, tabInZone } from "@/lib/client-tabs";
+import { CLIENT_TABS, NO_HIDDEN_TABS, applyTabChange, parseHiddenTabs, tabInZone, CLIENT_DEFAULT_OFF } from "@/lib/client-tabs";
 import { INTERNAL_OFF, TAB_GROUPS, teamNav } from "@/lib/client-nav";
 import { adStatusFromMeta, isAdStatus, mainAdStatus } from "@/lib/ad-status";
 import { isClientStatus, statusMeta } from "@/lib/client-status";
@@ -8,18 +8,25 @@ import { isClientStatus, statusMeta } from "@/lib/client-status";
 const admin: Profile = { id: "1", email: null, full_name: null, role: "admin", areas: null, active: true };
 
 describe("client-tabs", () => {
-  it("Manual de marca arranca apagada para el cliente", () => {
-    expect(parseHiddenTabs(null)).toEqual({ team: [], client: ["marca"] });
+  it("Manual de marca y las de Tracking/SEO arrancan apagadas para el cliente", () => {
+    expect(parseHiddenTabs(null)).toEqual({ team: [], client: [...CLIENT_DEFAULT_OFF] });
+    expect(CLIENT_DEFAULT_OFF).toEqual(["marca", "tiempos", "ciclo", "conversaciones", "seo"]);
   });
   it("normaliza: claves desconocidas, repetidas y de otra zona afuera", () => {
-    expect(parseHiddenTabs({ team: ["meta", "meta", "nope"], client: ["tareas", "crm"] })).toEqual({ team: ["meta"], client: ["crm", "marca"] });
+    expect(parseHiddenTabs({ team: ["meta", "meta", "nope"], client: ["tareas", "crm"] })).toEqual({ team: ["meta"], client: ["crm", ...CLIENT_DEFAULT_OFF] });
   });
   it("prender marca para el cliente la deja en clientShown", () => {
     const saved = applyTabChange(null, "client", "marca", true);
     expect(saved.clientShown).toEqual(["marca"]);
-    expect(parseHiddenTabs(saved).client).toEqual([]);
+    expect(parseHiddenTabs(saved).client).not.toContain("marca");
     const off = applyTabChange(saved, "client", "marca", false);
-    expect(parseHiddenTabs(off).client).toEqual(["marca"]);
+    expect(parseHiddenTabs(off).client).toContain("marca");
+  });
+  it("prender Conversaciones para el cliente", () => {
+    const saved = applyTabChange(null, "client", "conversaciones", true);
+    expect(saved.clientShown).toEqual(["conversaciones"]);
+    expect(parseHiddenTabs(saved).client).not.toContain("conversaciones");
+    expect(parseHiddenTabs(saved).client).toContain("seo");
   });
   it("ocultar y volver a mostrar una solapa del equipo", () => {
     const hidden = applyTabChange(null, "team", "crm", false);
@@ -29,6 +36,7 @@ describe("client-tabs", () => {
   it("solapas solo del equipo", () => {
     expect(tabInZone("tareas", "client")).toBe(false);
     expect(tabInZone("seo", "team")).toBe(true);
+    expect(tabInZone("seo", "client")).toBe(true);
   });
   it("claves únicas", () => {
     const keys = CLIENT_TABS.map((t) => t.key);

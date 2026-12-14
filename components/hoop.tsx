@@ -26,7 +26,9 @@ type Point = { x: number; y: number };
 type Shot = { id: number; from: Point; label: string; kind: string; offset: number; miss: boolean; side: number | null };
 type Entry = {
   rimRef: RefObject<HTMLSpanElement | null>;
-  files: RefObject<((files: FileList) => void) | undefined>;
+  // Lo soltado: los archivos y, para quien necesita más (carpetas, en Drive), el
+  // DataTransfer, que solo se puede leer durante el evento de soltar.
+  files: RefObject<((files: FileList, data?: DataTransfer) => void) | undefined>;
   shoot: (at: { clientX: number; clientY: number }, file?: File | null, aim?: { offset: number; miss: boolean; side: number | null }) => void;
 };
 
@@ -51,7 +53,7 @@ function labelOf(file?: File | null) {
   return { label: ext ? ext.toUpperCase() : "FILE", kind };
 }
 
-export function useHoop(onFiles?: (files: FileList) => void): HoopHandle {
+export function useHoop(onFiles?: (files: FileList, data?: DataTransfer) => void): HoopHandle {
   const rimRef = useRef<HTMLSpanElement>(null);
   const files = useRef(onFiles);
   useEffect(() => {
@@ -219,7 +221,7 @@ function install() {
   window.addEventListener("drop", (e) => {
     const side = aim?.side ?? null;
     clear();
-    // La zona ya lo manejó (o lo maneja otro, como Drive).
+    // La zona ya lo manejó.
     if (!files(e) || e.defaultPrevented || !e.dataTransfer?.files.length) return;
     const p = { x: e.clientX, y: e.clientY };
     const got = receiver(e.target, p);
@@ -229,7 +231,7 @@ function install() {
     const offset = reducedMotion() ? 0 : aimOffset(p, got.to, got.width, performance.now());
     const miss = !scores(offset, got.width);
     got.entry.shoot(e, e.dataTransfer.files[0], { offset, miss, side });
-    if (!miss) got.entry.files.current?.(e.dataTransfer.files);
+    if (!miss) got.entry.files.current?.(e.dataTransfer.files, e.dataTransfer);
   });
   window.addEventListener("dragend", clear);
 }

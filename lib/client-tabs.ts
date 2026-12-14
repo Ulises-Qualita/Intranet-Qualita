@@ -11,12 +11,13 @@ export const CLIENT_TABS = [
   { key: "meta", team: "META", client: "META" },
   { key: "gads", team: "GADS", client: "GADS" },
   { key: "crm", team: "CRM", client: "CRM" },
-  // Sub-solapas de Tracking que salen del CRM, solo del equipo.
-  { key: "tiempos", team: "Tiempos de respuesta", client: null },
-  { key: "ciclo", team: "Ciclo de venta", client: null },
-  { key: "conversaciones", team: "Conversaciones", client: null },
+  // Sub-solapas de Tracking que salen del CRM. Para la cuenta del cliente arrancan
+  // apagadas (CLIENT_DEFAULT_OFF; pedido 2026-12-14: "deben poder activarse").
+  { key: "tiempos", team: "Tiempos de respuesta", client: "Tiempos de respuesta" },
+  { key: "ciclo", team: "Ciclo de venta", client: "Ciclo de venta" },
+  { key: "conversaciones", team: "Conversaciones", client: "Conversaciones" },
   { key: "web", team: "WEB", client: "WEB" },
-  { key: "seo", team: "SEO", client: null },
+  { key: "seo", team: "SEO", client: "SEO" },
   { key: "reuniones", team: "Reuniones", client: "Reuniones" },
   { key: "drive", team: "Repositorio", client: "Repositorio" },
   { key: "guias", team: "Guías", client: "Guías" },
@@ -44,7 +45,7 @@ export const isTabHidden = (hidden: HiddenTabs, zone: TabZone, key: TabKey) => h
 // Solapas que arrancan APAGADAS para la cuenta del cliente (las del equipo
 // siempre arrancan prendidas). Como se guardan las ocultas, para estas se guarda
 // además `clientShown`: los clientes en los que alguien la prendió a mano.
-export const CLIENT_DEFAULT_OFF: readonly TabKey[] = ["marca"];
+export const CLIENT_DEFAULT_OFF: readonly TabKey[] = ["marca", "tiempos", "ciclo", "conversaciones", "seo"];
 
 // Lo que venga de la base, normalizado: claves desconocidas afuera, sin repetidos.
 export function parseHiddenTabs(raw: unknown): HiddenTabs {

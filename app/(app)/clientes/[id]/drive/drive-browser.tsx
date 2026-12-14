@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { Icon, type IconName } from "@/components/icons";
-import { DriveUploader } from "./drive-uploader";
+import { DriveActions, DriveUploader } from "./drive-uploader";
 
 // Tipo de archivo para el ícono de color, como en Google Drive.
 export type FileKind = "folder" | "pdf" | "doc" | "sheet" | "slide" | "image" | "video" | "audio" | "zip" | "file";
@@ -58,6 +58,8 @@ export function DriveBrowser({
   const [view, setView] = useState<View>("grid");
   const [query, setQuery] = useState("");
   const [sort, setSort] = useState<Sort>({ by: "name", dir: 1 });
+  // El tablero para subir aparece al tocar "Subir archivos" (o al arrastrar un archivo).
+  const [uploadOpen, setUploadOpen] = useState(false);
 
   // Preferencia por navegador; si el storage no está disponible, queda la cuadrícula.
   useEffect(() => {
@@ -125,15 +127,17 @@ export function DriveBrowser({
               <Icon name="list" size={16} />
             </button>
           </div>
-          <DriveUploader {...upload} />
+          <DriveActions {...upload} uploadOpen={uploadOpen} onUpload={() => setUploadOpen((o) => !o)} />
         </div>
       </div>
+
+      <DriveUploader {...upload} open={uploadOpen} onClose={() => setUploadOpen(false)} />
 
       {shown.length === 0 ? (
         <div className="dv-empty">
           <Icon name={query ? "search" : "folder"} size={30} />
           <b>{query ? "Nada coincide con la búsqueda" : "Esta carpeta está vacía"}</b>
-          <span>{query ? "Probá con otro nombre." : "Subí archivos con el botón o arrastralos a la pantalla."}</span>
+          <span>{query ? "Probá con otro nombre." : "Subí archivos o creá una carpeta con los botones de arriba."}</span>
         </div>
       ) : view === "grid" ? (
         <>

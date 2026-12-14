@@ -20,13 +20,30 @@ paths:
   `lib/drive-access.ts` (qué cliente y qué raíz según la sesión: la cuenta del
   cliente siempre la suya, el equipo por slug con RLS). **Regla de seguridad**: todo
   id que llega se valida con `isInside(raíz, id)`, que sube por los padres. Se puede
-  ver, descargar y subir; **no** borrar ni crear carpetas. Descarga por dos rutas con
+  ver, descargar, subir y crear carpetas; **no** borrar. Descarga por dos rutas con
   el mismo código (`lib/drive-download.ts`): `/api/drive/[fileId]?cliente=` (equipo) y
   `/mi-empresa/drive/archivo/[fileId]` (cliente; proxy.ts no lo deja salir de
   `/mi-empresa`). Los Docs/Slides se exportan a PDF y los Sheets a xlsx. La subida
   va del navegador directo a Google con una sesión reanudable que abre el server
   (`createDriveUpload`, con el `Origin` para el CORS), tope 1 GB, y queda en la
-  descripción quién subió. Migración: `docs/sql/2026-09-30-drive-provider.sql`.
+  descripción quién subió. Barra (pedido 2026-12-14, con capturas de Google Drive):
+  **"Carpeta nueva"** abre un modal solo con el nombre ("Carpeta sin título"
+  seleccionado, Cancelar / Crear) y crea la carpeta vacía (`createDriveFolder`;
+  una "/" en el nombre no arma subcarpetas). **"Subir archivos"** muestra el
+  tablero con el aro; sin tocarlo no está (pedido: "el cuadrado de carga no debería
+  estar hasta que toquen el botón"), salvo mientras se arrastra un archivo por la
+  pantalla (`useFilesDragging`, así hay aro al que tirarle) o dura una subida.
+  Una carpeta soltada en el tablero se sube entera (`webkitGetAsEntry` +
+  `readEntries` en tandas, también las subcarpetas vacías).
+  `createDriveFolders` crea en una sola llamada el árbol dentro de la carpeta que se
+  mira (padres antes que hijos, tope 300 carpetas, valida `isInside` una vez) y
+  devuelve el id por ruta; después cada archivo va a la suya con `createDriveUpload`.
+  Si ya hay una carpeta con ese nombre se crea otra, como Google Drive. El
+  tablero va debajo de la barra (`drive-zone hoop-zone`,
+  igual que reportes; antes era un cartel de pantalla completa con su propio
+  listener de `window`): soltar en el tablero entra siempre, tirar desde el resto
+  de la pantalla puede errar. `useHoop` le pasa también el `DataTransfer` (las
+  carpetas se leen de ahí, durante el evento). Migración: `docs/sql/2026-09-30-drive-provider.sql`.
   La vista (`drive-browser.tsx`) imita Google Drive: ruta, buscador en la carpeta,
   cuadrícula (carpetas + archivos con miniatura) o lista ordenable; la vista elegida
   va en `localStorage("drive-view")`. Las miniaturas no validan la carpeta en cada

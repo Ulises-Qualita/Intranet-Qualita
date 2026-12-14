@@ -32,7 +32,17 @@ export function clientTabs(client: Client) {
     { href: `${CLIENT_BASE}/meta`, label: "META", show: client.conn.meta, tab: "meta" },
     { href: `${CLIENT_BASE}/gads`, label: "GADS", show: client.conn.google_ads, tab: "gads" },
     { href: `${CLIENT_BASE}/crm`, label: "CRM", show: client.conn.crm, tab: "crm" },
+    // Arrancan apagadas (CLIENT_DEFAULT_OFF): el equipo las prende por cliente.
+    { href: `${CLIENT_BASE}/tiempos`, label: "Tiempos de respuesta", show: client.conn.crm, tab: "tiempos" },
+    { href: `${CLIENT_BASE}/ciclo`, label: "Ciclo de venta", show: client.conn.crm, tab: "ciclo" },
+    { href: `${CLIENT_BASE}/conversaciones`, label: "Conversaciones", show: client.conn.crm, tab: "conversaciones" },
     { href: `${CLIENT_BASE}/web`, label: "WEB", show: client.conn.clarity, tab: "web" },
+    {
+      href: `${CLIENT_BASE}/seo`,
+      label: "SEO",
+      show: client.integrations.search_console.connected && !!client.integrations.search_console.accountRef,
+      tab: "seo",
+    },
     { href: `${CLIENT_BASE}/reuniones`, label: "Reuniones", show: calendarConfigured(), tab: "reuniones" },
     { href: `${CLIENT_BASE}/drive`, label: "Repositorio", show: client.conn.drive && driveConfigured(), tab: "drive" },
     { href: `${CLIENT_BASE}/guias`, label: "Guías", show: client.conn.drive && !!client.guidesFolder && driveConfigured(), tab: "guias" },

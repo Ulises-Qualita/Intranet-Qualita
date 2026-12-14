@@ -325,4 +325,22 @@ export async function createUploadSession({
   return url;
 }
 
+// Crea una carpeta dentro de `parentId` (subir carpetas desde la intranet,
+// pedido 2026-12-14). Devuelve su id. Quien llama valida que el padre sea del cliente.
+export async function createFolder({ parentId, name, uploadedBy }: { parentId: string; name: string; uploadedBy: string }) {
+  const res = await driveFetch(`${API}/files?${q({ fields: "id" })}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json; charset=UTF-8" },
+    body: JSON.stringify({
+      name,
+      mimeType: FOLDER,
+      parents: [parentId],
+      description: `Subido desde la intranet por ${uploadedBy}`,
+    }),
+  });
+  const { id } = (await res.json()) as { id?: string };
+  if (!id) throw new DriveError("Google Drive no devolvió la carpeta creada.");
+  return id;
+}
+
 export const driveErrorMessage = (e: unknown) => (e instanceof Error ? e.message : "No se pudo leer Google Drive.");

@@ -184,6 +184,15 @@ npm run test:e2e # E2E (Playwright + axe), tests/e2e, en el 3000
   `intranet_clients.hidden_tabs` (`docs/sql/2026-09-28-solapas-cliente.sql`), así una
   solapa nueva aparece activa sin migrar (salvo las de `CLIENT_DEFAULT_OFF`, como
   Manual de marca, que para el cliente arrancan apagadas: ver `.claude/rules/marca.md`).
+  Tiempos de respuesta, Ciclo de venta, Conversaciones y SEO también están ahí
+  (pedido 2026-12-14): `/mi-empresa/tiempos`, `/ciclo`, `/conversaciones` y `/seo`
+  usan la misma vista que el equipo (`*-view.tsx` con `internal`), con su `Topbar`
+  y período. Conversaciones para el cliente es solo lectura (`readOnly`: sin
+  análisis con Claude, criterio ni análisis guardados) y lee los mensajes por
+  `/mi-empresa/conversaciones/mensajes` (`lib/conversation-messages.ts`, compartido
+  con `/api/conversaciones`). Tiempos, Ciclo y Conversaciones necesitan
+  `docs/sql/2026-12-14-tracking-para-clientes.sql` (la cuenta del cliente lee sus
+  chats y etapas del CRM).
   `Client.hiddenTabs` filtra la barra de solapas del cliente (`app/(app)/clientes/[id]/layout.tsx`, arriba del contenido; el selector de período y el engranaje de la solapa van en el encabezado, a la izquierda del tema, con `ClientPeriodBar`; el período es uno solo para todas las solapas y viaja en sus links) y
   `clientTabs()`, y cada solapa tiene un `layout.tsx` con `TeamTabGate` /
   `ClientTabGate` (`components/tab-gate.tsx`) para que no se pueda entrar por URL.
@@ -256,8 +265,8 @@ npm run test:e2e # E2E (Playwright + axe), tests/e2e, en el 3000
   cuadro, así no se separa ni se duplica si se scrollea durante el tiro. Curva y
   tiro se dibujan en el `<dialog>` abierto si el aro está en un modal (un
   `showModal` tapa todo lo de `body`). La
-  biblioteca de skills muestra su aro con cualquier arrastre (`useFilesDragging`);
-  Drive tiene su propio manejo de `window`. Los carteles se quedan mientras
+  biblioteca de skills muestra su aro con cualquier arrastre (`useFilesDragging`).
+  El callback de `useHoop` recibe también el `DataTransfer` (Drive lee carpetas de ahí). Los carteles se quedan mientras
   `hoop.shot` para que se vea el tiro. Hoy: reportes a mano, Cerebros (archivos,
   reunión, skill y biblioteca) y Drive. Una zona nueva tiene que usarlo. El
   `hoop-zone` deja lugar abajo para la red (margen inferior).

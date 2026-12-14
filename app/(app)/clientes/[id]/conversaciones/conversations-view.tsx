@@ -92,6 +92,8 @@ export function ConversationsView({
   criterion,
   analyses,
   analysis,
+  messagesUrl,
+  readOnly = false,
 }: {
   conversations: Conversation[];
   slug: string;
@@ -103,6 +105,12 @@ export function ConversationsView({
   criterion: string;
   analyses: ConversationAnalysisSummary[];
   analysis: ConversationAnalysis | null;
+  // Dónde se leen los mensajes de una conversación (?c=…): /api/conversaciones
+  // para el equipo, /mi-empresa/conversaciones/mensajes para la cuenta del cliente.
+  messagesUrl: string;
+  // La cuenta del cliente: solo lee los chats, sin "Analizar con Claude",
+  // criterio ni análisis guardados (pedido 2026-12-14).
+  readOnly?: boolean;
 }) {
   const [query, setQuery] = useState("");
   const [owner, setOwner] = useState("");
@@ -174,7 +182,7 @@ export function ConversationsView({
     if (!selected || threads[selected]) return;
     const controller = new AbortController();
     fetch(
-      `/api/conversaciones?cliente=${encodeURIComponent(slug)}&c=${encodeURIComponent(selected)}`,
+      `${messagesUrl}${messagesUrl.includes("?") ? "&" : "?"}c=${encodeURIComponent(selected)}`,
       { signal: controller.signal },
     )
       .then(async (res) => {
@@ -197,7 +205,7 @@ export function ConversationsView({
           }));
       });
     return () => controller.abort();
-  }, [selected, slug, threads]);
+  }, [selected, messagesUrl, threads]);
 
   // Al abrir un hilo, ir al último mensaje (solo dentro del hilo, no la página), y
   // seguir ahí mientras cargan las fotos, salvo que se haya subido a leer.
@@ -243,7 +251,7 @@ export function ConversationsView({
     chatRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
   };
 
-  const bar = (
+  const bar = readOnly ? null : (
     <div className="conv-bar">
       <AnalyzeButton
         slug={slug}
@@ -279,7 +287,7 @@ export function ConversationsView({
     </div>
   );
 
-  const report = analysis && (
+  const report = !readOnly && analysis && (
     <ConversationReportView
       analysis={analysis}
       closeHref={withPeriod()}
