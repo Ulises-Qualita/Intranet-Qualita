@@ -46,6 +46,13 @@ paths:
   igual que `crmPeriod`) y cada ganada trae `ganada_el`; los demás estados, por
   creación. El prompt (`lib/agent/prompt.ts`, "Períodos y criterio del CRM") explica
   las dos fechas.
+- Google Ads (2026-12-14; antes el agente decía que no tenía acceso): `gads_metricas` y
+  `gads_campanas` por cliente, área `meta`, mismo período que Meta. Para preguntas de
+  todo el estudio ("leads de todos los clientes, Meta y Google sumados"),
+  `pauta_todos_los_clientes` lee los dos en dos consultas (`getAdsTotalsByClient` de
+  `lib/data.ts`) en vez de dos llamadas por cliente. Criterio de la Vista general:
+  leads = leads de Meta + conversiones de Google Ads. El gasto no se suma entre
+  clientes (cada cuenta tiene su moneda).
 - `crm_atencion` (solo Kommo): primera respuesta a leads nuevos (`chatStats`, igual
   que la solapa) y tiempo de respuesta por **vuelta** (`replyTurns`/`turnStats` de
   `lib/crm-chats.ts`: primer entrante después de una respuesta → siguiente

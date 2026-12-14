@@ -1,4 +1,5 @@
 import Link from "next/link";
+import type { ReactNode } from "react";
 import type { Change } from "@/lib/compare";
 import type { Client } from "@/lib/data";
 import { IntegrationDialog } from "./integration-dialog";
@@ -15,9 +16,12 @@ export function Kpi({
   hero,
   change,
   versus,
+  iconSlot,
 }: {
   label: string;
   icon: IconName;
+  // Reemplaza al ícono decorativo (p. ej. un botón con el mismo aspecto).
+  iconSlot?: ReactNode;
   value: string | number;
   sub: string;
   hero?: boolean;
@@ -29,9 +33,11 @@ export function Kpi({
     <div className={`card kpi${hero ? " hero" : ""}`}>
       <div className="top">
         <span className="label">{label}</span>
-        <span className="ico">
-          <Icon name={icon} />
-        </span>
+        {iconSlot ?? (
+          <span className="ico">
+            <Icon name={icon} />
+          </span>
+        )}
       </div>
       <div className="val">{value}</div>
       {change ? (

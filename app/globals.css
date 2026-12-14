@@ -239,6 +239,15 @@ body {
   .kpi.hero::after { content: ""; position: absolute; inset: 0; background: radial-gradient(120% 120% at 82% 8%, rgba(255, 255, 255, .28), transparent 55%); pointer-events: none; }
   .kpi.hero .label { color: rgba(255, 255, 255, .9); }
   .kpi.hero .ico { background: rgba(255, 255, 255, .2); color: #fff; }
+  /* Ícono que filtra por fecha (KPI de leads de Inicio). */
+  .kpi-range { position: relative; }
+  .kpi .kpi-range-btn { border: 1px solid transparent; cursor: pointer; padding: 0; transition: border-color .14s, background .14s; }
+  .kpi .kpi-range-btn:hover, .kpi .kpi-range-btn[aria-expanded="true"] { border-color: var(--magenta); }
+  .kpi .kpi-range-btn.on { background: var(--grad); color: #fff; }
+  .kpi .kpi-range-btn:focus-visible { outline: 2px solid var(--magenta); outline-offset: 2px; }
+  .kpi-range-pop .connect-btn { padding: 10px 16px; font-size: 13.5px; }
+  .kpi-range-reset { font-family: inherit; font-size: 12.5px; font-weight: 500; color: var(--muted); background: none; border: none; cursor: pointer; padding: 0; text-decoration: underline; text-underline-offset: 3px; }
+  .kpi-range-reset:hover { color: var(--magenta); }
   .kpi.hero .val { color: #fff; font-size: 34px; }
   .kpi.hero .delta { color: #fff; }
   .kpi.hero .delta small { color: rgba(255, 255, 255, .75); }

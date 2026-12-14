@@ -1418,52 +1418,62 @@ export async function soldAdsOutsidePeriod(
   return { ads, past: [...byName.values()].filter((ad) => sold.has(ad.name.trim())) };
 }
 
-// ---------- Inversión en Meta y Google Ads del estudio (Inicio) ----------
+// ---------- Inversión en Meta y Google Ads del estudio (Inicio y agente) ----------
 
-export type MetaSpend = { spend: number; leads: number };
+// Totales de pauta (Meta + Google Ads) por cliente en un período, para todos los
+// clientes en dos consultas. Lo usan el KPI de leads de Inicio y el agente (para
+// "todos los clientes"). Lee con la sesión del usuario (RLS): llamar solo si puede ver META.
+export type AdsTotals = {
+  meta: { spend: number; leads: number; days: number };
+  gads: { cost: number; conversions: number; days: number };
+};
 
-// Gasto y leads de Meta por cliente en los últimos `days` días, en una sola
-// consulta para todos. Lee con la sesión del usuario (RLS): llamar solo si puede
-// ver META.
-export async function getMetaSpendByClient(clientIds: string[], days = 30): Promise<Map<string, MetaSpend>> {
-  const totals = new Map<string, MetaSpend>();
+export async function getAdsTotalsByClient(clientIds: string[], period: Period): Promise<Map<string, AdsTotals>> {
+  const totals = new Map<string, AdsTotals>();
   if (!clientIds.length) return totals;
-  const since = new Date(Date.now() - days * 86_400_000).toISOString().slice(0, 10);
+  const { since, until } = toPeriod(period);
   const supabase = await createClient();
-  const rows = await readAll<{ client_id: string; spend: number | string; leads: number }>((from, to) =>
-    supabase
-      .from("intranet_meta_daily")
-      .select("client_id, spend, leads")
-      .in("client_id", clientIds)
-      .gte("date", since)
-      .order("date", { ascending: true })
-      .range(from, to),
-  );
-  for (const r of rows) {
-    const t = totals.get(r.client_id) ?? { spend: 0, leads: 0 };
+  const [meta, gads] = await Promise.all([
+    readAll<{ client_id: string; spend: number | string; leads: number }>((from, to) =>
+      supabase
+        .from("intranet_meta_daily")
+        .select("client_id, spend, leads")
+        .in("client_id", clientIds)
+        .gte("date", since)
+        .lte("date", until)
+        .order("date", { ascending: true })
+        .order("client_id", { ascending: true })
+        .range(from, to),
+    ),
+    readAll<{ client_id: string; cost: number | string; conversions: number | string }>((from, to) =>
+      supabase
+        .from("intranet_gads_daily")
+        .select("client_id, cost, conversions")
+        .in("client_id", clientIds)
+        .gte("date", since)
+        .lte("date", until)
+        .order("date", { ascending: true })
+        .order("client_id", { ascending: true })
+        .range(from, to),
+    ),
+  ]);
+  const get = (id: string) => {
+    let t = totals.get(id);
+    if (!t) totals.set(id, (t = { meta: { spend: 0, leads: 0, days: 0 }, gads: { cost: 0, conversions: 0, days: 0 } }));
+    return t;
+  };
+  for (const r of meta) {
+    const t = get(r.client_id).meta;
     t.spend += Number(r.spend);
-    t.leads += r.leads;
-    totals.set(r.client_id, t);
+    t.leads += Number(r.leads);
+    t.days++;
   }
-  return totals;
-}
-
-// Lo mismo para Google Ads: gasto por cliente en los últimos `days` días.
-export async function getGadsSpendByClient(clientIds: string[], days = 30): Promise<Map<string, number>> {
-  const totals = new Map<string, number>();
-  if (!clientIds.length) return totals;
-  const since = new Date(Date.now() - days * 86_400_000).toISOString().slice(0, 10);
-  const supabase = await createClient();
-  const rows = await readAll<{ client_id: string; cost: number | string }>((from, to) =>
-    supabase
-      .from("intranet_gads_daily")
-      .select("client_id, cost")
-      .in("client_id", clientIds)
-      .gte("date", since)
-      .order("date", { ascending: true })
-      .range(from, to),
-  );
-  for (const r of rows) totals.set(r.client_id, (totals.get(r.client_id) ?? 0) + Number(r.cost));
+  for (const r of gads) {
+    const t = get(r.client_id).gads;
+    t.cost += Number(r.cost);
+    t.conversions += Number(r.conversions);
+    t.days++;
+  }
   return totals;
 }
 

@@ -11,8 +11,11 @@ import type Anthropic from "@anthropic-ai/sdk";
 import { canAccess, type AreaKey, type Profile } from "../auth-shared";
 import {
   crmPeriod,
+  getAdsTotalsByClient,
   getClients,
   getCrmSnapshot,
+  getGadsCampaigns,
+  getGadsDaily,
   getLeads,
   getMetaCampaigns,
   getMetaDaily,
@@ -73,9 +76,11 @@ async function findClient(ref: unknown): Promise<Client> {
 
 // Una integración sin conectar no tiene datos que traer, y decirlo es una
 // respuesta mejor que una lista vacía.
-function requireIntegration(client: Client, provider: "meta" | "crm") {
+const PROVIDER_NAMES = { meta: "Meta Ads", google_ads: "Google Ads", crm: "el CRM" } as const;
+
+function requireIntegration(client: Client, provider: keyof typeof PROVIDER_NAMES) {
   if (!client.conn[provider]) {
-    throw new ToolError(`${client.name} no tiene ${provider === "meta" ? "Meta Ads" : "el CRM"} conectado, así que no hay datos para ese período.`);
+    throw new ToolError(`${client.name} no tiene ${PROVIDER_NAMES[provider]} conectado, así que no hay datos para ese período.`);
   }
 }
 
@@ -339,6 +344,153 @@ const metaCampanas: AgentTool = {
         ...metrics(c),
         anuncios: c.ads.map((a) => ({ nombre: a.name, estado: a.status, ...metrics(a) })),
       })),
+    };
+  },
+};
+
+// ---------- Google Ads ----------
+
+const gadsMetricas: AgentTool = {
+  area: "meta",
+  definition: {
+    name: "gads_metricas",
+    description:
+      "Métricas diarias de Google Ads de un cliente: impresiones, clics, gasto, conversiones y valor de conversión. En la intranet las conversiones de Google Ads cuentan como sus leads. Devuelve los totales del período y la serie día por día. Montos en la moneda de la cuenta.",
+    input_schema: {
+      type: "object",
+      properties: { ...CLIENTE_PROP, ...PERIODO_PROP },
+      required: ["cliente"],
+    },
+  },
+  run: async (input) => {
+    const client = await findClient(input.cliente);
+    requireIntegration(client, "google_ads");
+
+    const period = periodFrom(input);
+    const daily = await getGadsDaily(client.id, period);
+    if (!daily.length) return { cliente: client.name, periodo: periodOut(period), aviso: "No hay métricas de Google Ads sincronizadas para ese período." };
+
+    const sum = (pick: (d: (typeof daily)[number]) => number) => daily.reduce((total, d) => total + pick(d), 0);
+    const cost = sum((d) => d.cost);
+    const conversions = sum((d) => d.conversions);
+    const impressions = sum((d) => d.impressions);
+    const clicks = sum((d) => d.clicks);
+    const value = sum((d) => d.conversions_value);
+
+    return {
+      cliente: client.name,
+      periodo: { ...periodOut(period), primer_dia_con_datos: daily[0].date, ultimo_dia_con_datos: daily.at(-1)!.date },
+      totales: {
+        gasto: round(cost),
+        conversiones: round(conversions, 1),
+        costo_por_conversion: div(cost, conversions),
+        impresiones: impressions,
+        clics: clicks,
+        ctr_pct: impressions ? round((clicks * 100) / impressions) : null,
+        cpc: div(cost, clicks),
+        valor_conversiones: round(value),
+        roas: div(value, cost),
+      },
+      diario: daily.map((d) => ({
+        fecha: d.date,
+        impresiones: d.impressions,
+        clics: d.clicks,
+        gasto: round(d.cost),
+        conversiones: round(d.conversions, 1),
+      })),
+    };
+  },
+};
+
+const gadsCampanas: AgentTool = {
+  area: "meta",
+  definition: {
+    name: "gads_campanas",
+    description:
+      "Campañas de Google Ads de un cliente en el período, con tipo, estado, gasto, conversiones, costo por conversión, clics y CTR, de mayor a menor gasto.",
+    input_schema: {
+      type: "object",
+      properties: { ...CLIENTE_PROP, ...PERIODO_PROP },
+      required: ["cliente"],
+    },
+  },
+  run: async (input) => {
+    const client = await findClient(input.cliente);
+    requireIntegration(client, "google_ads");
+
+    const period = periodFrom(input);
+    const campaigns = await getGadsCampaigns(client.id, period);
+    if (!campaigns.length) return { cliente: client.name, periodo: periodOut(period), aviso: "No hay campañas de Google Ads con actividad en ese período." };
+
+    return {
+      cliente: client.name,
+      periodo: periodOut(period),
+      campanas: campaigns.map((c) => ({
+        nombre: c.name,
+        estado: c.status,
+        tipo: c.channel,
+        gasto: round(c.cost),
+        conversiones: round(c.conversions, 1),
+        costo_por_conversion: div(c.cost, c.conversions),
+        clics: c.clicks,
+        impresiones: c.impressions,
+        ctr_pct: c.impressions ? round((c.clicks * 100) / c.impressions) : null,
+      })),
+    };
+  },
+};
+
+// ---------- Pauta de todos los clientes ----------
+
+// Para "¿cuántos leads hubo en total?" sin una llamada por cliente y plataforma.
+// Mismo criterio que la Vista general: leads = leads de Meta + conversiones de
+// Google Ads.
+const pautaTodos: AgentTool = {
+  area: "meta",
+  definition: {
+    name: "pauta_todos_los_clientes",
+    description:
+      "Leads y gasto de pauta de TODOS los clientes juntos en un período, por cliente y en total: leads de Meta Ads, conversiones de Google Ads (que cuentan como leads) y la suma de las dos. Usala para totales o rankings del estudio entero en vez de consultar cliente por cliente. El gasto va en la moneda de cada cuenta, por eso no se suma entre clientes.",
+    input_schema: {
+      type: "object",
+      properties: { ...PERIODO_PROP },
+    },
+  },
+  run: async (input) => {
+    const period = periodFrom(input);
+    const clients = await getClients();
+    const totals = await getAdsTotalsByClient(clients.map((c) => c.id), period);
+
+    const rows = clients
+      .filter((c) => c.conn.meta || c.conn.google_ads || totals.has(c.id))
+      .map((c) => {
+        const t = totals.get(c.id);
+        const metaLeads = t?.meta.leads ?? 0;
+        const gadsConv = t?.gads.conversions ?? 0;
+        const hasMeta = c.conn.meta || Boolean(t?.meta.days);
+        const hasGads = c.conn.google_ads || Boolean(t?.gads.days);
+        return {
+          cliente: c.name,
+          meta: hasMeta ? { leads: metaLeads, gasto: round(t?.meta.spend ?? 0), dias_con_datos: t?.meta.days ?? 0 } : null,
+          google_ads: hasGads ? { conversiones: round(gadsConv, 1), gasto: round(t?.gads.cost ?? 0), dias_con_datos: t?.gads.days ?? 0 } : null,
+          leads_total: round(metaLeads + gadsConv, 1),
+        };
+      })
+      .sort((a, b) => b.leads_total - a.leads_total);
+
+    const metaLeads = rows.reduce((n, r) => n + (r.meta?.leads ?? 0), 0);
+    const gadsConv = rows.reduce((n, r) => n + (r.google_ads?.conversiones ?? 0), 0);
+    return {
+      periodo: periodOut(period),
+      totales: {
+        leads_meta: metaLeads,
+        conversiones_google_ads: round(gadsConv, 1),
+        leads_total: round(metaLeads + gadsConv, 1),
+        clientes: rows.length,
+      },
+      aviso:
+        "meta o google_ads en null = esa plataforma no está conectada en el cliente. Datos hasta la última sincronización: si hoy está dentro del período, puede estar incompleto. Las conversiones de Google Ads pueden traer decimales.",
+      por_cliente: rows,
     };
   },
 };
@@ -829,7 +981,7 @@ const equipo: AgentTool = {
 };
 
 // Con las tareas ocultas (SHOW_TASKS) la tool no existe para el modelo.
-const ALL_TOOLS = [listarClientes, ...(SHOW_TASKS ? [tareas] : []), metaMetricas, metaCampanas, crmResumen, crmLeads, crmAtencion, crmTiemposEtapas, equipo];
+const ALL_TOOLS = [listarClientes, ...(SHOW_TASKS ? [tareas] : []), metaMetricas, metaCampanas, gadsMetricas, gadsCampanas, pautaTodos, crmResumen, crmLeads, crmAtencion, crmTiemposEtapas, equipo];
 
 // Las tools que este usuario puede usar. Es el control de acceso del agente: lo
 // que no está acá no existe para el modelo.

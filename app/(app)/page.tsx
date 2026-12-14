@@ -4,13 +4,17 @@ import { Topbar } from "@/components/topbar";
 import { Card, EmptyState, Kpi, NoAccess } from "@/components/ui";
 import { getAreaSession } from "@/lib/auth";
 import { canAccess } from "@/lib/auth-shared";
-import { getClientProjects, getClients, getMetaSpendByClient, getTeam } from "@/lib/data";
+import { getAdsTotalsByClient, getClientProjects, getClients, getTeam } from "@/lib/data";
 import { UserAvatar } from "@/components/user-avatar";
-import { greeting, longToday, integer, money, shortDate, todayISO } from "@/lib/format";
+import { greeting, longToday, integer, shortDate, todayISO } from "@/lib/format";
+import { customPeriod, lastDays } from "@/lib/period";
+import { LeadsRange } from "./leads-range";
 import { PILLARS, pillarTimeline, type NotionProject, type TimelineStep } from "@/lib/notion-map";
 
-// Período de los leads de Meta que muestra el KPI del estudio.
-const META_DAYS = 30;
+// Período por defecto de los leads (Meta + Google Ads) del KPI del estudio; el
+// embudo del KPI elige otro rango con ?desde=&hasta=.
+const LEADS_DAYS = 30;
+const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 // Clientes a cargo que entran como accesos directos en el saludo; el resto va como "+N más".
 const WELCOME_CLIENTS = 5;
 
@@ -89,7 +93,14 @@ function PillarTimeline({ steps, today }: { steps: TimelineStep[]; today: string
   );
 }
 
-export default async function InicioPage() {
+export default async function InicioPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ desde?: string; hasta?: string }>;
+}) {
+  const { desde, hasta } = await searchParams;
+  const customLeads = Boolean(desde && hasta && ISO_DATE.test(desde) && ISO_DATE.test(hasta));
+  const leadsPeriod = customLeads ? customPeriod(desde!, hasta!) : lastDays(LEADS_DAYS);
   const session = await getAreaSession("inicio");
   if (!session) {
     return (
@@ -100,13 +111,14 @@ export default async function InicioPage() {
     );
   }
 
-  // Los leads del KPI salen de las métricas sincronizadas de Meta: solo para
-  // quien puede ver META y de los clientes que la tienen conectada.
+  // Los leads del KPI salen de las métricas sincronizadas de Meta y Google Ads
+  // (sus conversiones cuentan como leads, como en la Vista general): solo para
+  // quien puede ver META y de los clientes que tienen alguna conectada.
   const [clients, team] = await Promise.all([getClients(), getTeam()]);
   const seesMeta = canAccess(session.profile, "meta");
-  const metaClients = seesMeta ? clients.filter((c) => c.conn.meta) : [];
-  const [spendByClient, projects] = await Promise.all([
-    getMetaSpendByClient(metaClients.map((c) => c.id), META_DAYS),
+  const adsClients = seesMeta ? clients.filter((c) => c.conn.meta || c.conn.google_ads) : [];
+  const [adsByClient, projects] = await Promise.all([
+    getAdsTotalsByClient(adsClients.map((c) => c.id), leadsPeriod),
     getClientProjects(clients),
   ]);
   const today = todayISO();
@@ -127,11 +139,11 @@ export default async function InicioPage() {
 
   const countBy = (status: string) => clients.filter((c) => c.status === status).length;
   const activeMembers = team.filter((m) => m.active);
-  // Total del estudio en Meta: la suma de lo de cada cliente.
-  const metaTotal = [...spendByClient.values()].reduce(
-    (t, s) => ({ spend: t.spend + s.spend, leads: t.leads + s.leads }),
-    { spend: 0, leads: 0 },
-  );
+  // Total del estudio: la suma de lo de cada cliente, por plataforma. Las
+  // conversiones de Google Ads traen decimales: se redondea el total de la plataforma.
+  const adsTotals = [...adsByClient.values()];
+  const metaLeads = adsTotals.reduce((n, t) => n + t.meta.leads, 0);
+  const gadsLeads = Math.round(adsTotals.reduce((n, t) => n + t.gads.conversions, 0));
 
   // El saludo es personal: solo lo que tiene a cargo quien está mirando. Los KPIs
   // de abajo son del estudio, por eso el texto dice "tenés".
@@ -199,12 +211,13 @@ export default async function InicioPage() {
           <Kpi label="En onboarding" icon="target" value={countBy("onboarding")} sub={`${countBy("lead")} lead${countBy("lead") === 1 ? "" : "s"} en seguimiento`} />
           {/* Sin acceso a META (o sin cuentas conectadas) no hay leads que mostrar:
               en su lugar va cuántos clientes siguen sin nadie con acceso al cliente. */}
-          {metaClients.length > 0 ? (
+          {adsClients.length > 0 ? (
             <Kpi
-              label={`Leads generados, ${META_DAYS} días`}
+              label={`Leads generados, ${customLeads ? leadsPeriod.label.replace(/^del /, "") : `${LEADS_DAYS} días`}`}
               icon="funnel"
-              value={integer(metaTotal.leads)}
-              sub={`${metaTotal.leads > 0 ? `CPL promedio ${money(metaTotal.spend / metaTotal.leads)} · ` : ""}${metaClients.length} cliente${metaClients.length === 1 ? "" : "s"}`}
+              iconSlot={<LeadsRange since={leadsPeriod.since} until={leadsPeriod.until} custom={customLeads} defaultDays={LEADS_DAYS} />}
+              value={integer(metaLeads + gadsLeads)}
+              sub={`Meta ${integer(metaLeads)} · Google Ads ${integer(gadsLeads)}`}
             />
           ) : (
             <Kpi

@@ -38,10 +38,11 @@ paths:
   lugares generales es Meta + Google Ads: Vista general (KPI "Nivel de inversión" y
   "Recorrido de la inversión", donde los leads también suman las conversiones de Google
   y todos los costos usan la inversión total; la card "Leads generados" también
-  suma las dos), la columna de Inicio
-  (`getGadsSpendByClient`) y el reporte. La cuenta del cliente lee sus totales
+  suma las dos), el KPI "Leads generados" de Inicio (Meta + Google Ads, con filtro
+  de fechas en el embudo; `getAdsTotalsByClient`) y el reporte. La cuenta del cliente lee sus totales
   diarios para la Vista general (`docs/sql/2026-10-07-google-ads-cliente.sql`) y,
-  desde 2026-10-19, también las campañas. Falta llevarlo al agente.
+  desde 2026-10-19, también las campañas. En el agente (2026-12-14): `gads_metricas`,
+  `gads_campanas` y `pauta_todos_los_clientes` (ver `.claude/rules/agente.md`).
 - **Analizar plataforma** en GADS (2026-11-12): mismo sistema que META (ver
   `.claude/rules/meta.md`), con `AnalysisBar` en `gads-view.tsx` y la pantalla
   `/clientes/[slug]/gads/analisis`. `lib/analysis/gads-data.ts` lee en vivo por GAQL:
