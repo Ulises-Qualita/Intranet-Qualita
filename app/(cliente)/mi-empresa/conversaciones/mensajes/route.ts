@@ -10,5 +10,5 @@ export async function GET(request: NextRequest) {
   if (!zone || !zone.client.conn.crm || isTabHidden(zone.client.hiddenTabs, "client", "conversaciones")) {
     return NextResponse.json({ error: "Sin acceso." }, { status: 403 });
   }
-  return conversationMessagesResponse(zone.client.id, request.nextUrl.searchParams.get("c") ?? "");
+  return conversationMessagesResponse(zone.client.id, request.nextUrl.searchParams.get("c") ?? "", true);
 }

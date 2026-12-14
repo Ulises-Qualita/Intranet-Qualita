@@ -2209,6 +2209,16 @@ body {
 
 /* ---------- Zona de clientes (/mi-empresa) ---------- */
 @layer components {
+  /* Desplegable de la sidebar del cliente (CRM → sus sub-solapas; pedido 2026-12-14). */
+  .nav-group-row { position: relative; }
+  .nav-group-row .nav-btn { padding-right: 40px; }
+  .nav-group-toggle { position: absolute; top: 50%; right: 6px; width: 28px; height: 28px; display: grid; place-items: center; border: none; border-radius: 8px; background: none; color: var(--muted); cursor: pointer; transform: translateY(-50%); transition: background .12s, color .12s; }
+  .nav-group-toggle:hover { background: var(--surface-2); color: var(--ink); }
+  .nav-group-toggle svg { transition: transform .16s; }
+  .nav-group.open .nav-group-toggle svg { transform: rotate(90deg); }
+  .nav-group-toggle:focus-visible { outline: 2px solid var(--magenta); outline-offset: 1px; }
+  .nav-group-items { position: relative; margin: 2px 0 4px 21px; padding-left: 10px; border-left: 1px solid var(--line); }
+  .nav-sub-btn { font-size: 13px; }
   .client-zone-head { display: flex; align-items: center; gap: 12px; margin: 4px 0 14px; padding: 12px; border-radius: 14px; background: var(--surface-2); }
   .client-zone-head .av { width: 38px; height: 38px; border-radius: 11px; font-size: 13px; }
   .client-zone-head b { display: block; font-size: 14px; font-weight: 600; color: var(--ink); }

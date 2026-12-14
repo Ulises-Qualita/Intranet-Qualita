@@ -1,6 +1,8 @@
 "use client";
 
 import { usePathname } from "next/navigation";
+import { useState } from "react";
+import type { ClientNavTab } from "@/lib/client-zone";
 import { signOut } from "@/app/auth/actions";
 import type { Client } from "@/lib/data";
 import { ClientAvatar } from "./client-avatar";
@@ -32,7 +34,7 @@ export function ClientSidebar({
 }: {
   client: Pick<Client, "name" | "initials" | "logoUrl" | "sector">;
   email: string;
-  tabs: { href: string; label: string }[];
+  tabs: ClientNavTab[];
 }) {
   const pathname = usePathname();
 
@@ -49,12 +51,16 @@ export function ClientSidebar({
           </div>
         </div>
 
-        {tabs.map((t) => (
-          <NavLink key={t.href} href={t.href} className={`nav-btn${pathname === t.href ? " active" : ""}`}>
-            <Icon name={TAB_ICONS[t.label] ?? "media"} />
-            {t.label}
-          </NavLink>
-        ))}
+        {tabs.map((t) =>
+          t.children ? (
+            <NavGroup key={t.href} tab={t} pathname={pathname} />
+          ) : (
+            <NavLink key={t.href} href={t.href} className={`nav-btn${pathname === t.href ? " active" : ""}`}>
+              <Icon name={TAB_ICONS[t.label] ?? "media"} />
+              {t.label}
+            </NavLink>
+          ),
+        )}
       </div>
 
       <div className="side-bottom">
@@ -74,5 +80,44 @@ export function ClientSidebar({
     {/* Fuera del <aside>: con el transform del cajón, un fixed adentro quedaría atado a él. */}
     <NavDrawerCloser />
     </>
+  );
+}
+
+// Una solapa con hijas (CRM → Tiempos de respuesta, Ciclo de venta,
+// Conversaciones): el link lleva a la solapa y la flecha despliega las hijas.
+// Arranca abierta si se está en alguna de ellas.
+function NavGroup({ tab, pathname }: { tab: ClientNavTab; pathname: string }) {
+  const children = tab.children ?? [];
+  const inside = children.some((c) => pathname === c.href);
+  const [open, setOpen] = useState(inside);
+  const shown = open || inside;
+  return (
+    <div className={`nav-group${shown ? " open" : ""}`}>
+      <div className="nav-group-row">
+        <NavLink href={tab.href} className={`nav-btn${pathname === tab.href ? " active" : ""}`}>
+          <Icon name={TAB_ICONS[tab.label] ?? "media"} />
+          {tab.label}
+        </NavLink>
+        <button
+          type="button"
+          className="nav-group-toggle"
+          aria-expanded={shown}
+          aria-label={shown ? `Cerrar ${tab.label}` : `Ver más de ${tab.label}`}
+          onClick={() => setOpen(!shown)}
+        >
+          <Icon name="chevron" size={15} strokeWidth={2} />
+        </button>
+      </div>
+      {shown && (
+        <div className="nav-group-items">
+          {children.map((c) => (
+            <NavLink key={c.href} href={c.href} className={`nav-btn nav-sub-btn${pathname === c.href ? " active" : ""}`}>
+              <Icon name={TAB_ICONS[c.label] ?? "media"} size={16} />
+              {c.label}
+            </NavLink>
+          ))}
+        </div>
+      )}
+    </div>
   );
 }

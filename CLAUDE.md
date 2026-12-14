@@ -190,9 +190,12 @@ npm run test:e2e # E2E (Playwright + axe), tests/e2e, en el 3000
   y período. Conversaciones para el cliente es solo lectura (`readOnly`: sin
   análisis con Claude, criterio ni análisis guardados) y lee los mensajes por
   `/mi-empresa/conversaciones/mensajes` (`lib/conversation-messages.ts`, compartido
-  con `/api/conversaciones`). Tiempos, Ciclo y Conversaciones necesitan
-  `docs/sql/2026-12-14-tracking-para-clientes.sql` (la cuenta del cliente lee sus
-  chats y etapas del CRM).
+  con `/api/conversaciones`). La cuenta del cliente no tiene RLS sobre los chats ni
+  las etapas del CRM: esas vistas, con `internal = false`, los leen con service_role
+  (parámetro `server` de `getChatEvents`, `getStageEvents`, `getConversations` y
+  `getConversationTalks`) con el id de su empresa ya validado por `getClientZone`.
+  En su sidebar, Tiempos, Ciclo y Conversaciones cuelgan de CRM como desplegable
+  (`clientTabs` arma `children`; sueltas si CRM está apagada).
   `Client.hiddenTabs` filtra la barra de solapas del cliente (`app/(app)/clientes/[id]/layout.tsx`, arriba del contenido; el selector de período y el engranaje de la solapa van en el encabezado, a la izquierda del tema, con `ClientPeriodBar`; el período es uno solo para todas las solapas y viaja en sus links) y
   `clientTabs()`, y cada solapa tiene un `layout.tsx` con `TeamTabGate` /
   `ClientTabGate` (`components/tab-gate.tsx`) para que no se pueda entrar por URL.
