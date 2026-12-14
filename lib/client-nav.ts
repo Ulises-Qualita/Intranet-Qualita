@@ -69,6 +69,7 @@ export const INTERNAL_OFF: readonly TabKey[] = [
   "conversaciones",
   "reuniones",
   "drive",
+  "guias",
   "reportes",
   "portal",
 ];

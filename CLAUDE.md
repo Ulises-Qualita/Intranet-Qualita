@@ -138,7 +138,7 @@ npm run test:e2e # E2E (Playwright + axe), tests/e2e, en el 3000
   páginas siguen pidiendo el área `clientes`. Solapas propias
   (`lib/client-nav.ts`, `teamNav`; ahí vive también el catálogo `CLIENT_NAV` del
   panel del equipo): sin Vista general (la entrada redirige a la primera solapa),
-  sin META, GADS, CRM, Reuniones, Repositorio, Reportes ni Calendario (`INTERNAL_OFF`;
+  sin META, GADS, CRM, Reuniones, Repositorio, Guías, Reportes ni Calendario (`INTERNAL_OFF`;
   `TeamTabGate` las redirige si se entra por URL), y con **Redes** y **Cerebros**
   (`clientes/[id]/redes` y `/cerebros`, solo para el interno; Cerebros ya tiene
   su interfaz, ver `.claude/rules/cerebros.md`). Redes sigue con el
