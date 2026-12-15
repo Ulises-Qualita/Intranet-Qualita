@@ -46,7 +46,7 @@ export async function CicloView({ c, range, internal }: { c: Client; range: Peri
   }
 
   const secrets = await prepareCrmView(c.id);
-  const [leads, events] = await Promise.all([getLeads(c.id), getStageEvents(c.id)]);
+  const [leads, events] = await Promise.all([getLeads(c.id), getStageEvents(c.id, !internal)]);
 
   const journeys = leadJourneys(leads, events ?? [], {
     wonStages: secrets?.won_stages,

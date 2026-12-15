@@ -68,7 +68,7 @@ export async function ConversacionesView({
       secrets.demo
         ? ("not_available" as const)
         : kommoChatAccess(secrets.kommo),
-      getConversations(c.id, range),
+      getConversations(c.id, range, !internal),
       internal ? getConversationCriterion(c.id) : "",
     ]);
   if (access !== "ok") {

@@ -8,7 +8,7 @@
 // cerrada se reanuda, y sus mensajes vienen por talk (Arteplac, noviembre: 2 de
 // 762 leads con dos talks). Los chats sin lead quedan agrupados por talk.
 import type { Period } from "./period";
-import { createClient, isMissingTable } from "./supabase/server";
+import { createAdminClient, createClient, isMissingTable } from "./supabase/server";
 
 export type Conversation = {
   // Lead del chat o, sin lead, "talk:<id>".
@@ -43,8 +43,8 @@ const PAGE_SIZE = 1000;
 const PARALLEL = 8;
 
 // Mensajes del período (días de Argentina), en páginas de 1000 (tope de PostgREST).
-async function readRows(clientId: string, period: Period) {
-  const supabase = await createClient();
+async function readRows(clientId: string, period: Period, server: boolean) {
+  const supabase = server ? createAdminClient() : await createClient();
   const query = () =>
     supabase
       .from("intranet_crm_chat_events")
@@ -75,8 +75,8 @@ async function readRows(clientId: string, period: Period) {
 
 // Etapa actual de cada lead, por id de Kommo. Incluye los que no cuentan como
 // oportunidad (excluded): acá se muestran todas las charlas.
-async function readStages(clientId: string) {
-  const supabase = await createClient();
+async function readStages(clientId: string, server: boolean) {
+  const supabase = server ? createAdminClient() : await createClient();
   const stages = new Map<string, string | null>();
   for (let from = 0; ; from += PAGE_SIZE) {
     const { data, error } = await supabase
@@ -95,8 +95,11 @@ async function readStages(clientId: string) {
 
 // Conversaciones con algún mensaje en el período, la más reciente primero.
 // null = falta docs/sql/2026-10-01-crm-chats.sql.
-export async function getConversations(clientId: string, period: Period): Promise<Conversation[] | null> {
-  const [rows, stages] = await Promise.all([readRows(clientId, period), readStages(clientId)]);
+// `server`: leer con service_role. Solo para la cuenta del cliente, con el id de
+// su empresa ya validado (getClientZone): ella no tiene RLS sobre los chats ni
+// las etapas (pedido 2026-12-14: las solapas de Tracking para el cliente).
+export async function getConversations(clientId: string, period: Period, server = false): Promise<Conversation[] | null> {
+  const [rows, stages] = await Promise.all([readRows(clientId, period, server), readStages(clientId, server)]);
   if (!rows) return null;
 
   const byKey = new Map<string, Conversation>();
@@ -133,8 +136,9 @@ export async function getConversations(clientId: string, period: Period): Promis
 
 // Los talks de una conversación del cliente, para leer sus mensajes: valida que
 // sean de ese cliente (con la sesión, RLS) antes de pedirlos a Kommo.
-export async function getConversationTalks(clientId: string, key: string): Promise<number[]> {
-  const supabase = await createClient();
+// `server`: como en getConversations.
+export async function getConversationTalks(clientId: string, key: string, server = false): Promise<number[]> {
+  const supabase = server ? createAdminClient() : await createClient();
   const talk = /^talk:(\d+)$/.exec(key);
   if (!talk && !/^\d+$/.test(key)) return [];
   const query = supabase.from("intranet_crm_chat_events").select("talk_id").eq("client_id", clientId);

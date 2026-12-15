@@ -42,8 +42,11 @@ const dayEnd = (isoDate: string) => `${isoDate}T23:59:59.999-03:00`;
 // Mensajes desde el inicio del período (días de Argentina) hasta TAIL_DAYS después
 // de su fin, del más viejo al más nuevo. Lee con la sesión del usuario (RLS).
 // null = la tabla todavía no existe (falta correr docs/sql/2026-10-01-crm-chats.sql).
-export async function getChatEvents(clientId: string, period: Period): Promise<ChatEvent[] | null> {
-  const supabase = await createClient();
+// `server`: leer con service_role. Solo para la cuenta del cliente, con el id de
+// su empresa ya validado (getClientZone): ella no tiene RLS sobre los chats ni
+// las etapas (pedido 2026-12-14: las solapas de Tracking para el cliente).
+export async function getChatEvents(clientId: string, period: Period, server = false): Promise<ChatEvent[] | null> {
+  const supabase = server ? createAdminClient() : await createClient();
   const from = dayStart(period.since);
   const to = new Date(Date.parse(dayEnd(period.until)) + TAIL_DAYS * 86_400_000).toISOString();
   const query = () =>
@@ -323,8 +326,9 @@ export type StageEvent = { lead_id: string; from_stage: string | null; to_stage:
 // Todos los cambios de etapa guardados del cliente, del más viejo al más nuevo
 // (lib/crm-stage-sync.ts; Arteplac tiene unos 550 por mes y se guardan 180 días).
 // null = la tabla todavía no existe (falta docs/sql/2026-10-22-crm-etapas.sql).
-export async function getStageEvents(clientId: string): Promise<StageEvent[] | null> {
-  const supabase = await createClient();
+// `server`: como en getChatEvents.
+export async function getStageEvents(clientId: string, server = false): Promise<StageEvent[] | null> {
+  const supabase = server ? createAdminClient() : await createClient();
   const rows: StageEvent[] = [];
   for (let start = 0; ; start += PAGE_SIZE) {
     const { data, error } = await supabase

@@ -8,13 +8,14 @@ import { type KommoMessage, KommoError, readKommoTalkMessages } from "./kommo";
 // equipo (/api/conversaciones) y la de la cuenta del cliente
 // (/mi-empresa/conversaciones/mensajes): cada una valida antes quién pide y de
 // qué cliente. Los talks se validan contra los chats guardados de ese cliente.
-export async function conversationMessagesResponse(clientId: string, key: string) {
+// `server`: la cuenta del cliente (lee los chats con service_role, ver getConversationTalks).
+export async function conversationMessagesResponse(clientId: string, key: string, server = false) {
   const secrets = await getCrmSecrets(clientId);
   if (secrets?.provider !== "kommo" || !secrets.kommo?.url || secrets.demo) {
     return NextResponse.json({ error: "Este cliente no tiene la Chats API de Kommo." }, { status: 400 });
   }
 
-  const talks = await getConversationTalks(clientId, key);
+  const talks = await getConversationTalks(clientId, key, server);
   if (!talks.length) return NextResponse.json({ error: "No se encontró la conversación." }, { status: 404 });
 
   try {

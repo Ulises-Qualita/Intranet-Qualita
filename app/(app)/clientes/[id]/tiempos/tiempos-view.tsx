@@ -34,7 +34,11 @@ export async function TiemposView({ c, range, internal }: { c: Client; range: Pe
     );
   }
 
-  const [events, leads, stages] = await Promise.all([getChatEvents(c.id, range), getLeads(c.id), getStageEvents(c.id)]);
+  const [events, leads, stages] = await Promise.all([
+    getChatEvents(c.id, range, !internal),
+    getLeads(c.id),
+    getStageEvents(c.id, !internal),
+  ]);
   return (
     <section className="view">
       <SyncStatus source={crmProviderLabel(secrets.provider)} at={secrets.synced_at} error={secrets.sync_error} internal={internal} />

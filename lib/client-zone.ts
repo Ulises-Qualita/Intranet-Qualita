@@ -24,7 +24,14 @@ export const CLIENT_BASE = "/mi-empresa";
 
 // Además, el equipo puede desactivar cualquiera (menos Vista general) desde
 // "Editar cliente"; esas no aparecen aunque la integración esté conectada.
-export function clientTabs(client: Client) {
+export type ClientNavTab = { href: string; label: string; children?: { href: string; label: string }[] };
+
+// Las de Tracking que salen del CRM van como desplegable de CRM (pedido
+// 2026-12-14: "deberían desprenderse de CRM, como un desplegable"). Si CRM está
+// apagada para el cliente, quedan sueltas.
+const UNDER_CRM: readonly TabKey[] = ["tiempos", "ciclo", "conversaciones"];
+
+export function clientTabs(client: Client): ClientNavTab[] {
   const tabs: { href: string; label: string; show: boolean; tab?: TabKey }[] = [
     // El portal, primero de todo (pedido).
     { href: `${CLIENT_BASE}/portal`, label: "Calendario", show: client.conn.notion, tab: "portal" },
@@ -51,7 +58,10 @@ export function clientTabs(client: Client) {
     // Arranca apagada (CLIENT_DEFAULT_OFF): el equipo la prende por cliente.
     { href: `${CLIENT_BASE}/marca`, label: "Manual de marca", show: true, tab: "marca" },
   ];
-  return tabs
-    .filter((t) => t.show && !(t.tab && isTabHidden(client.hiddenTabs, "client", t.tab)))
-    .map(({ href, label }) => ({ href, label }));
+  const visible = tabs.filter((t) => t.show && !(t.tab && isTabHidden(client.hiddenTabs, "client", t.tab)));
+  const crm = visible.some((t) => t.tab === "crm");
+  const children = visible.filter((t) => t.tab && UNDER_CRM.includes(t.tab)).map(({ href, label }) => ({ href, label }));
+  return visible
+    .filter((t) => !(crm && t.tab && UNDER_CRM.includes(t.tab)))
+    .map(({ href, label, tab }) => (tab === "crm" && children.length ? { href, label, children } : { href, label }));
 }
