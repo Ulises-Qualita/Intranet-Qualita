@@ -22,7 +22,7 @@ paths:
   base64; más pesado por la Files API, que se borra al terminar) y devuelve con
   structured outputs paleta, tipografías, logo, tono e imágenes (`BrandData` en
   `lib/brand-shared.ts`, normalizado por `normalizeBrand`). Tarea de IA `marca` en
-  `/admin/gastos` (sin esfuerzo elegido, `medium`) y consumo `marca` en
+  `/admin/modelos` (sin esfuerzo elegido, `medium`) y consumo `marca` en
   `intranet_agent_usage`. `checkGoogleFonts` marca qué familias existen en Google
   Fonts (la hoja de estilos responde 400 si no).
 - Vista (tercera versión, 2026-11-12; las dos anteriores, un documento largo y un

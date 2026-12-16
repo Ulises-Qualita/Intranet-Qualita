@@ -23,7 +23,7 @@ paths:
   prompt cacheado, estable en toda la conversación), `lib/agent/threads.ts`
   (historial en `intranet_agent_threads` / `intranet_agent_messages`, solo el texto
   de cada turno, nunca los resultados de las tools). Modelo y esfuerzo por uso
-  (agente / reportes) los elige un admin en `/admin/gastos` (fila `ai` de
+  (agente / reportes) los elige un admin en `/admin/modelos` (fila `ai` de
   `intranet_settings`; `lib/ai-models.ts` client-safe, `lib/ai-config.ts` server);
   sin elegir, `ANTHROPIC_MODEL` y si no `claude-opus-5-5`. Solo modelos con thinking
   adaptativo y `effort` (Haiku 4.5 no). El loop cachea también los mensajes
@@ -33,10 +33,18 @@ paths:
   dice. `lib/agent/usage.ts` registra tokens y costo estimado por consulta en
   `intranet_agent_usage` (precios por millón en una tabla del módulo; el costo se
   guarda ya convertido para que las filas viejas no cambien de valor), y alimenta
-  las cards de gasto de `/admin/gastos`. La misma tabla registra todo el consumo de IA,
-  separado por `kind` (`agente` | `reporte` | `analisis`, lista en `USAGE_KINDS`;
-  `docs/sql/2026-09-28-uso-por-tipo.sql`): `recordUsage(kind, …)` y `getAiUsage()`,
-  y `/admin/gastos` muestra un bloque por tipo.
+  `/admin/gastos`. La misma tabla registra todo el consumo de IA,
+  separado por `kind` (`agente` | `reporte` | `analisis`…, lista en `USAGE_KINDS`;
+  `docs/sql/2026-09-28-uso-por-tipo.sql`) con `recordUsage(kind, …)`.
+  `/admin/gastos` es un bento (pedido 2026-12-16, `gastos/spend-bento.tsx`, clases
+  `gx-*`): `getUsageHistory(12)` (`groupUsageByMonth`, meses en hora argentina)
+  da los 12 meses por caso de uso y usuario; arriba el mes elegido (KPI hero) y
+  los 12 meses, las barras por mes (tocar una elige el mes, en el cliente, sin
+  `?mes=`: el `loading.tsx` del grupo vaciaría la pantalla), el ranking por caso
+  de uso, una tarjeta por caso de uso con quién lo usó ese mes (`usersByKind`;
+  pedido: por usuario como antes, no por mes; sin "Quién gastó" general) y
+  **Esbirrillos** (solo el front: los robots con "En desarrollo", sin números
+  hasta que tengan lógica y consumo). Los modelos se eligen en `/admin/modelos`.
 - Período y criterio del agente = los de las solapas. Las tools de Meta y CRM
   reciben `mes` (YYYY-MM), `desde`/`hasta` o `dias` (`periodFrom` en
   `lib/agent/tools.ts`, con `monthPeriod`/`customPeriod`/`lastDays` de

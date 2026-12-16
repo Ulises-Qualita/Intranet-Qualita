@@ -1,5 +1,5 @@
 // Modelo y esfuerzo de Claude para cada uso de la intranet. Client-safe: lo
-// usan el panel de /admin/gastos y lib/ai-config.ts (que lee lo guardado).
+// usan el panel de /admin/modelos y lib/ai-config.ts (que lee lo guardado).
 
 // Solo modelos con thinking adaptativo y effort: todas las llamadas los usan.
 // Haiku 4.5 queda afuera porque pide budget_tokens y no acepta effort.
@@ -36,7 +36,7 @@ export const AI_TASKS = [
   },
   {
     key: "conversaciones",
-    label: "Chat de conversaciones",
+    label: "Conversaciones",
     detail:
       "El chat de \"Analizar con agente\" en la solapa Conversaciones: cada pregunta lee todos los chats del período.",
   },

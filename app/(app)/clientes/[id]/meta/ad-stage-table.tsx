@@ -70,7 +70,7 @@ export function AdStageTable({
         <thead>
           <tr>
             <th>Anuncio</th>
-            <th className="as-right">Leads</th>
+            <th className="as-right">Leads en el CRM</th>
             {STAGE_BUCKETS.map((b) => (
               <th key={b} className="as-right">
                 {TITLES[b]}

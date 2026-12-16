@@ -94,7 +94,7 @@ export function KpiLocked({
   );
 }
 
-type ConnectKind = "meta" | "google_ads" | "crm" | "notion" | "clarity" | "drive" | "search_console";
+type ConnectKind = "meta" | "google_ads" | "crm" | "notion" | "clarity" | "drive" | "search_console" | "ga4" | "gtm";
 
 const CONNECT_COPY: Record<ConnectKind, { icon: IconName; title: string; desc: string; cta: string }> = {
   notion: {
@@ -139,6 +139,18 @@ const CONNECT_COPY: Record<ConnectKind, { icon: IconName; title: string; desc: s
     desc: "Elegí la propiedad del sitio de este cliente en la cuenta de Search Console del estudio para ver los clics y las impresiones en Google, las búsquedas que lo traen y sus páginas.",
     cta: "Elegir propiedad de Search Console",
   },
+  ga4: {
+    icon: "globe",
+    title: "Conectá Google Analytics 4",
+    desc: "Elegí la propiedad de GA4 del sitio de este cliente para ver sesiones, usuarios, canales, páginas de destino y eventos clave.",
+    cta: "Elegir propiedad de GA4",
+  },
+  gtm: {
+    icon: "grid",
+    title: "Conectá Google Tag Manager",
+    desc: "Elegí el contenedor de GTM del sitio de este cliente para ver qué etiquetas están publicadas, con qué se activan y si hay cambios sin publicar.",
+    cta: "Elegir contenedor de GTM",
+  },
 };
 
 export function ConnectState({ kind, client }: { kind: ConnectKind; client: Pick<Client, "id" | "slug" | "name" | "integrations"> }) {
@@ -173,6 +185,8 @@ const NOT_CONNECTED: Record<ConnectKind, string> = {
   clarity: "La analítica del sitio todavía no está conectada.",
   drive: "La carpeta de archivos todavía no está disponible.",
   search_console: "El seguimiento SEO todavía no está conectado.",
+  ga4: "Google Analytics todavía no está conectado.",
+  gtm: "Tag Manager todavía no está conectado.",
 };
 
 export function NotConnected({ kind }: { kind: ConnectKind }) {

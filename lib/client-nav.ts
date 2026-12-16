@@ -18,6 +18,9 @@ const CLIENT_NAV = (
     { suffix: "/meta", label: "META", area: "meta", tab: "meta" },
     // Google Ads: misma área que META (publicidad). Solo en el panel del equipo.
     { suffix: "/gads", label: "GADS", area: "meta", tab: "gads" },
+    // Analítica y etiquetas del sitio (2026-12-16). Solo en el panel del equipo.
+    { suffix: "/ga4", label: "GA4", area: "clientes", tab: "ga4" },
+    { suffix: "/gtm", label: "GTM", area: "clientes", tab: "gtm" },
     { suffix: "/crm", label: "CRM", area: "crm", tab: "crm" },
     // Sacadas del CRM (2026-12-04): cuánto tardan en contestar (solo Kommo), cuánto
     // dura una venta y cuánto pasa un lead en cada etapa, y las conversaciones
@@ -51,7 +54,7 @@ const CLIENT_NAV = (
 // como esa solapa, sin padre. Lo que no está en un grupo va suelto (Vista general,
 // Manual de marca, Redes, Cerebros).
 export const TAB_GROUPS: { key: string; label: string; suffixes: string[] }[] = [
-  { key: "tracking", label: "Tracking", suffixes: ["/meta", "/gads", "/crm", "/tiempos", "/ciclo", "/conversaciones", "/reportes"] },
+  { key: "tracking", label: "Tracking", suffixes: ["/meta", "/gads", "/ga4", "/gtm", "/crm", "/tiempos", "/ciclo", "/conversaciones", "/reportes"] },
   { key: "web", label: "Web", suffixes: ["/web", "/seo"] },
   { key: "archivos", label: "Archivos", suffixes: ["/drive", "/guias"] },
   { key: "proyecto", label: "Proyecto", suffixes: ["/reuniones", "/portal", "/tareas", "/equipo"] },

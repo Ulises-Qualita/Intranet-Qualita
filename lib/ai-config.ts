@@ -1,6 +1,6 @@
 // Qué modelo y qué esfuerzo usa cada llamada a Claude. Solo server.
 //
-// Orden: lo elegido en /admin/gastos (fila "ai" de intranet_settings) → la env
+// Orden: lo elegido en /admin/modelos (fila "ai" de intranet_settings) → la env
 // ANTHROPIC_MODEL → DEFAULT_MODEL. Se lee con la sesión del usuario: la RLS de
 // intranet_settings deja leer a cualquier miembro activo y escribir solo al admin.
 import { cache } from "react";

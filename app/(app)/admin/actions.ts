@@ -237,7 +237,7 @@ export async function saveAiConfig(config: AiConfig): Promise<ActionResult> {
     return { ok: false, error: "No se pudo guardar el modelo de IA." };
   }
 
-  revalidatePath("/admin/gastos");
+  revalidatePath("/admin/modelos");
   return { ok: true, error: null };
 }
 

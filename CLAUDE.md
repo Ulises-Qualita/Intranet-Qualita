@@ -9,7 +9,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 ## Notas para Claude Code (complementan AGENTS.md)
 
 Las notas de cada integración o solapa (Meta, Clarity, Notion, Agente, Foro, Manual de marca,
-Reuniones, Drive, Reportes, Google Ads, CRM, Portal/Hitos, SEO, Alertas) están en
+Reuniones, Drive, Reportes, Google Ads, CRM, Portal/Hitos, SEO, GA4/GTM, Alertas) están en
 `.claude/rules/*.md` y se cargan solas al tocar los archivos de esa función.
 Al documentar algo nuevo de una de ellas, agregarlo ahí y no acá.
 
@@ -106,8 +106,9 @@ npm run test:e2e # E2E (Playwright + axe), tests/e2e, en el 3000
   compartido con el otro app.
 - Administración en solapas con ruta propia, en el grupo `app/(app)/admin/(tabs)/`:
   `/admin` (Usuarios y accesos), `/admin/cuentas` (Cuentas de clientes, solo rol
-  admin), `/admin/criterio` (Criterio de pauta, ver `.claude/rules/meta.md`) y
-  `/admin/gastos`. Mismo esquema que el panel del cliente: el `layout.tsx`
+  admin), `/admin/criterio` (Criterio de pauta, ver `.claude/rules/meta.md`),
+  `/admin/gastos` (bento del gasto de IA) y `/admin/modelos` (modelo y esfuerzo de
+  cada uso de Claude). Mismo esquema que el panel del cliente: el `layout.tsx`
   del grupo dibuja el `Topbar` y la barra (`admin-tabs.tsx`, con las clases
   `client-tabbar` / `client-tab`), las páginas no dibujan `Topbar` y el `loading.tsx`
   usa `TabSkeleton`. `/admin/notion` queda fuera del grupo. Las acciones de cuentas
@@ -176,7 +177,8 @@ npm run test:e2e # E2E (Playwright + axe), tests/e2e, en el 3000
 - Cuenta de servicio de Google: `lib/google.ts` (token por usuario + scope) la
   comparten Calendar, Drive, Google Ads y Search Console. La delegación en
   admin.google.com tiene que tener todos los scopes: `calendar.events.readonly`,
-  `drive`, `adwords` y `webmasters.readonly` (al editarla se reemplaza la lista).
+  `drive`, `adwords`, `webmasters.readonly`, `analytics.readonly` y
+  `tagmanager.readonly` (al editarla se reemplaza la lista).
   También da la foto de perfil cuando el login de Google no la trajo (a alejo@ no se
   la manda aunque la tenga): `lib/google-photo.ts` pide `drive/v3/about` como ese
   usuario, cacheado un día; lo usan `getSession()` y `getTeam()`.

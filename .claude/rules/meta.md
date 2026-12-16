@@ -39,7 +39,7 @@ paths:
   Tope de 60 anuncios (los de más gasto + los activos). Los detalles por id se piden
   filtrando `act_…/ads|adsets|campaigns` por `id IN`: **`?ids=` lo rechaza la API
   nueva**. `lib/analysis/ai.ts`: structured outputs; tarea `analisis` en
-  `/admin/gastos` (sin esfuerzo elegido usa `high`), consumo `analisis`. Las
+  `/admin/modelos` (sin esfuerzo elegido usa `high`), consumo `analisis`. Las
   recomendaciones que apuntan a un nombre que no existe en la cuenta se descartan
   (`checkTargets`). Si hay un análisis anterior, va en el contexto
   (`analisisAnterior`) para el seguimiento. Se guarda en
@@ -83,7 +83,7 @@ paths:
   `withSales`): los leads del CRM **creados en el período** (`crmPeriod(...).leads`)
   por anuncio, con el nombre de Meta (`metaAdResolver` de `lib/data.ts`, el cruce de
   `withMetaAdNames` lead por lead), según la etapa en la que están **hoy**
-  (`lib/ad-stages.ts`, `ad-stage-table.tsx`). Columnas: Leads, Avanzó (ganada o
+  (`lib/ad-stages.ts`, `ad-stage-table.tsx`). Columnas: Leads en el CRM, Avanzó (ganada o
   etapa de `advanced_stages`), En proceso (el resto; las de `bot_stages` dicen
   "bot"), No contesta (etapa que se llama así) y Filtrados (perdida por el CRM,
   `lost_stages` o "filtrad…"), con % sobre la fila y el detalle por etapa.
@@ -99,7 +99,7 @@ paths:
   `.claude/rules/crm.md`), por el anuncio del conjunto (`submissionAd`); los de
   Meta sin anuncio van a la fila de abajo y los de Google u orgánicos no se
   cuentan. Aparece solo si el cliente tiene envíos en el período. No suma a
-  "Leads" ni a los %. Se lee con service_role (`lib/form-submissions-db.ts`)
+  "Leads en el CRM" ni a los %. Se lee con service_role (`lib/form-submissions-db.ts`)
   después de validar el cliente. No es "Meta − tabla": esa resta mezcla la
   atribución de 7 días de Meta y los envíos que cayeron en leads viejos.
 - **Nombres de clase CSS y bloqueadores de anuncios** (2026-12-10): los bloqueadores

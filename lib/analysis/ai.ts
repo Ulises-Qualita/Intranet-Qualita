@@ -114,7 +114,7 @@ export async function analyzeWithClaude(
     max_tokens: 32000,
     system: systemFor(platform),
     thinking: { type: "adaptive" },
-    // Sin esfuerzo elegido en /admin/gastos, alto: es un análisis, no un chat.
+    // Sin esfuerzo elegido en /admin/modelos, alto: es un análisis, no un chat.
     output_config: { effort: ai.effort ?? "high", format: { type: "json_schema", schema: schemaFor(platform) } },
     messages: [
       {

@@ -26,6 +26,8 @@ import {
 } from "@/lib/portal";
 import { MEETINGS_TAG } from "@/lib/calendar";
 import { GSC_TAG, listGscSites, searchConsoleErrorMessage } from "@/lib/search-console";
+import { GA4_TAG, ga4ErrorMessage, isGa4Property, listGa4Properties } from "@/lib/ga4";
+import { GTM_TAG, gtmErrorMessage, isGtmPath, listGtmContainers } from "@/lib/gtm";
 import { BILLING_GOAL_MAX, parseBillingGoals } from "@/lib/billing-goals";
 import { KommoError, kommoAccount, normalizeKommoUrl } from "@/lib/kommo";
 import { normalizeOdooUrl, odooLogin } from "@/lib/odoo";
@@ -448,6 +450,37 @@ export async function connectSearchConsoleSite(clientId: string, siteUrl: string
     connected_at: now,
     updated_at: now,
   });
+}
+
+// Vincula el cliente con su propiedad de GA4 (solapa GA4). Se valida que esté
+// entre las que ve el usuario del estudio.
+export async function connectGa4Property(clientId: string, property: string): Promise<FormState> {
+  if (!(await canManageClient(clientId))) return NO_ACCESS;
+  if (!isGa4Property(property)) return { ok: false, error: "Elegí una propiedad de GA4." };
+  try {
+    revalidateTag(GA4_TAG, { expire: 0 });
+    if (!(await listGa4Properties()).some((p) => p.property === property))
+      return { ok: false, error: "Esa propiedad no está en la cuenta de Analytics del estudio." };
+  } catch (e) {
+    return { ok: false, error: ga4ErrorMessage(e) };
+  }
+  const now = new Date().toISOString();
+  return writeIntegration(clientId, "ga4", { connected: true, account_ref: property, connected_at: now, updated_at: now });
+}
+
+// Vincula el cliente con su contenedor de GTM (solapa GTM). La lista sale de lo
+// guardado (la API de GTM tiene poca cuota): no se descarta antes de validar.
+export async function connectGtmContainer(clientId: string, path: string): Promise<FormState> {
+  if (!(await canManageClient(clientId))) return NO_ACCESS;
+  if (!isGtmPath(path)) return { ok: false, error: "Elegí un contenedor de GTM." };
+  try {
+    if (!(await listGtmContainers()).some((c) => c.path === path))
+      return { ok: false, error: "Ese contenedor no está en la cuenta de Tag Manager del estudio." };
+  } catch (e) {
+    return { ok: false, error: gtmErrorMessage(e) };
+  }
+  const now = new Date().toISOString();
+  return writeIntegration(clientId, "gtm", { connected: true, account_ref: path, connected_at: now, updated_at: now });
 }
 
 // Elige (o quita, con null) la carpeta de la solapa Guías. Tiene que estar dentro
@@ -906,6 +939,21 @@ export async function removeBanner(clientId: string): Promise<FormState> {
 export async function refreshSearchConsole(): Promise<FormState> {
   if (!(await getAreaSession("clientes"))) return NO_ACCESS;
   revalidateTag(GSC_TAG, { expire: 0 });
+  revalidatePath("/", "layout");
+  return { ok: true, error: null };
+}
+
+// Descartan lo guardado de GA4 / GTM y lo vuelven a leer.
+export async function refreshGa4(): Promise<FormState> {
+  if (!(await getAreaSession("clientes"))) return NO_ACCESS;
+  revalidateTag(GA4_TAG, { expire: 0 });
+  revalidatePath("/", "layout");
+  return { ok: true, error: null };
+}
+
+export async function refreshGtm(): Promise<FormState> {
+  if (!(await getAreaSession("clientes"))) return NO_ACCESS;
+  revalidateTag(GTM_TAG, { expire: 0 });
   revalidatePath("/", "layout");
   return { ok: true, error: null };
 }

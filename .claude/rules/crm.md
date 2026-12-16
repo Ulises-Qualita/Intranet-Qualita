@@ -161,7 +161,7 @@ paths:
   el nombre del lead, clickeable: abre esa conversación en el Inbox (`RichText`
   del agente con `refs`). Canal de cada conversación como antes (abajo); las de
   etapas excluidas o "equipo interno"/"proveedor" van marcadas "No es un cliente".
-  Modelo y esfuerzo: tarea `conversaciones` en `/admin/gastos`; consumo
+  Modelo y esfuerzo: tarea `conversaciones` en `/admin/modelos`; consumo
   `conversaciones` (una fila por pregunta). `fallbacks: "default"`.
   **Por dónde llegan** (pedido 2026-12-10, 4 canales): lo calcula el código, no
   Claude (`lib/conversation-channels.ts`): el primer mensaje del cliente con el

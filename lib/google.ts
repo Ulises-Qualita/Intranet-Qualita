@@ -4,7 +4,8 @@
 // super admin autoriza su client ID y los scopes en admin.google.com → Seguridad
 // → Controles de API → Delegación de todo el dominio. Hoy: Calendar (lectura, en
 // lib/calendar.ts), Drive (lectura y subida, en lib/drive.ts), Google Ads
-// (lib/google-ads.ts) y Search Console (lectura, lib/search-console.ts). Los scopes de esa
+// (lib/google-ads.ts), Search Console (lectura, lib/search-console.ts), Analytics y Tag
+// Manager (lectura, lib/ga4.ts y lib/gtm.ts). Los scopes de esa
 // entrada se reemplazan al editarla: hay que dejar todos los que se usan.
 import { createSign } from "node:crypto";
 

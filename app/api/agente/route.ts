@@ -59,7 +59,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "Tu cuenta todavía no tiene ningún área habilitada." }, { status: 403 });
   }
 
-  // Modelo y esfuerzo: los elige un admin en /admin/gastos.
+  // Modelo y esfuerzo: los elige un admin en /admin/modelos.
   const [clients, ai] = await Promise.all([getClients().catch(() => []), aiChoice("agente")]);
   const system = systemPrompt({
     userName: session.user.name,

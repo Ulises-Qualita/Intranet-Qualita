@@ -6,29 +6,10 @@
 // la organización. Sirve para saber qué gasta la intranet y quién la usa.
 import type Anthropic from "@anthropic-ai/sdk";
 import { createClient, isMissingTable } from "../supabase/server";
+import { type KindTotals, type UsageHistory, type UsageKind, type UsageMonth, type UserTotals, USAGE_KINDS } from "./usage-kinds";
 
-// Tipos de uso, en el orden en que se muestran en /admin. Coincide con el check
-// de intranet_agent_usage.kind (docs/sql/2026-09-28-uso-por-tipo.sql).
-export const USAGE_KINDS = [
-  { kind: "agente", title: "Agente Q", unit: ["consulta", "consultas"], empty: "Todavía nadie usó Agente Q en este período." },
-  { kind: "reporte", title: "Reportes", unit: ["reporte", "reportes"], empty: "Todavía no se generaron reportes en este período." },
-  {
-    kind: "analisis",
-    title: "Análisis de campañas",
-    unit: ["análisis", "análisis"],
-    empty: "Todavía no se generaron análisis de campañas en este período.",
-  },
-  { kind: "marca", title: "Manuales de marca", unit: ["manual", "manuales"], empty: "Todavía no se leyeron manuales de marca en este período." },
-  { kind: "cerebro", title: "Cerebros", unit: ["reunión", "reuniones"], empty: "Todavía no se interpretaron reuniones en este período." },
-  {
-    kind: "conversaciones",
-    title: "Chat de conversaciones",
-    unit: ["pregunta", "preguntas"],
-    empty: "Todavía no se le preguntó a Claude sobre conversaciones en este período.",
-  },
-] as const;
-
-export type UsageKind = (typeof USAGE_KINDS)[number]["kind"];
+export { USAGE_KINDS };
+export type { KindTotals, UsageHistory, UsageKind, UsageMonth, UserTotals };
 
 // Sin la columna kind: 42703 si responde Postgres, PGRST204 si PostgREST no la tiene en su cache.
 const missingColumn = (error: { code?: string } | null) => error?.code === "42703" || error?.code === "PGRST204";
@@ -231,4 +212,103 @@ export async function getAiUsage(days = 30): Promise<AiUsage> {
       return { kind, total: section.total, porUsuario: [...section.users.values()].sort((a, b) => b.costUsd - a.costUsd) };
     }),
   };
+}
+
+// ---------- Historial por mes (Administración → Gastos) ----------
+
+const zeroKind = (): KindTotals => ({ costUsd: 0, usos: 0 });
+const arMonth = (iso: string) => new Date(Date.parse(iso) - 3 * 3_600_000).toISOString().slice(0, 7);
+
+// Los últimos `months` meses calendario (el actual incluido), en hora argentina.
+export function lastMonths(months: number, now = new Date()): string[] {
+  const [y, m] = arMonth(now.toISOString()).split("-").map(Number);
+  return Array.from({ length: months }, (_, i) => {
+    const d = new Date(Date.UTC(y, m - 1 - (months - 1 - i), 1));
+    return d.toISOString().slice(0, 7);
+  });
+}
+
+// Agrupa filas de consumo por mes, tipo y usuario. Puro (lo prueba el unitario).
+export function groupUsageByMonth(
+  rows: { kind?: string | null; user_id: string; cost_usd: string | number; created_at: string }[],
+  months: string[],
+): UsageHistory {
+  const byMonth = new Map<string, Omit<UsageMonth, "usersByKind"> & { users: Map<string, UserTotals> }>(
+    months.map((month) => [
+      month,
+      {
+        month,
+        total: zeroKind(),
+        byKind: Object.fromEntries(USAGE_KINDS.map(({ kind }) => [kind, zeroKind()])) as Record<UsageKind, KindTotals>,
+        users: new Map(),
+      },
+    ]),
+  );
+  const total = zeroKind();
+  for (const row of rows) {
+    const m = byMonth.get(arMonth(row.created_at));
+    if (!m) continue;
+    const cost = Number(row.cost_usd) || 0;
+    const kind = (USAGE_KINDS.some((k) => k.kind === row.kind) ? row.kind : "agente") as UsageKind;
+    for (const t of [total, m.total, m.byKind[kind]]) {
+      t.costUsd += cost;
+      t.usos += 1;
+    }
+    const key = `${kind}|${row.user_id}`;
+    const user = m.users.get(key) ?? { userId: row.user_id, ...zeroKind() };
+    user.costUsd += cost;
+    user.usos += 1;
+    m.users.set(key, user);
+  }
+  return {
+    months: months.map((month) => {
+      const { users, ...m } = byMonth.get(month)!;
+      const usersByKind = Object.fromEntries(
+        USAGE_KINDS.map(({ kind }) => [
+          kind,
+          [...users.entries()]
+            .filter(([key]) => key.startsWith(`${kind}|`))
+            .map(([, u]) => u)
+            .sort((a, b) => b.costUsd - a.costUsd),
+        ]),
+      ) as Record<UsageKind, UserTotals[]>;
+      return { ...m, usersByKind };
+    }),
+    total,
+    sinTabla: false,
+    sinTipo: false,
+  };
+}
+
+// Consumo de los últimos `months` meses, de a páginas (una fila por uso).
+export async function getUsageHistory(months = 12): Promise<UsageHistory> {
+  const list = lastMonths(months);
+  const desde = new Date(`${list[0]}-01T00:00:00-03:00`).toISOString();
+  const supabase = await createClient();
+  type Row = { kind?: string | null; user_id: string; cost_usd: string | number; created_at: string };
+  const rows: Row[] = [];
+  let sinTipo = false;
+  const PAGE = 1000;
+  for (let page = 0; ; page++) {
+    const read = (columns: string) =>
+      supabase
+        .from("intranet_agent_usage")
+        .select(columns)
+        .gte("created_at", desde)
+        .order("created_at")
+        .range(page * PAGE, page * PAGE + PAGE - 1)
+        .returns<Row[]>();
+    let { data, error } = await read(sinTipo ? "user_id, cost_usd, created_at" : "kind, user_id, cost_usd, created_at");
+    if (missingColumn(error)) {
+      sinTipo = true;
+      ({ data, error } = await read("user_id, cost_usd, created_at"));
+    }
+    if (error) {
+      if (isMissingTable(error)) return { ...groupUsageByMonth([], list), sinTabla: true };
+      throw error;
+    }
+    rows.push(...(data ?? []));
+    if (!data || data.length < PAGE) break;
+  }
+  return { ...groupUsageByMonth(rows, list), sinTipo };
 }

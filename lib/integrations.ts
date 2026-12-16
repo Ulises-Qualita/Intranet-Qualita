@@ -56,6 +56,22 @@ export const INTEGRATIONS = [
     placeholder: "",
     help: "Propiedad del sitio del cliente en la cuenta de Search Console del estudio, de donde salen los clics, las búsquedas y las páginas de la solapa SEO.",
   },
+  {
+    value: "ga4",
+    label: "GA4",
+    title: "Google Analytics 4",
+    refLabel: "Propiedad de GA4",
+    placeholder: "",
+    help: "Propiedad de Google Analytics 4 del sitio del cliente, de donde salen las sesiones, los canales y los eventos clave de la solapa GA4.",
+  },
+  {
+    value: "gtm",
+    label: "GTM",
+    title: "Google Tag Manager",
+    refLabel: "Contenedor de GTM",
+    placeholder: "",
+    help: "Contenedor de Google Tag Manager del sitio del cliente: sus etiquetas, activadores y variables se ven en la solapa GTM.",
+  },
 ] as const;
 
 export type Integration = (typeof INTEGRATIONS)[number]["value"];
@@ -76,6 +92,8 @@ export const CONNECT_PAGES = {
   clarity: { path: "web/conectar", manualError: "Clarity se conecta cargando el token de exportación del proyecto." },
   drive: { path: "drive/conectar", manualError: "Drive se conecta eligiendo la carpeta del cliente." },
   search_console: { path: "seo/conectar", manualError: "Search Console se conecta eligiendo la propiedad de la lista." },
+  ga4: { path: "ga4/conectar", manualError: "GA4 se conecta eligiendo la propiedad de la lista." },
+  gtm: { path: "gtm/conectar", manualError: "GTM se conecta eligiendo el contenedor de la lista." },
 } as const;
 
 export const hasConnectPage = (provider: Integration): provider is keyof typeof CONNECT_PAGES => provider in CONNECT_PAGES;
