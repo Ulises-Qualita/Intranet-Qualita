@@ -128,3 +128,17 @@ it("isMetaSubmission y la columna No envió WhatsApp de la tabla", () => {
   expect(rows.map((r) => [r.name, r.leads, r.unsent])).toEqual([["ATP_COC_A01_D03_V01_WEB09", 0, 2]]);
   expect(unidentified?.unsent).toBe(1);
 });
+
+it("leadAdsFromSubmissions no toca leads creados antes del envío (más de 15 min)", () => {
+  const subs = [
+    sub({ crm_lead_id: "viejo", utm_term: "9000009", submitted_at: "2026-12-05T15:00:00Z" }),
+    sub({ crm_lead_id: "antes", utm_term: "9000009", submitted_at: "2026-12-05T15:00:00Z" }),
+    sub({ crm_lead_id: "nuevo", utm_term: "9000009", submitted_at: "2026-12-05T15:00:00Z" }),
+  ];
+  const created = new Map([
+    ["viejo", "2026-10-01T12:00:00Z"],
+    ["antes", "2026-12-05T14:52:00Z"],
+    ["nuevo", "2026-12-05T15:01:00Z"],
+  ]);
+  expect([...leadAdsFromSubmissions(subs, ads, created).keys()]).toEqual(["antes", "nuevo"]);
+});

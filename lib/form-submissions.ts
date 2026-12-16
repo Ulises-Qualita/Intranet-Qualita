@@ -136,13 +136,26 @@ export const submissionAd = (sub: FormSubmission, ads: Map<string, MetaAdInfo[]>
 const META_SOURCE = /^(ig|fb|meta|facebook|instagram|an|msg|th)$/i;
 export const isMetaSubmission = (sub: Pick<FormSubmission, "utm_source">) => META_SOURCE.test(sub.utm_source?.trim() ?? "");
 
+// Margen para un lead creado poco antes del envío: la persona escribió por
+// WhatsApp y después completó el formulario.
+export const LEAD_BEFORE_SUBMISSION_MS = 15 * 60_000;
+
 // Anuncio corregido por lead (external_id → nombre de Meta), para el sync del
 // CRM. Solo los resueltos por el conjunto; con varios envíos del mismo lead,
-// el último (n8n deja el anuncio del último).
-export function leadAdsFromSubmissions(subs: FormSubmission[], ads: Map<string, MetaAdInfo[]>): Map<string, string> {
+// el último (n8n deja el anuncio del último). Con `createdAt` (external_id →
+// creación del lead), solo leads nacidos con el envío (o hasta 15 min antes): un
+// cliente viejo que vuelve a completar el formulario no cambia el anuncio de su
+// lead de hace meses.
+export function leadAdsFromSubmissions(
+  subs: FormSubmission[],
+  ads: Map<string, MetaAdInfo[]>,
+  createdAt?: Map<string, string>,
+): Map<string, string> {
   const out = new Map<string, string>();
   for (const sub of [...subs].sort((a, b) => a.submitted_at.localeCompare(b.submitted_at))) {
     if (!sub.crm_lead_id) continue;
+    const created = createdAt?.get(sub.crm_lead_id);
+    if (created && Date.parse(created) < Date.parse(sub.submitted_at) - LEAD_BEFORE_SUBMISSION_MS) continue;
     const ad = adFromAdset(sub, ads);
     if (ad) out.set(sub.crm_lead_id, ad);
   }

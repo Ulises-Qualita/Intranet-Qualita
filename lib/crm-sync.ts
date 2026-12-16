@@ -290,11 +290,11 @@ async function syncSales(
 
 // Lead → anuncio de Meta por los envíos del formulario de los últimos 180 días
 // (lib/form-submissions.ts). Sin envíos (o sin las tablas), vacío.
-async function formLeadAds(clientId: string): Promise<Map<string, string>> {
+async function formLeadAds(clientId: string, createdAt: Map<string, string>): Promise<Map<string, string>> {
   const since = shiftDate(todayISO(), 180);
   const subs = await getFormSubmissions(clientId, { sinceIso: `${since}T00:00:00-03:00` });
   if (!subs.some((s) => s.crm_lead_id && s.utm_term)) return new Map();
-  return leadAdsFromSubmissions(subs, await getMetaAdsets(clientId, shiftDate(since, 30)));
+  return leadAdsFromSubmissions(subs, await getMetaAdsets(clientId, shiftDate(since, 30)), createdAt);
 }
 
 // Nombre del anuncio del lead con los alias del cliente aplicados (ad_aliases).
@@ -408,7 +408,7 @@ export async function syncCrmClient(clientId: string): Promise<CrmSyncResult> {
     // Anuncio de cada lead según el conjunto del envío del formulario (n8n): Meta
     // manda el nombre que el anuncio tenía al duplicarse. Es un extra: si falla,
     // queda el del CRM.
-    const formAds = await formLeadAds(clientId).catch((e) => {
+    const formAds = await formLeadAds(clientId, new Map(leads.map((l) => [l.externalId, l.createdAt]))).catch((e) => {
       console.error("[crm] envíos del formulario", clientId, e instanceof Error ? e.message : e);
       return new Map<string, string>();
     });

@@ -279,7 +279,9 @@ paths:
      (lo guarda el sync de Meta) con `adFromAdset`: el anuncio del conjunto que
      se llama como el que llegó (sin "- Copia"), si no el único con entrega ese
      día, si no el único del conjunto. Orden: `ad_overrides` > envíos > CRM con
-     `ad_aliases`.
+     `ad_aliases`. Solo a leads creados después del envío o hasta 15 min antes
+     (`LEAD_BEFORE_SUBMISSION_MS`): un cliente viejo que vuelve a completar el
+     formulario no cambia el anuncio de su lead original.
   2. "No envió WhatsApp" en la tabla de la solapa META (ver `.claude/rules/meta.md`).
   Arteplac: cargado el export de n8n del 2 al 15/12/2026. Pendiente: un envío
   sin lead donde la persona escribió después de los 150 s que espera n8n queda
