@@ -87,6 +87,15 @@ paths:
   sin `done`/`error` se avisa que la respuesta se cortó. El server separa con un
   párrafo el texto de cada vuelta del loop (antes quedaba pegado) y no rompe si el
   navegador se desconectó.
+- Ventanita del chat (pedido 2026-12-15: "se rompe el layout, se corta el texto"):
+  `.agent-body` lleva `overflow-wrap: anywhere` (los nombres de anuncios tipo
+  `ATP_COC_A01_D07_…` no tienen dónde cortar y salían del panel, que tiene
+  `overflow: hidden`); el panel tiene **alto fijo** (`height`, no `max-height`) para
+  no crecer a saltos mientras llega la respuesta; el scroll sigue la respuesta
+  según si se estaba abajo **antes** de que creciera (`stick`, actualizado en
+  `onScroll`; medirlo después dejaba el final cortado bajo el campo cuando llegaba
+  un bloque largo). `RichText` muestra una tabla de markdown como lista
+  ("**primera celda**: título valor · …"), `---` como línea y saca el `>` de las citas.
 - Arranque con cliente y período (pedido 2026-12-11: "que antes de la primera
   pregunta te haga elegir en unas pills sobre qué cliente y qué período"): en una
   conversación nueva, `ScopePicker` (`agent-conversation.tsx`) muestra pills con

@@ -22,8 +22,9 @@ export function AgentChat({ userName, options }: { userName: string; options: Ag
     return () => window.removeEventListener("keydown", onKey);
   }, [open]);
 
-  // En la pantalla del agente la burbuja sobraría: taparía el mismo chat.
-  if (pathname === "/agente") return null;
+  // En la pantalla del agente la burbuja sobraría: taparía el mismo chat. En
+  // Esbirrillos tampoco va (pedido 2026-12-15): ahí el chat es con los esbirros.
+  if (pathname === "/agente" || pathname.startsWith("/esbirrillos")) return null;
 
   return (
     <>

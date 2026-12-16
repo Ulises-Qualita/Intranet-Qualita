@@ -139,6 +139,17 @@ const PATHS = {
     </>
   ),
   bolt: <path d="M13 2L3 14h8l-1 8 10-12h-8l1-8z" />,
+  // Esbirrillos: cabeza de robot con antena, ojos, boca y orejas.
+  robot: (
+    <>
+      <rect x="4" y="8" width="16" height="12" rx="3.5" />
+      <path d="M12 8V4.8" />
+      <circle cx="12" cy="3.4" r="1.4" />
+      <circle cx="9" cy="13.2" r="1.3" fill="currentColor" stroke="none" />
+      <circle cx="15" cy="13.2" r="1.3" fill="currentColor" stroke="none" />
+      <path d="M10 16.8h4M2 12.5v3M22 12.5v3" />
+    </>
+  ),
   funnel: <path d="M3 4h18l-7 8v6l-4 2v-8L3 4z" />,
   chat: (
     <path d="M21 11.5a8.4 8.4 0 01-9 8.4 9 9 0 01-4-1L3 20l1.1-3.9a8.4 8.4 0 01-1-4A8.5 8.5 0 0112 3a8.4 8.4 0 019 8.5z" />

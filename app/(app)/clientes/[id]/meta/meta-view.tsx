@@ -13,6 +13,7 @@ import {
   getMetaDaily,
   getMetaFirstDate,
   type MetaDaily,
+  metaAdResolver,
   soldAdsOutsidePeriod,
   topMetaVideos,
   withMetaAdNames,
@@ -24,6 +25,11 @@ import { AnalysisBar } from "@/components/analysis/analysis-bar";
 import { featureEnabled } from "@/lib/features";
 import { prepareMetaView } from "@/lib/meta-sync";
 import { CampaignTable } from "./campaign-table";
+import { AdStageTable } from "./ad-stage-table";
+import { leadsByAdStage } from "@/lib/ad-stages";
+import { getCrmSecrets } from "@/lib/crm-sync";
+import { isMetaSubmission, type MetaAdInfo, submissionAd } from "@/lib/form-submissions";
+import { getFormSubmissions, getMetaAdsets } from "@/lib/form-submissions-db";
 
 // Métricas de META de un cliente. La usan el equipo (/clientes/[slug]/meta) y la
 // cuenta del propio cliente (/mi-empresa/meta): quien la llama ya validó el
@@ -69,13 +75,22 @@ export async function MetaView({
   // Videos con mejor rendimiento: las ventas salen del CRM, así que entran solo si
   // el cliente tiene CRM y el usuario puede verlo; si no, van solo por CPL.
   const withSales = c.conn.crm && seesCrm;
-  const [daily, campaigns, before, firstDate, leads] = await Promise.all([
+  const [daily, campaigns, before, firstDate, leads, crmSecrets, submissions] = await Promise.all([
     getMetaDaily(c.id, range),
     getMetaCampaigns(c.id, range),
     getMetaDaily(c.id, previous),
     getMetaFirstDate(c.id),
     withSales ? getLeads(c.id) : null,
+    withSales ? getCrmSecrets(c.id) : null,
+    // Envíos del formulario que manda n8n ("No envió WhatsApp"). Es un extra.
+    withSales ? getFormSubmissions(c.id, range).catch(() => []) : [],
   ]);
+  // Los que no llegaron a ser lead, con su anuncio por el conjunto (utm_term).
+  const unsentSubs = submissions.filter((s) => !s.crm_lead_id);
+  const adsets = unsentSubs.some((s) => s.utm_term)
+    ? await getMetaAdsets(c.id, shiftDate(range.since, 30)).catch(() => new Map<string, MetaAdInfo[]>())
+    : new Map<string, MetaAdInfo[]>();
+  const unsent = unsentSubs.map((s) => ({ ad: submissionAd(s, adsets), meta: isMetaSubmission(s) }));
   // Ventas por anuncio del período (por fecha de venta), con el nombre corto del
   // CRM pasado al de Meta, igual que en la solapa CRM.
   // Los anuncios con ventas del período que no gastaron en él (el lead entró antes)
@@ -87,6 +102,16 @@ export async function MetaView({
       }))
     : null;
   const top = topMetaVideos(campaigns, crm?.ads ?? null, 3, crm?.past ?? []);
+  // Leads creados en el período por anuncio, según la etapa del CRM en la que están
+  // hoy. Pide el CRM (como las ventas de los videos); sin él queda el gasto diario.
+  const byStage = leads
+    ? leadsByAdStage(
+        crmPeriod(leads, range).leads,
+        metaAdResolver([...campaigns.flatMap((cp) => cp.ads), ...(crm?.past ?? [])]),
+        crmSecrets,
+        unsent,
+      )
+    : null;
 
   const totals = (rows: MetaDaily[]) => {
     const sum = (key: "spend" | "leads" | "impressions" | "clicks") => rows.reduce((acc, d) => acc + d[key], 0);
@@ -214,7 +239,15 @@ export async function MetaView({
           )}
         </Card>
 
-        {daily.length > 0 && (
+        {byStage ? (
+          <Card title="Leads por anuncio y etapa" hint={`leads creados ${periodPhrase(range)} · etapa actual en el CRM`}>
+            {byStage.rows.length || byStage.unidentified ? (
+              <AdStageTable rows={byStage.rows} unidentified={byStage.unidentified} unsent={submissions.length > 0} />
+            ) : (
+              <EmptyState label="Sin datos">Ningún lead del CRM {periodPhrase(range)} viene de un anuncio de Meta.</EmptyState>
+            )}
+          </Card>
+        ) : daily.length > 0 && (
           <Card title="Gasto diario en anuncios" hint={period}>
             <LineChart
               id="spend"

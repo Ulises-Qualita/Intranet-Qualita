@@ -644,10 +644,11 @@ export async function setCrmWonStages(clientId: string, stages: string[], byAmou
 // guardado, así que no hace falta releer el CRM.
 export async function setCrmStageList(
   clientId: string,
-  list: "lost_stages" | "bot_stages",
+  list: "lost_stages" | "bot_stages" | "advanced_stages",
   stages: string[],
 ): Promise<FormState> {
-  if (list !== "lost_stages" && list !== "bot_stages") return { ok: false, error: "Lista desconocida." };
+  if (list !== "lost_stages" && list !== "bot_stages" && list !== "advanced_stages")
+    return { ok: false, error: "Lista desconocida." };
   if (!(await canManageClient(clientId))) return NO_ACCESS;
 
   const secrets = await getCrmSecrets(clientId);

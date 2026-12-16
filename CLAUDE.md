@@ -164,7 +164,9 @@ npm run test:e2e # E2E (Playwright + axe), tests/e2e, en el 3000
   (`docs/sql/2026-11-02-objetivo-facturacion.sql`), cargado a mano con "Editar
   objetivo" (`saveBillingGoal`). Un mes sin objetivo propio hereda el del último mes
   cargado antes (`goalFor` en `lib/billing-goals.ts`). Se compara con la facturación
-  del recorrido, con los dólares pasados a pesos al **blue** de venta (pedido 2026-11-30; las alertas siguen con el oficial; `lib/usd-rate.ts`:
+  del recorrido, con los dólares pasados a pesos al **blue** de venta (pedido 2026-11-30; las alertas siguen con el oficial),
+  **cada venta a la cotización del día en que se cerró** (pedido 2026-12-15; `convertUsdSales`: confirmación en la
+  planilla, `saleDay` en el CRM; antes era una sola, la del último día del período). `lib/usd-rate.ts`:
   dolarapi.com hoy, argentinadatos.com para el cierre de un mes pasado); con un rango
   que no es un mes calendario no se muestra.
 - Pestaña Equipo de cada cliente (`/clientes/[slug]/equipo` y `/mi-empresa/equipo`,

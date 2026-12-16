@@ -70,7 +70,9 @@ export default async function ReunionesPage() {
     <>
       <Topbar crumb="Qualita" title={title} />
       <section className="view">
-        <SyncStatus source="Google Calendar" live error={meetings.error} internal />
+        {/* Sin "Google Calendar · En vivo" (pedido 2026-12-15: el alto es para el
+            calendario); solo aparece si Google Calendar dio un error. */}
+        {meetings.error && <SyncStatus source="Google Calendar" live error={meetings.error} internal />}
         <TeamMeetings meetings={calendar} today={today} prep={prep} />
       </section>
     </>

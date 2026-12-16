@@ -36,7 +36,8 @@ paths:
     hoy. Avisa al volver a gastar.
   - Facturación: del 1 a ayer contra los mismos días del mes anterior, como Vista
     general (planilla por fecha de confirmación o ganadas del CRM por `won_at`;
-    dólares al oficial de hoy en los dos lados). Caída de 20% o más, desde el día 8,
+    dólares de cada venta al oficial del día en que se cerró, `convertUsdSales`; si falta
+    alguna cotización, ese cliente no se evalúa). Caída de 20% o más, desde el día 8,
     una vez por día mientras siga. Se saltea con `sales_off` sin planilla.
   - Creativos (Meta): anuncio activo con gasto en los últimos 2 días; en 7 días,
     CPL ≥ 2× el de su campaña (y gasto ≥ 1 CPL de la campaña) o sin leads con

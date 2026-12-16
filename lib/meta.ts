@@ -195,7 +195,13 @@ export type DailyInsight = {
   revenue: number;
 };
 
-export type AdInsight = DailyInsight & { adId: string; name: string; campaignId: string | null; campaignName: string | null };
+export type AdInsight = DailyInsight & {
+  adId: string;
+  name: string;
+  campaignId: string | null;
+  campaignName: string | null;
+  adsetId: string | null;
+};
 
 type Action = { action_type: string; value?: string };
 
@@ -211,6 +217,7 @@ type RawInsight = {
   ad_name?: string;
   campaign_id?: string;
   campaign_name?: string;
+  adset_id?: string;
 };
 
 const INSIGHT_FIELDS = "impressions,clicks,reach,spend,actions,action_values";
@@ -253,7 +260,7 @@ export async function getAdInsights(token: string, accountId: string, since: str
     {
       level: "ad",
       time_increment: "1",
-      fields: `ad_id,ad_name,campaign_id,campaign_name,${INSIGHT_FIELDS}`,
+      fields: `ad_id,ad_name,adset_id,campaign_id,campaign_name,${INSIGHT_FIELDS}`,
       time_range: timeRange(since, until),
     },
     token,
@@ -266,6 +273,7 @@ export async function getAdInsights(token: string, accountId: string, since: str
       name: r.ad_name || r.ad_id!,
       campaignId: r.campaign_id ?? null,
       campaignName: r.campaign_name ?? null,
+      adsetId: r.adset_id ?? null,
     }));
 }
 

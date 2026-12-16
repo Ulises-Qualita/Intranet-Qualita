@@ -7,6 +7,9 @@ import { randomUUID } from "node:crypto";
 import { after } from "next/server";
 import { crmExclusions, crmStatusOf, type CrmLead, type CrmProvider } from "./crm-shared";
 import { todayISO } from "./format";
+import { leadAdsFromSubmissions } from "./form-submissions";
+import { getFormSubmissions, getMetaAdsets } from "./form-submissions-db";
+import { shiftDate } from "./period";
 import { syncKommoChats } from "./crm-chat-sync";
 import { syncKommoMessages } from "./crm-message-sync";
 import { syncKommoStages, syncOdooStages } from "./crm-stage-sync";
@@ -40,6 +43,10 @@ export type CrmSecrets = {
   // confirmada. Si no pasó antes a una etapa ganada, la venta cuenta el día en
   // que se cargó el monto. Sin efecto con sales_off o con planilla.
   won_by_amount?: boolean;
+  // Los montos del CRM (Presupuesto / ticket) son en dólares: las vistas los
+  // muestran con U$D y la Vista general los pasa a pesos al blue para el objetivo.
+  // Silvana Ciucci (2026-12-15). Sin efecto con planilla (trae pesos y dólares aparte).
+  amounts_usd?: boolean;
   // Etapas que significan oportunidad perdida aunque el CRM la deje abierta (Ciclo
   // de venta y crm_tiempos_etapas del agente, vía leadJourneys). Sin elegir, las que
   // se llaman "rechazada", "perdida", "descartada" o "no califica" (DEFAULT_LOST).
@@ -47,6 +54,9 @@ export type CrmSecrets = {
   // Etapas que atiende un bot (Arteplac: Leads Entrantes, Primer contacto): el paso
   // es instantáneo y no van en la tabla por etapa del Ciclo de venta.
   bot_stages?: string[];
+  // Etapas abiertas que significan que el lead avanzó (card "Leads por anuncio y
+  // etapa" de la solapa META). Sin elegir, advancedStages() de lib/ad-stages.ts.
+  advanced_stages?: string[];
   // Las ventas no se registran en este CRM (p. ej. las llevan en Notion). Ningún
   // lead cuenta como ganado ni trae monto, y las vistas muestran las ventas como
   // pendientes en vez de 0. Con planilla de ventas no aplica: manda la planilla.
@@ -58,6 +68,11 @@ export type CrmSecrets = {
   // desde qué día el registro del CRM es completo y qué etapas no se cuentan.
   since?: string;
   excluded_stages?: string[];
+  // Solo cuentan las ventas de leads creados desde este día (YYYY-MM-DD, hora
+  // argentina): una venta de un lead anterior queda excluida (`before_start`),
+  // aunque las ventas se salven siempre de las demás exclusiones. Sin pantalla:
+  // se carga en la base. Amarante: 2026-11-01 (pedido 2026-12-15).
+  sales_since?: string;
   synced_at?: string;
   sync_error?: string | null;
   // Actividad de los chats (solo Kommo): el motivo si la última lectura falló.
@@ -80,6 +95,12 @@ export type CrmSecrets = {
   // Arteplac: desde una edición en bloque del 20/10 en Meta, los clicks en
   // ..._WEB02 llegan a la web con el nombre de "AD 1 - Testimonio Depto PH".
   ad_aliases?: { from: string; to: string; since?: string }[];
+  // Anuncio corregido por lead (external_id → nombre actual en Meta). Ganan sobre
+  // el CRM y ad_aliases. Para leads cuyo anuncio llegó con un nombre que comparten
+  // dos anuncios (Meta completa {{ad.name}} con el nombre que tenía al duplicarse),
+  // resueltos por el id del conjunto (utm_term) del envío del formulario. Arteplac:
+  // export de n8n del 2 al 15/12/2026 (WEB09 llegaba como WEB08, WEB14 como WEB11…).
+  ad_overrides?: Record<string, string>;
   // Va aparte de sync_error, como los chats: si la planilla falla se siguen
   // usando las ventas que ya estaban guardadas.
   sales_error?: string | null;
@@ -267,6 +288,15 @@ async function syncSales(
   }
 }
 
+// Lead → anuncio de Meta por los envíos del formulario de los últimos 180 días
+// (lib/form-submissions.ts). Sin envíos (o sin las tablas), vacío.
+async function formLeadAds(clientId: string): Promise<Map<string, string>> {
+  const since = shiftDate(todayISO(), 180);
+  const subs = await getFormSubmissions(clientId, { sinceIso: `${since}T00:00:00-03:00` });
+  if (!subs.some((s) => s.crm_lead_id && s.utm_term)) return new Map();
+  return leadAdsFromSubmissions(subs, await getMetaAdsets(clientId, shiftDate(since, 30)));
+}
+
 // Nombre del anuncio del lead con los alias del cliente aplicados (ad_aliases).
 function aliasAd(lead: CrmLead, aliases: CrmSecrets["ad_aliases"]) {
   const ad = lead.ad?.trim();
@@ -346,6 +376,14 @@ export async function syncCrmClient(clientId: string): Promise<CrmSyncResult> {
     // lead ganado no se excluye aunque sea de un contacto que ya estaba, repetido
     // o anterior al registro completo. Si no, la venta queda sin origen ni anuncio.
     for (const [id, status] of statuses) if (status === "won") excluded.delete(id);
+    // Salvo con sales_since: la venta de un lead creado antes de ese día no cuenta
+    // en ningún lado (vistas, agente y reportes leen los leads sin excluidos).
+    const salesStart = secrets.sales_since ? Date.parse(`${secrets.sales_since}T00:00:00-03:00`) : null;
+    if (salesStart !== null) {
+      for (const l of leads) {
+        if (statuses.get(l.externalId) === "won" && Date.parse(l.createdAt) < salesStart) excluded.set(l.externalId, "before_start");
+      }
+    }
     const counted = leads.filter((l) => !excluded.has(l.externalId));
 
     // Se conserva el id de los leads que ya estaban (el CRM manda external_id).
@@ -367,6 +405,14 @@ export async function syncCrmClient(clientId: string): Promise<CrmSyncResult> {
 
     const ids = new Map(existing.map((row) => [row.external_id, row.id]));
 
+    // Anuncio de cada lead según el conjunto del envío del formulario (n8n): Meta
+    // manda el nombre que el anuncio tenía al duplicarse. Es un extra: si falla,
+    // queda el del CRM.
+    const formAds = await formLeadAds(clientId).catch((e) => {
+      console.error("[crm] envíos del formulario", clientId, e instanceof Error ? e.message : e);
+      return new Map<string, string>();
+    });
+
     if (leads.length) {
       const rows = leads.map((l) => ({
         id: ids.get(l.externalId) ?? randomUUID(),
@@ -382,7 +428,7 @@ export async function syncCrmClient(clientId: string): Promise<CrmSyncResult> {
         // tiene, se guarda el resto en vez de perder el sync entero.
         status: statuses.get(l.externalId),
         owner: l.owner,
-        ad: aliasAd(l, secrets.ad_aliases),
+        ad: secrets.ad_overrides?.[l.externalId] ?? formAds.get(l.externalId) ?? aliasAd(l, secrets.ad_aliases),
         tags: l.tags,
         stage_changed_at: l.stageChangedAt,
         contact_created_at: l.contactCreatedAt,
@@ -432,12 +478,13 @@ export async function syncCrmClient(clientId: string): Promise<CrmSyncResult> {
       if (error) throw error;
     }
 
-    // Snapshot del día: se reemplaza el de hoy si ya existía.
+    // Snapshot del día: se reemplaza el de hoy si ya existía. Upsert y no borrar +
+    // insertar: dos syncs a la vez (el refresco en segundo plano de dos solapas)
+    // borraban los dos y el segundo insert chocaba con el unique (client_id, as_of).
     const today = todayISO();
     const cerradas = counted.filter((l) => statuses.get(l.externalId) !== "open").length;
     const ganadas = counted.filter((l) => statuses.get(l.externalId) === "won").length;
-    await db.from("intranet_crm_snapshot").delete().eq("client_id", clientId).eq("as_of", today);
-    const { error: snapshotError } = await db.from("intranet_crm_snapshot").insert({
+    const { error: snapshotError } = await db.from("intranet_crm_snapshot").upsert({
       id: randomUUID(),
       client_id: clientId,
       pipeline_value: counted
@@ -449,7 +496,7 @@ export async function syncCrmClient(clientId: string): Promise<CrmSyncResult> {
       // WhatsApp es otra integración; acá no hay dato.
       active_chats: 0,
       as_of: today,
-    });
+    }, { onConflict: "client_id,as_of" });
     if (snapshotError) throw snapshotError;
 
     // Actividad de los chats: nunca tira, así un problema ahí no pierde el sync.
@@ -468,8 +515,13 @@ export async function syncCrmClient(clientId: string): Promise<CrmSyncResult> {
         ? await syncKommoMessages(clientId, secrets.kommo, { budgetMs: MESSAGE_BUDGET_MS })
         : null;
 
+    // Sobre los secrets de ahora, no los del arranque: el sync tarda hasta un minuto
+    // y lo que se configuró mientras tanto (alias, cruces, etapas) se perdía. Si
+    // mientras tanto se desconectó el CRM, no se vuelven a guardar.
+    const current = await getCrmSecrets(clientId);
+    if (!current) return { clientId, ok: true, leads: counted.length };
     await saveCrmSecrets(clientId, {
-      ...secrets,
+      ...current,
       stage_order: stages.length ? stages : secrets.stage_order,
       synced_at: new Date().toISOString(),
       sync_error: null,
@@ -483,7 +535,8 @@ export async function syncCrmClient(clientId: string): Promise<CrmSyncResult> {
     const detail = e instanceof Error ? e.message : ((e as { message?: string })?.message ?? "");
     console.error("[crm] sync", clientId, detail || e);
     const message = detail || "No se pudo leer el CRM.";
-    await saveCrmSecrets(clientId, { ...secrets, sync_error: message }).catch(() => {});
+    const current = await getCrmSecrets(clientId).catch(() => null);
+    if (current) await saveCrmSecrets(clientId, { ...current, sync_error: message }).catch(() => {});
     return { clientId, ok: false, leads: 0, error: message };
   }
 }

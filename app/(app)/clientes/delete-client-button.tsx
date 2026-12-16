@@ -1,6 +1,7 @@
 "use client";
 
 import { useRef, useState, useTransition } from "react";
+import { ActionButton } from "@/components/actions";
 import { Icon } from "@/components/icons";
 import { deleteClient } from "./actions";
 import { Busy } from "@/components/loader";
@@ -34,9 +35,9 @@ export function DeleteClientButton({ clientId, name }: { clientId: string; name:
 
   return (
     <>
-      <button type="button" className="link-danger" onClick={open}>
+      <ActionButton icon="trash" danger onClick={open}>
         Borrar
-      </button>
+      </ActionButton>
 
       {/* <dialog> nativo: capa superior, fondo a pantalla completa, Escape y foco atrapado. */}
       <dialog

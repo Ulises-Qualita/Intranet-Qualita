@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { type CSSProperties, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Icon } from "@/components/icons";
 import { type CalMeeting, weekOf } from "@/app/(app)/clientes/[id]/reuniones/meetings-calendar";
 
@@ -12,14 +12,22 @@ import { type CalMeeting, weekOf } from "@/app/(app)/clientes/[id]/reuniones/mee
 // Las reuniones con clientes van en navy (.nd-meet) y el resto del calendario,
 // como las tareas del portal (.nd-task, lavanda).
 
-// Alto de una hora: con 72 px una reunión de 10 minutos todavía entra en una línea.
-const HOUR_PX = 72;
+// Alto de una hora: el que deja la pantalla para que el calendario entero (con
+// sus franjas) entre en el primer viewport (pedido), entre 40 y 72 px. Con 72 una
+// reunión de 10 minutos entra en una línea; con menos pasa a `tiny`. Hasta medir,
+// lo estima el CSS (--ws-hour en .ws).
+const MAX_HOUR_PX = 72;
+const MIN_HOUR_PX = 40;
+// Aire entre el final del calendario y el borde de abajo de la pantalla.
+const BOTTOM_GAP = 16;
 // Horario que se ve (pedido: de 9 a 18).
 const DAY_START = 9;
 const DAY_END = 18;
-// Alto mínimo de un bloque (una reunión de 5 minutos). Nunca se estira la
-// duración: el bloque termina en la línea de su hora de fin, como en Google.
-const MIN_PX = 9;
+// Alto mínimo de un bloque: una línea de texto. Con la hora achicada para entrar
+// en la pantalla, una de 10 minutos medía ~7 px y no se leía (pedido
+// 2026-12-15); se estira a una línea y, para no apilarse con la que sigue, el
+// reparto de columnas usa ese alto visible (las que se pisarían van lado a lado).
+const LINE_PX = 16;
 const SWIPE_PX = 50;
 const WEEKDAYS = ["lun", "mar", "mié", "jue", "vie", "sáb", "dom"];
 const TZ = "America/Argentina/Buenos_Aires";
@@ -142,7 +150,29 @@ export function WeekSchedule({
   }, [meetings, thisWeek]);
   const [monday, setMonday] = useState(thisWeek);
   const touch = useRef<{ x: number; y: number } | null>(null);
+  const body = useRef<HTMLDivElement>(null);
+  const [hourPx, setHourPx] = useState<number | null>(null);
   const now = useNow();
+
+  // Lo que queda de pantalla debajo del comienzo de la grilla de horas, menos lo
+  // que va debajo de ella (franja "Después de las 18" y el borde de la card),
+  // repartido entre las horas. Se mide contra el documento (no contra el scroll)
+  // y otra vez al cambiar de semana, porque las franjas cambian.
+  useLayoutEffect(() => {
+    const measure = () => {
+      const el = body.current;
+      if (!el) return;
+      const card = el.closest<HTMLElement>(".pt-cal") ?? el.parentElement!;
+      const b = el.getBoundingClientRect();
+      const below = card.getBoundingClientRect().bottom - b.bottom;
+      const free = window.innerHeight - (b.top + window.scrollY) - below - BOTTOM_GAP;
+      const hour = Math.floor(free / (DAY_END - DAY_START));
+      setHourPx(Math.min(MAX_HOUR_PX, Math.max(MIN_HOUR_PX, hour)));
+    };
+    measure();
+    window.addEventListener("resize", measure);
+    return () => window.removeEventListener("resize", measure);
+  }, [monday]);
 
   const go = (n: number) => {
     const next = addDays(monday, 7 * n);
@@ -179,7 +209,21 @@ export function WeekSchedule({
   const from = DAY_START;
   const to = DAY_END;
   const hours = Array.from({ length: to - from }, (_, i) => from + i);
-  const y = (minutes: number) => ((minutes - from * 60) / 60) * HOUR_PX;
+  // Posiciones en % del alto de la grilla, así siguen al alto de la hora sin
+  // recalcular; el tamaño (para `short` / `tiny`) usa el alto medido.
+  const span = (to - from) * 60;
+  const pct = (minutes: number) => ((minutes - from * 60) / span) * 100;
+  const hourSize = hourPx ?? MAX_HOUR_PX;
+  // Minutos que ocupa una línea de texto con el alto de hora actual: ninguna
+  // reunión se dibuja más corta (se estira hacia abajo, o hacia arriba si choca
+  // con las 18).
+  const lineMinutes = ((LINE_PX + 1) / hourSize) * 60;
+  const visible = (list: Timed[]): Timed[] =>
+    list.map((t) => {
+      if (t.end - t.start >= lineMinutes) return t;
+      const end = Math.min(to * 60, t.start + lineMinutes);
+      return { ...t, start: Math.min(t.start, end - lineMinutes), end };
+    });
 
   return (
     <div
@@ -216,7 +260,7 @@ export function WeekSchedule({
       </div>
 
       {/* key por semana: remonta la grilla y dispara la animación de entrada. */}
-      <div key={monday} className="ws-grid">
+      <div key={monday} className="ws-grid" style={hourPx ? ({ "--ws-hour": `${hourPx}px` } as CSSProperties) : undefined}>
         <div className="ws-row ws-head">
           <span className="ws-gutter" />
           {days.map((d, i) => (
@@ -230,10 +274,10 @@ export function WeekSchedule({
         {strip("Todo el día", allDay, "allday")}
         {strip("Antes de las 9", early, "early")}
 
-        <div className="ws-row ws-body" style={{ height: hours.length * HOUR_PX }}>
+        <div ref={body} className="ws-row ws-body" style={{ height: `calc(var(--ws-hour) * ${hours.length})` }}>
           <div className="ws-gutter ws-hours" aria-hidden>
             {hours.map((h) => (
-              <span key={h} style={{ top: (h - from) * HOUR_PX }}>
+              <span key={h} style={{ top: `calc(var(--ws-hour) * ${h - from})` }}>
                 {`${String(h).padStart(2, "0")}:00`}
               </span>
             ))}
@@ -242,20 +286,20 @@ export function WeekSchedule({
             <div
               key={d}
               className={["ws-col", d === today && "today", d < today && "past"].filter(Boolean).join(" ")}
-              style={{ backgroundSize: `100% ${HOUR_PX}px` }}
+              style={{ backgroundSize: "100% var(--ws-hour)" }}
             >
-              {placeDay(timed[i]).map(({ m, start, end, col, cols }) => {
-                // Alto exacto de lo que dura, menos un px de aire abajo para que dos
-                // seguidas (10:50–11:00 y 11:00–12:00) no se toquen.
-                const height = Math.max(y(end) - y(start) - 1, MIN_PX);
+              {placeDay(visible(timed[i])).map(({ m, start, end, col, cols }) => {
+                // Alto de lo que dura (o una línea, si es más corta), menos un px de
+                // aire abajo para que dos seguidas (10:50–11:00 y 11:00–12:00) no se toquen.
+                const px = ((end - start) / 60) * hourSize - 1;
                 return (
                   <button
                     key={m.key}
                     type="button"
-                    className={`${evClass(m)}${height < 22 ? " tiny" : height < 44 ? " short" : ""}`}
+                    className={`${evClass(m)}${px < 22 ? " tiny" : px < 44 ? " short" : ""}`}
                     style={{
-                      top: y(start) + 1,
-                      height,
+                      top: `calc(${pct(start)}% + 1px)`,
+                      height: `max(${LINE_PX}px, calc(${pct(end) - pct(start)}% - 1px))`,
                       left: `calc(${(col / cols) * 100}% + 4px)`,
                       width: `calc(${100 / cols}% - 8px)`,
                     }}
@@ -274,7 +318,7 @@ export function WeekSchedule({
               })}
               {/* Línea de la hora actual, solo en el día de hoy y dentro del horario visible. */}
               {now && now.day === d && now.minutes >= from * 60 && now.minutes <= to * 60 && (
-                <span className="ws-now" style={{ top: y(now.minutes) }} aria-hidden />
+                <span className="ws-now" style={{ top: `${pct(now.minutes)}%` }} aria-hidden />
               )}
             </div>
           ))}

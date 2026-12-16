@@ -3,8 +3,9 @@ import { NextResponse, type NextRequest } from "next/server";
 import { isStaffClaims } from "@/lib/auth-shared";
 
 // /api/cron/ no lleva sesión de usuario: lo llama el cron de Vercel y cada ruta
-// valida por su cuenta el header con CRON_SECRET.
-const PUBLIC_PATHS = ["/login", "/auth/", "/api/cron/"];
+// valida por su cuenta el header con CRON_SECRET. /api/webhooks/, igual: lo
+// llaman servicios externos (n8n) con su propio secreto.
+const PUBLIC_PATHS = ["/login", "/auth/", "/api/cron/", "/api/webhooks/"];
 
 // Zona de las cuentas de clientes (mail + contraseña). Todo lo demás es del equipo.
 const CLIENT_ZONE = "/mi-empresa";

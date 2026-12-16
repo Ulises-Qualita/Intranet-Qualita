@@ -65,24 +65,29 @@ export async function syncMetaClient(clientId: string, accountRef: string | null
 
     // Los anuncios se guardan por día (as_of): la vista suma el período elegido.
     if (ads.length) {
-      const { error } = await db.from("intranet_meta_ads").upsert(
-        ads.map((a) => ({
-          id: randomUUID(),
-          client_id: clientId,
-          ad_external_id: a.adId,
-          name: a.name,
-          campaign_external_id: a.campaignId,
-          campaign_name: a.campaignName,
-          status: statuses.get(a.adId) === "activo" ? "activo" : "pausado",
-          spend: a.spend,
-          leads: a.leads,
-          clicks: a.clicks,
-          impressions: a.impressions,
-          revenue: a.revenue,
-          as_of: a.date,
-        })),
-        { onConflict: "client_id,ad_external_id,as_of" },
-      );
+      const rows = ads.map((a) => ({
+        id: randomUUID(),
+        client_id: clientId,
+        ad_external_id: a.adId,
+        name: a.name,
+        campaign_external_id: a.campaignId,
+        campaign_name: a.campaignName,
+        // El conjunto, para el cruce con los envíos del formulario (lib/form-submissions.ts).
+        adset_external_id: a.adsetId,
+        status: statuses.get(a.adId) === "activo" ? "activo" : "pausado",
+        spend: a.spend,
+        leads: a.leads,
+        clicks: a.clicks,
+        impressions: a.impressions,
+        revenue: a.revenue,
+        as_of: a.date,
+      }));
+      const upsert = (batch: Record<string, unknown>[]) =>
+        db.from("intranet_meta_ads").upsert(batch, { onConflict: "client_id,ad_external_id,as_of" });
+      let { error } = await upsert(rows);
+      // Sin la columna (docs/sql/2026-12-16-envios-formulario.sql) se guarda el resto.
+      if (error?.code === "42703" || error?.code === "PGRST204")
+        ({ error } = await upsert(rows.map(({ adset_external_id: _adset, ...rest }) => rest)));
       if (error) throw error;
     }
 

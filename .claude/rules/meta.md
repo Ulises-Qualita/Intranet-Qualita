@@ -78,6 +78,30 @@ paths:
   del período (por la variante final, WEB02/RTG02) y lo suma a los videos y al cruce
   de nombres, con gasto, leads e impresiones en 0. Caso: Arteplac, lead 26323592,
   venta del 3/12 por `..._PTOMADERO_RTG02`, sin gasto desde el 17/11.
+- **Leads por anuncio y etapa** (solapa META, al final; pedido 2026-12-15, reemplazó
+  a "Gasto diario en anuncios", que queda solo si no hay CRM o quien mira no lo ve,
+  `withSales`): los leads del CRM **creados en el período** (`crmPeriod(...).leads`)
+  por anuncio, con el nombre de Meta (`metaAdResolver` de `lib/data.ts`, el cruce de
+  `withMetaAdNames` lead por lead), según la etapa en la que están **hoy**
+  (`lib/ad-stages.ts`, `ad-stage-table.tsx`). Columnas: Leads, Avanzó (ganada o
+  etapa de `advanced_stages`), En proceso (el resto; las de `bot_stages` dicen
+  "bot"), No contesta (etapa que se llama así) y Filtrados (perdida por el CRM,
+  `lost_stages` o "filtrad…"), con % sobre la fila y el detalle por etapa.
+  `advanced_stages` se elige en `/crm/conectar` → "Leads por anuncio"; sin elegir,
+  desde la primera etapa que se llama como un avance (reunión, cotiz…, seguimiento,
+  calificado, presentación, propuesta) hasta el final, sin pérdidas ni internas.
+  Un anuncio del CRM que no está entre los de Meta del período va igual, marcado
+  "Sin entrega en Meta en el período" (se apagó antes, o el nombre no es de Meta),
+  salvo que el lead venga de Google. Los leads de origen Meta sin anuncio (o con
+  `{{ad.name}}`, el parámetro de la URL sin completar) van en una fila aparte abajo. Clases `as-*` (no `ad-*`, ver abajo).
+  Columna **"No envió WhatsApp"** (2026-12-16): envíos del formulario del período
+  sin lead en el CRM (`intranet_form_submissions` con `crm_lead_id` null, ver
+  `.claude/rules/crm.md`), por el anuncio del conjunto (`submissionAd`); los de
+  Meta sin anuncio van a la fila de abajo y los de Google u orgánicos no se
+  cuentan. Aparece solo si el cliente tiene envíos en el período. No suma a
+  "Leads" ni a los %. Se lee con service_role (`lib/form-submissions-db.ts`)
+  después de validar el cliente. No es "Meta − tabla": esa resta mezcla la
+  atribución de 7 días de Meta y los envíos que cayeron en leads viejos.
 - **Nombres de clase CSS y bloqueadores de anuncios** (2026-12-10): los bloqueadores
   (listas tipo EasyList) ocultan con `display: none` clases como `ad-row` y `ads-card`.
   Pasó en producción: las campañas "no se abrían" porque las filas de anuncios estaban

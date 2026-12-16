@@ -11,7 +11,7 @@ type Metric = [label: string, value: string];
 function metrics(v: VideoPerformance, showWon: boolean): Metric[] {
   const ctr = orDash(safeDiv(v.clicks * 100, v.impressions), (x) => percent(x));
   // Siempre, también en $0. Con planilla de ventas, la parte en dólares va aparte.
-  const billed: Metric = ["Facturado", [money(v.ticketTotal), v.usdTotal ? dollars(v.usdTotal) : null].filter(Boolean).join(" + ")];
+  const billed: Metric = ["Facturado", [v.ticketTotal || !v.usdTotal ? money(v.ticketTotal) : null, v.usdTotal ? dollars(v.usdTotal) : null].filter(Boolean).join(" + ")];
   return [
     ...(showWon ? [["Ventas", integer(v.won)] as Metric, billed] : []),
     ["Leads (Meta)", integer(v.metaLeads)],

@@ -6,7 +6,8 @@ import { Busy } from "@/components/loader";
 
 // Etapas del CRM tildables que se guardan como una lista en los secrets del CRM,
 // sin releer el CRM: las que cuentan como perdida (lost_stages) y las que atiende
-// un bot (bot_stages). Las usa el Ciclo de venta.
+// un bot (bot_stages), que usa el Ciclo de venta, y las que son un avance
+// (advanced_stages), que usa la tabla de leads por anuncio de la solapa META.
 export function StageChoice({
   clientId,
   list,
@@ -15,7 +16,7 @@ export function StageChoice({
   selected,
 }: {
   clientId: string;
-  list: "lost_stages" | "bot_stages";
+  list: "lost_stages" | "bot_stages" | "advanced_stages";
   legend: string;
   stages: string[];
   selected: string[];

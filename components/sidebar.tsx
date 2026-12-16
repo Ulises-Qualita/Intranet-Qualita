@@ -20,6 +20,8 @@ const STUDIO_NAV: { href: string; label: string; icon: IconName; area: AreaKey |
   { href: "/equipo", label: "Equipo", icon: "team", area: "equipo" },
   // Las reuniones con clientes de quien entra, de su propio calendario.
   { href: "/reuniones", label: "Reuniones", icon: "calendar", area: null },
+  // Agentes por área con el criterio de los Cerebros. Por ahora solo la interfaz.
+  { href: "/esbirrillos", label: "Esbirrillos", icon: "robot", area: null },
   { href: "/agente", label: "Agente", icon: "sparkles", area: null },
   { href: "/foro", label: "Foro", icon: "chat", area: null },
   { href: "/admin", label: "Administración", icon: "settings", area: "admin" },

@@ -931,21 +931,28 @@ function isShortNameOf(crm: string[], meta: string[]) {
 // corto que lo contiene; entre varios, el de más gasto. Los que no aparecen en
 // Meta (Google Ads, ids sueltos) quedan como estaban. Varios nombres del CRM
 // pueden caer en el mismo anuncio: se suman.
-export function withMetaAdNames(crmAds: AdStats[], metaAds: Pick<MetaAd, "name" | "spend">[]): AdStats[] {
+// El nombre de Meta de un anuncio del CRM, con el mismo criterio; null si no está.
+export function metaAdResolver(metaAds: Pick<MetaAd, "name" | "spend">[]): (crmName: string) => string | null {
   const spend = new Map<string, number>();
   for (const ad of metaAds) spend.set(ad.name.trim(), (spend.get(ad.name.trim()) ?? 0) + ad.spend);
   const meta = [...spend.keys()].map((name) => ({ name, tokens: adTokens(name) }));
-
-  const merged = new Map<string, AdStats>();
-  for (const stats of crmAds) {
-    const tokens = adTokens(stats.name);
+  return (crmName) => {
+    const tokens = adTokens(crmName);
     const exact = meta.find((m) => m.tokens.join("_") === tokens.join("_"));
     const short = exact
       ? null
       : meta
           .filter((m) => isShortNameOf(tokens, m.tokens))
           .sort((a, b) => (spend.get(b.name) ?? 0) - (spend.get(a.name) ?? 0))[0];
-    const name = (exact ?? short)?.name ?? stats.name;
+    return (exact ?? short)?.name ?? null;
+  };
+}
+
+export function withMetaAdNames(crmAds: AdStats[], metaAds: Pick<MetaAd, "name" | "spend">[]): AdStats[] {
+  const resolve = metaAdResolver(metaAds);
+  const merged = new Map<string, AdStats>();
+  for (const stats of crmAds) {
+    const name = resolve(stats.name) ?? stats.name;
     const into = merged.get(name);
     merged.set(
       name,

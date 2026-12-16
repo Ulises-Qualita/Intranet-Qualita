@@ -90,12 +90,15 @@ export function AgentConversation({
   const field = useRef<HTMLTextAreaElement>(null);
 
   // Cada respuesta que llega empuja el scroll al final, salvo que el usuario haya
-  // subido a leer algo: ahí mandar el scroll abajo sería pelearle.
+  // subido a leer algo: ahí mandar el scroll abajo sería pelearle. Si estaba abajo
+  // se decide antes de que crezca el texto (onScroll), no después: medido después,
+  // un bloque largo que llegaba de golpe lo dejaba "lejos" y el final quedaba
+  // cortado bajo el campo.
+  const stick = useRef(true);
   useEffect(() => {
     const box = scroller.current;
-    if (!box) return;
-    if (box.scrollHeight - box.scrollTop - box.clientHeight < 120) box.scrollTop = box.scrollHeight;
-  }, [messages, activity]);
+    if (box && stick.current) box.scrollTop = box.scrollHeight;
+  }, [messages, activity, error]);
 
   // Con el contexto elegido se habilita el campo: el foco va ahí para escribir
   // sin otro clic. (Antes de eso el textarea está deshabilitado y no lo toma.)
@@ -114,6 +117,8 @@ export function AgentConversation({
     if (!question.trim() || busy || needsScope) return;
     setInput("");
     setThreads(null);
+    // Al preguntar, se sigue la respuesta aunque antes se haya subido a leer.
+    stick.current = true;
     agent.send(question);
   }
 
@@ -127,6 +132,7 @@ export function AgentConversation({
 
   async function loadThread(id: string, threadTitle: string) {
     setThreads(null);
+    stick.current = true;
     await agent.loadThread(id, threadTitle);
   }
 
@@ -210,7 +216,14 @@ export function AgentConversation({
         </div>
       )}
 
-      <div className="agent-log" ref={scroller}>
+      <div
+        className="agent-log"
+        ref={scroller}
+        onScroll={(e) => {
+          const box = e.currentTarget;
+          stick.current = box.scrollHeight - box.scrollTop - box.clientHeight < 80;
+        }}
+      >
         <div className="agent-log-inner">
           {!messages.length ? (
             variant === "page" ? (

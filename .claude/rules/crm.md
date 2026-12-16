@@ -219,6 +219,14 @@ paths:
   venta y el lead siguen existiendo. Sin pantalla: se cargan en la base. Arteplac:
   `2026-5072` (Emma Dhillon, sin teléfono en la planilla) → `26054299` (contacto
   Satnam en Kommo).
+- Configuración cargada a mano en los secrets (alias, `sale_links`, etapas): el sync
+  tarda hasta un minuto y al final guardaba los secrets **leídos al arrancar**, así
+  que pisaba lo cargado mientras corría. Pasó con Arteplac: se perdieron
+  `ad_aliases`, `sale_links` y `lost_stages`; se volvieron a cargar el
+  2026-12-15. Desde ese día `syncCrmClient` relee los secrets al final y
+  solo escribe sus campos (`stage_order`, `synced_at`, errores, `sales_stats`).
+  Reconectar el CRM (`connectCrm`, Odoo y Kommo) sí borra todo: guarda solo las
+  credenciales.
 - Leads sin origen: `noSourceLabel(provider)` de `lib/crm-shared.ts`, que se pasa a
   `crmPeriod` / `salesPeriod`. En Kommo se llaman **"WhatsApp directo"** (en
   Arteplac todo entra por WhatsApp; pedido del usuario), en Odoo siguen "Sin origen".
@@ -243,6 +251,39 @@ paths:
   Segundo alias (2026-11-30, elegido por el usuario): `ATP_COC_A1_REMODELACION-FUNCIONALIDAD_CASAJULIAN_V01_WEB08`
   → `ATP_COC_P01_D02_V01_WEB08` desde 2026-10-20. WEB08 es copia del WEB07 de Casa
   Julián y WEB09 copia de WEB08: puede llevarse leads o ventas de WEB09.
+- Anuncio corregido por lead: `ad_overrides` en los secrets del CRM (`external_id`
+  → nombre actual en Meta), gana sobre el CRM y `ad_aliases`. Sin pantalla. Causa
+  (confirmada 2026-12-16 con el export de n8n y los `url_tags` de Meta): los
+  anuncios usan `ad_name={{ad.name}}`, pero Meta completa la variable con el nombre
+  que tenía el anuncio **al publicarse o duplicarse** (y lo mismo `{{adset.name}}`);
+  si después se renombra, sigue llegando el viejo. Así WEB09 llega como el WEB08
+  viejo, WEB14 como WEB11, RTG05 como RTG04 y el de RTG 04 como "…RTG03 - Copia".
+  Un alias no alcanza cuando el original y la copia corren a la vez. Lo que no
+  cambia es el id del conjunto (`utm_term`), que viaja en la URL de la página; n8n
+  no lo guarda en Kommo. Arteplac: 27 leads del 2 al 15/12/2026, resueltos con el
+  export de n8n (conjunto → su único anuncio, o el del mismo nombre sin "- Copia";
+  el conjunto de WEB02 tiene 6 anuncios pero en diciembre solo entregó WEB02, así
+  que sigue con el alias). Del 1/12 no hay export (n8n guarda ~14 días). Para
+  que no haga falta: los envíos del formulario que manda n8n (abajo) lo
+  resuelven solos desde el 2026-12-16.
+- **Envíos del formulario web** (pedido 2026-12-16, sin tocar Kommo): n8n manda
+  cada envío a `POST /api/webhooks/formulario` (`Authorization: Bearer
+  FORM_WEBHOOK_SECRET`, público en `proxy.ts` bajo `/api/webhooks/`), con el
+  slug del cliente, el id del envío, la fecha, la URL de la página con su query y
+  el id del lead que completó (o null si no lo encontró). Se guarda en
+  `intranet_form_submissions` (`docs/sql/2026-12-16-envios-formulario.sql`) **sin
+  nombre, teléfono ni mail** (`parseSubmission` de `lib/form-submissions.ts` descarta
+  todo lo demás). Dos usos:
+  1. El anuncio del lead: `syncCrmClient` resuelve el conjunto del envío
+     (`utm_term` = id del conjunto) contra `intranet_meta_ads.adset_external_id`
+     (lo guarda el sync de Meta) con `adFromAdset`: el anuncio del conjunto que
+     se llama como el que llegó (sin "- Copia"), si no el único con entrega ese
+     día, si no el único del conjunto. Orden: `ad_overrides` > envíos > CRM con
+     `ad_aliases`.
+  2. "No envió WhatsApp" en la tabla de la solapa META (ver `.claude/rules/meta.md`).
+  Arteplac: cargado el export de n8n del 2 al 15/12/2026. Pendiente: un envío
+  sin lead donde la persona escribió después de los 150 s que espera n8n queda
+  como "No envió WhatsApp" aunque el lead exista.
 - Ventas fuera del CRM: `sales_off` en los secrets del CRM (`salesOutsideCrm()` de
   `lib/crm-sync.ts`; sin efecto si hay `sales_sheet`). Se activa en
   `/clientes/[slug]/crm/conectar` → "Qué cuenta como venta ganada" → "Las ventas no
@@ -267,6 +308,23 @@ paths:
   eventos `sale_field_changed`); si eso falla, la creación. Amarante (pedido del
   usuario, 2026-12-03): ganadas = "Logrado con éxito" + todo lead con Presupuesto,
   porque solo lo cargan con la venta confirmada.
+- Ventas solo de leads nuevos: `sales_since` en los secrets del CRM (YYYY-MM-DD,
+  hora argentina; sin pantalla, se carga en la base). En `syncCrmClient`, después
+  de que las ventas se salvan de las exclusiones, un lead ganado creado antes de
+  ese día vuelve a quedar excluido (`before_start`): no cuenta en la solapa CRM,
+  Vista general, portal, agente ni reportes. Amarante: `2026-11-01` (pedido
+  2026-12-15: "solo las ventas de leads que entraron al CRM después de
+  noviembre", con noviembre incluido); eran 2 de 11 ventas (una de noviembre y
+  una de diciembre).
+- Montos del CRM en dólares: `amounts_usd` en los secrets del CRM (sin pantalla, se
+  carga en la base; sin efecto con planilla). Solo cambia cómo se muestran: el sync
+  sigue guardando el Presupuesto en `amount`. En la solapa CRM (`cash` de
+  `crm-view.tsx`: tickets, vendedores, ventas por origen, últimas oportunidades;
+  anuncios y videos con `toUsd`, que pasa `ticketTotal` a `usdTotal`) y en Vista
+  general (Facturación en U$D, sin la relación con la inversión, que es en pesos; el
+  objetivo la pasa a pesos al blue como las ventas en dólares de la planilla).
+  Agente, reportes y alertas todavía lo leen como pesos. Silvana Ciucci (pedido
+  2026-12-15: "siempre van a ser u$d").
 - Historial de etapas de Odoo: va a la misma `intranet_crm_stage_events`
   (`syncOdooStages`, de `mail.tracking.value`), completo y sin la poda de 180 días de
   Kommo. Archivar (perdida) no cambia la etapa en Odoo: se guarda como entrada a

@@ -89,6 +89,12 @@ export async function CrmView({
   // pendientes, no como 0.
   const salesOff = salesOutsideCrm(secrets);
   const salesOffNote = "Las ventas no se registran en el CRM";
+  // Montos del CRM en dólares (amounts_usd): los tickets se muestran con U$D.
+  const inUsd = !!secrets?.amounts_usd && !secrets.sales_sheet;
+  const cash = (v: number) => (inUsd ? dollars(v) : money(v));
+  // En anuncios y videos el monto en dólares va en usdTotal (ticketTotal es en pesos).
+  const toUsd = <T extends { ticketTotal: number; usdTotal: number }>(x: T): T =>
+    inUsd ? { ...x, usdTotal: x.usdTotal + x.ticketTotal, ticketTotal: 0 } : x;
   // Las oportunidades se recortan por fecha de creación y las ventas (ganadas,
   // tickets) por fecha de venta, según el selector del topbar.
   const { leads, won, tickets, ticketAvg, ticketTotal, sellers, sources, wonSources, ads: crmAds } = crmPeriod(all, range, noSource);
@@ -140,7 +146,7 @@ export async function CrmView({
   const versus = versusLabel(range);
   const antes = `Antes (${previous.label})`;
   const leadsChange = before && compare(leads.length, before.leads.length, { better: "up", format: integer, versus: antes });
-  const ticketChange = before && compare(ticketAvg, before.ticketAvg, { better: "up", format: (v) => money(v), versus: antes });
+  const ticketChange = before && compare(ticketAvg, before.ticketAvg, { better: "up", format: (v) => cash(v), versus: antes });
   const wonChange = before && compare(won, before.won, { better: "up", format: integer, versus: antes });
   // Llegaron a la etapa: de las oportunidades creadas en el período. Se compara
   // solo si el historial de etapas cubre el período anterior entero.
@@ -149,7 +155,7 @@ export async function CrmView({
     milestone && reached && before && reached.since && reached.since <= previous.since
       ? compare(reachedNow, countReached(before.leads, milestone, reached.ids), { better: "up", format: integer, versus: antes })
       : null;
-  const ticketTotalChange = before && compare(ticketTotal, before.ticketTotal, { better: "up", format: (v) => money(v), versus: antes });
+  const ticketTotalChange = before && compare(ticketTotal, before.ticketTotal, { better: "up", format: (v) => cash(v), versus: antes });
   // Mismo criterio que la solapa META: primero ventas, después CPL. Las ventas
   // entran si el CRM sabe qué leads se ganaron (won no es null).
   const showWon = won !== null && !salesOff;
@@ -283,12 +289,12 @@ export async function CrmView({
                     <Kpi
                       label="Total en tickets"
                       icon="money"
-                      value={money(ticketTotal)}
+                      value={cash(ticketTotal)}
                       sub={`${tickets} ${tickets === 1 ? "venta con ticket" : "ventas con ticket"}`}
                       change={ticketTotalChange}
                       versus={versus}
                     />
-                    <Kpi label="Ticket promedio" icon="money" value={money(ticketAvg)} sub={periodo} change={ticketChange} versus={versus} />
+                    <Kpi label="Ticket promedio" icon="money" value={cash(ticketAvg)} sub={periodo} change={ticketChange} versus={versus} />
                   </>
                 )}
               </>
@@ -382,8 +388,8 @@ export async function CrmView({
                           {!salesOff && (
                             <>
                               <td className="num">{integer(s.won)}</td>
-                              <td className="num">{s.ticketAvg === null ? "—" : money(s.ticketAvg)}</td>
-                              <td className="num">{s.ticketTotal ? money(s.ticketTotal) : "—"}</td>
+                              <td className="num">{s.ticketAvg === null ? "—" : cash(s.ticketAvg)}</td>
+                              <td className="num">{s.ticketTotal ? cash(s.ticketTotal) : "—"}</td>
                             </>
                           )}
                         </tr>
@@ -401,7 +407,7 @@ export async function CrmView({
               {ads.length === 0 ? (
                 <EmptyState label="Sin datos">Ninguna oportunidad del período tiene el anuncio cargado en el CRM.</EmptyState>
               ) : (
-                <AdsTable ads={ads} base={base} query={periodQuery(range)} showWon={!salesOff} statuses={adStatuses} />
+                <AdsTable ads={ads.map(toUsd)} base={base} query={periodQuery(range)} showWon={!salesOff} statuses={adStatuses} />
               )}
             </Card>
           </div>
@@ -455,7 +461,7 @@ export async function CrmView({
                   hint={periodo}
                   rows={wonSources.map((s) => ({
                     name: s.name,
-                    detail: [`${percent(s.share, 0)} de las ventas`, s.ticketTotal ? `${money(s.ticketTotal)} facturado` : null]
+                    detail: [`${percent(s.share, 0)} de las ventas`, s.ticketTotal ? `${cash(s.ticketTotal)} facturado` : null]
                       .filter(Boolean)
                       .join(" · "),
                     value: integer(s.leads),
@@ -476,7 +482,7 @@ export async function CrmView({
                       </div>
                       {(l.amount !== null || l.amount_usd !== null) && (
                         <span className="amount">
-                          {[l.amount !== null ? money(l.amount) : null, l.amount_usd !== null ? dollars(l.amount_usd) : null]
+                          {[l.amount !== null ? cash(l.amount) : null, l.amount_usd !== null ? dollars(l.amount_usd) : null]
                             .filter(Boolean)
                             .join(" + ")}
                         </span>
@@ -501,7 +507,7 @@ export async function CrmView({
           >
             {top.videos.length ? (
               <TopVideos
-                videos={top.videos}
+                videos={top.videos.map(toUsd)}
                 showWon={showWon}
                 clientSlug={c.slug}
                 base={base}

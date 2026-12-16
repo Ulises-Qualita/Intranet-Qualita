@@ -9,6 +9,7 @@ import { integer, relativeTime, todayISO } from "@/lib/format";
 import { CrmForm } from "./crm-form";
 import { DisconnectCrmButton } from "./disconnect-button";
 import { DEFAULT_LOST } from "@/lib/crm-stages";
+import { advancedStages } from "@/lib/ad-stages";
 import { LeadBase } from "./lead-base";
 import { SalesOff } from "./sales-off";
 import { SalesSheet } from "./sales-sheet";
@@ -152,6 +153,24 @@ export default async function ConectarCrmPage({ params }: { params: Promise<{ id
               legend="Etapas que atiende un bot"
               stages={secrets.stage_order}
               selected={secrets.bot_stages ?? []}
+            />
+          </Card>
+        ) : null}
+
+        {secrets?.stage_order?.length ? (
+          <Card title="Leads por anuncio" hint="Qué etapas cuentan como avance en la solapa META" className="mt-4">
+            <p className="modal-lead">
+              La solapa META agrupa los leads de cada anuncio según la etapa en la que están: Avanzó, En proceso, No
+              contesta y Filtrados. Las ventas siempre cuentan como avance; las etapas que se llaman &quot;No
+              contesta&quot; van a No contesta y las perdidas o filtradas, a Filtrados. Tildá las demás etapas que ya
+              son un avance (reunión, cotización, seguimiento); el resto queda En proceso.
+            </p>
+            <StageChoice
+              clientId={client.id}
+              list="advanced_stages"
+              legend="Etapas que cuentan como avance"
+              stages={secrets.stage_order}
+              selected={advancedStages(secrets)}
             />
           </Card>
         ) : null}

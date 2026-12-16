@@ -1,5 +1,6 @@
-// Dólar (venta) para pasar a pesos las ventas en dólares: blue en el objetivo de
-// facturación de la Vista general, oficial en las alertas. Solo server.
+// Dólar (venta) para pasar a pesos las ventas en dólares, cada una al del día en
+// que se cerró: blue en el objetivo de facturación de la Vista general, oficial en
+// las alertas. Solo server.
 // - Hoy: dolarapi.com (se actualiza durante el día).
 // - Un día anterior: argentinadatos.com, que guarda el histórico (también fines
 //   de semana; si falta un día, se prueba con los anteriores).
@@ -53,4 +54,30 @@ export async function getUsdRate(date: string, house: UsdHouse = "oficial"): Pro
     console.error("[usd-rate]", e);
     return null;
   }
+}
+
+export type UsdSale = { date: string; usd: number };
+export type UsdConversion = {
+  // Pesos de los dólares que se pudieron convertir.
+  ars: number;
+  // Dólares convertidos y los que quedaron sin cotización.
+  converted: number;
+  missing: number;
+};
+
+// Pasa a pesos cada venta en dólares a la cotización del día en que se cerró
+// (pedido 2026-12-15), no a una sola del período. Una cotización por día distinto.
+export async function convertUsdSales(sales: UsdSale[], house: UsdHouse = "oficial"): Promise<UsdConversion> {
+  const valid = sales.filter((s) => s.usd > 0);
+  const days = [...new Set(valid.map((s) => s.date))];
+  const rates = new Map(await Promise.all(days.map(async (d) => [d, await getUsdRate(d, house)] as const)));
+  const result: UsdConversion = { ars: 0, converted: 0, missing: 0 };
+  for (const s of valid) {
+    const rate = rates.get(s.date);
+    if (rate) {
+      result.ars += s.usd * rate.rate;
+      result.converted += s.usd;
+    } else result.missing += s.usd;
+  }
+  return result;
 }

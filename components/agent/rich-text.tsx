@@ -27,7 +27,16 @@ function inline(text: string, key: string, refs?: RefRenderer): ReactNode[] {
   });
 }
 
-type Block = { type: "p" | "h"; lines: string[] } | { type: "ul" | "ol"; lines: string[] };
+type Block = { type: "p" | "h" | "ul" | "ol" | "hr"; lines: string[] } | { type: "table"; lines: string[]; rows: string[][] };
+
+// Celdas de una fila de tabla de markdown ("| a | b |").
+const cells = (line: string) =>
+  line
+    .trim()
+    .replace(/^\|/, "")
+    .replace(/\|$/, "")
+    .split("|")
+    .map((c) => c.trim());
 
 // Agrupa las líneas en bloques. Las listas se cortan con la primera línea que no
 // sea un ítem, así un párrafo pegado abajo no se come dentro de la lista.
@@ -38,8 +47,21 @@ function parse(markdown: string): Block[] {
     const line = raw.trimEnd();
     const bullet = line.match(/^\s*[-*•]\s+(.*)$/);
     const numbered = line.match(/^\s*\d+[.)]\s+(.*)$/);
-    const heading = line.match(/^#{1,4}\s+(.*)$/);
+    const heading = line.match(/^#{1,6}\s+(.*)$/);
     const last = blocks.at(-1);
+
+    // El prompt pide no usar tablas, pero si llega una se muestra como lista (una
+    // fila por ítem): en crudo eran renglones de "| a | b |" que no entran en el panel.
+    if (/^\s*\|.*\|\s*$/.test(line)) {
+      if (/^[\s|:-]+$/.test(line)) continue; // la fila separadora |---|---|
+      if (last?.type === "table") last.rows.push(cells(line));
+      else blocks.push({ type: "table", lines: [line], rows: [cells(line)] });
+      continue;
+    }
+    if (/^\s*([-*_])(\s*\1){2,}\s*$/.test(line)) {
+      blocks.push({ type: "hr", lines: [line] });
+      continue;
+    }
 
     if (!line.trim()) {
       // Una línea en blanco cierra el bloque abierto.
@@ -60,8 +82,9 @@ function parse(markdown: string): Block[] {
       else blocks.push({ type: "ol", lines: [numbered[1]] });
       continue;
     }
-    if (last?.type === "p" && last.lines.length) last.lines.push(line);
-    else blocks.push({ type: "p", lines: [line] });
+    const text = line.replace(/^\s*>\s?/, "");
+    if (last?.type === "p" && last.lines.length) last.lines.push(text);
+    else blocks.push({ type: "p", lines: [text] });
   }
 
   return blocks.filter((b) => b.lines.length);
@@ -73,6 +96,23 @@ export function RichText({ children, refs }: { children: string; refs?: RefRende
       {parse(children).map((block, i) => {
         if (block.type === "h") return <h4 key={i}>{inline(block.lines[0], `h${i}`, refs)}</h4>;
         if (block.type === "p") return <p key={i}>{inline(block.lines.join(" "), `p${i}`, refs)}</p>;
+        if (block.type === "hr") return <hr key={i} />;
+        if (block.type === "table") {
+          // La primera fila son los títulos: cada fila sigue como "**primera**: título valor · …".
+          const [head, ...rows] = block.rows.length > 1 ? block.rows : [[], ...block.rows];
+          return (
+            <ul key={i}>
+              {rows.map((row, j) => {
+                const [first, ...rest] = row;
+                const detail = rest
+                  .map((cell, k) => (cell && head[k + 1] ? `${head[k + 1]} ${cell}` : cell))
+                  .filter(Boolean)
+                  .join(" · ");
+                return <li key={j}>{inline(detail ? `**${first}**: ${detail}` : first, `t${i}-${j}`, refs)}</li>;
+              })}
+            </ul>
+          );
+        }
         const List = block.type === "ul" ? "ul" : "ol";
         return (
           <List key={i}>

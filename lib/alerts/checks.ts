@@ -7,7 +7,7 @@ import { compact, integer, localDate, money, percent, safeDiv, todayISO } from "
 import { monthPeriod, previousPeriod, shiftDate } from "../period";
 import { createAdminClient } from "../supabase/server";
 import { tgEscape } from "../telegram";
-import { getUsdRate } from "../usd-rate";
+import { convertUsdSales, type UsdSale } from "../usd-rate";
 import type { AlertType } from "./types";
 
 export type Check = {
@@ -178,12 +178,6 @@ export async function billingChecks(ctx: Context): Promise<Check[]> {
   const inCur = (d: string) => d >= curFrom && d <= yesterday;
   const inPrev = (d: string) => d >= prevFrom && d <= prevTo;
 
-  let rate: number | null | undefined;
-  const usdRate = async () => {
-    if (rate === undefined) rate = (await getUsdRate(today))?.rate ?? null;
-    return rate;
-  };
-
   const checks: Check[] = [];
   for (const client of ctx.clients.values()) {
     if (!ctx.connected.has(`${client.id}:crm`)) continue;
@@ -192,12 +186,14 @@ export async function billingChecks(ctx: Context): Promise<Check[]> {
     // Ventas fuera del CRM y sin planilla: no hay facturación que comparar.
     if (s.sales_off && !s.sales_sheet) continue;
 
-    const totals = { cur: { ars: 0, usd: 0 }, prev: { ars: 0, usd: 0 } };
+    // Los dólares de cada venta se pasan a pesos al oficial del día en que se cerró.
+    const totals = { cur: { ars: 0, usd: [] as UsdSale[] }, prev: { ars: 0, usd: [] as UsdSale[] } };
     const add = (d: string, ars: unknown, usd: unknown) => {
       const bucket = inCur(d) ? totals.cur : inPrev(d) ? totals.prev : null;
       if (!bucket) return;
       bucket.ars += Number(ars ?? 0) || 0;
-      bucket.usd += Number(usd ?? 0) || 0;
+      const dollars = Number(usd ?? 0) || 0;
+      if (dollars > 0) bucket.usd.push({ date: d, usd: dollars });
     };
     if (s.sales_sheet) {
       // Con planilla, la facturación sale de ahí, por fecha de confirmación.
@@ -222,11 +218,11 @@ export async function billingChecks(ctx: Context): Promise<Check[]> {
       for (const r of data ?? []) if (!r.excluded) add(localDate(r.won_at ?? r.created_at), r.amount, r.amount_usd);
     }
 
-    const usd = totals.cur.usd || totals.prev.usd ? await usdRate() : 0;
+    const [curUsd, prevUsd] = await Promise.all([convertUsdSales(totals.cur.usd), convertUsdSales(totals.prev.usd)]);
     // Con dólares y sin cotización no se puede comparar bien.
-    if (usd === null) continue;
-    const cur = totals.cur.ars + totals.cur.usd * usd;
-    const prev = totals.prev.ars + totals.prev.usd * usd;
+    if (curUsd.missing || prevUsd.missing) continue;
+    const cur = totals.cur.ars + curUsd.ars;
+    const prev = totals.prev.ars + prevUsd.ars;
     if (prev <= 0) {
       checks.push({ key: `billing:${client.id}`, type: "billing", clientId: client.id, state: "unknown", title: "" });
       continue;
@@ -242,7 +238,7 @@ export async function billingChecks(ctx: Context): Promise<Check[]> {
       title: "Baja de facturación",
       body:
         `${name(client)} facturó ${money(cur)} en ${curMonth} hasta el ${day}: <b>${Math.round(-change)}% menos</b> que ${prevMonth} a la misma altura (${money(prev)}).` +
-        (usd ? " Los dólares van pasados a pesos al oficial de hoy." : "") +
+        (curUsd.converted || prevUsd.converted ? " Los dólares van pasados a pesos al oficial del día de cada venta." : "") +
         link(client, "", "Ver Vista general"),
       repeatDaily: true,
     });

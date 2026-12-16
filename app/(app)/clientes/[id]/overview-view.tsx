@@ -11,11 +11,12 @@ import {
   getLeads,
   getMetaDaily,
   getSales,
+  saleDay,
   salesPeriod,
 } from "@/lib/data";
-import { dollars, integer, money, orDash, percent, ratio, safeDiv, shortDate, todayISO } from "@/lib/format";
+import { dollars, integer, money, orDash, percent, ratio, safeDiv, todayISO } from "@/lib/format";
 import { monthName, type Period } from "@/lib/period";
-import { getUsdRate } from "@/lib/usd-rate";
+import { convertUsdSales } from "@/lib/usd-rate";
 import { BillingGoalEditor } from "./billing-goal-editor";
 
 // Un paso del recorrido de la inversión. `value` null = falta la integración o el dato.
@@ -82,8 +83,10 @@ export async function OverviewView({
   const adsConnected = c.conn.meta || c.conn.google_ads;
   const sheet = allSales && salesPeriod(allSales, leads, range);
   const sales = sheet ? sheet.sales.length : won;
-  const billedArs = sheet ? sheet.ars.total : crm.ticketTotal;
-  const billedUsd = sheet ? sheet.usd.total : 0;
+  // Montos del CRM en dólares (amounts_usd): los tickets van como dólares.
+  const inUsd = !sheet && !!secrets?.amounts_usd;
+  const billedArs = sheet ? sheet.ars.total : inUsd ? 0 : crm.ticketTotal;
+  const billedUsd = sheet ? sheet.usd.total : inUsd ? crm.ticketTotal : 0;
   const costPer = (n: number | null, unit: string) =>
     hasAds && n ? ([money(spend / n), `por ${unit}`] as [string, string]) : null;
   const adsMissing = adsConnected ? "Sin datos sincronizados" : "Meta y Google Ads no conectados";
@@ -120,21 +123,26 @@ export async function OverviewView({
     },
     {
       label: "Facturación",
-      value: c.conn.crm && sales !== null ? money(billedArs) : null,
-      extra: billedUsd ? `+ ${dollars(billedUsd)}` : null,
+      value: c.conn.crm && sales !== null ? (inUsd ? dollars(billedUsd) : money(billedArs)) : null,
+      extra: billedUsd && !inUsd ? `+ ${dollars(billedUsd)}` : null,
       cost: hasAds && spend && billedArs ? [ratio(billedArs / spend), "la inversión, en pesos"] : null,
       missing: crmMissing,
     },
   ];
 
-  // Objetivo de facturación (solo equipo): mensual, contra todo lo facturado en el
-  // período. Las ventas en dólares se pasan a pesos al dólar blue (venta) del
-  // último día del período: el de hoy si el mes está en curso, el del cierre si ya
-  // terminó. Con un rango que no es un mes calendario no hay contra qué comparar.
-  const usd = billingGoals && range.month && billedUsd > 0 ? await getUsdRate(range.until, "blue") : null;
-  const billed = c.conn.crm && sales !== null ? billedArs + (usd ? billedUsd * usd.rate : 0) : null;
-  // Hay dólares pero no se pudo leer la cotización: se cuentan solo los pesos y se avisa.
-  const usdMissing = billedUsd > 0 && !usd;
+  // Objetivo de facturación: mensual, contra todo lo facturado en el período. Cada
+  // venta en dólares se pasa a pesos al dólar blue (venta) del día en que se cerró
+  // (confirmación en la planilla, fecha de venta en el CRM). Con un rango que no es
+  // un mes calendario no hay contra qué comparar.
+  const usdSales = sheet
+    ? sheet.sales.map((s) => ({ date: s.confirmed_on, usd: s.amount_usd ?? 0 }))
+    : inUsd
+      ? crm.sold.map((l) => ({ date: saleDay(l), usd: l.amount ?? 0 }))
+      : [];
+  const usd = billingGoals && range.month && billedUsd > 0 ? await convertUsdSales(usdSales, "blue") : null;
+  const billed = c.conn.crm && sales !== null ? billedArs + (usd?.ars ?? 0) : null;
+  // Dólares sin cotización: no se suman y se avisa.
+  const usdMissing = billedUsd > 0 && (!usd || usd.missing > 0);
   let goalCard: React.ReactNode = null;
   if (billingGoals) {
     const month = range.month ?? null;
@@ -186,10 +194,10 @@ export async function OverviewView({
                 <small>
                   {billed === null
                     ? crmMissing
-                    : usd
-                      ? `${money(billedArs)} en pesos + ${dollars(billedUsd)} convertidos`
-                      : usdMissing
-                        ? `solo pesos: ${dollars(billedUsd)} sin convertir`
+                    : usdMissing
+                      ? `${dollars(usd?.missing || billedUsd)} sin convertir`
+                      : usd
+                        ? `${billedArs ? `${money(billedArs)} en pesos + ` : ""}${dollars(billedUsd)} convertidos`
                         : sheet
                           ? "según la planilla"
                           : "según el CRM"}
@@ -213,15 +221,15 @@ export async function OverviewView({
             )}
             {billed !== null && (usd || usdMissing) && (
               <p className="goal-note">
-                {usd ? (
+                {usd && usd.converted > 0 && (
                   <>
-                    Las ventas en dólares ({dollars(billedUsd)}) se suman pasadas a pesos al dólar blue de venta
-                    del {shortDate(usd.date)}: <b>{money(usd.rate)}</b> por dólar, o sea {money(billedUsd * usd.rate)}.
-                    {month === todayISO().slice(0, 7) ? " Mientras el mes está en curso se usa la cotización de hoy." : ""}
+                    Las ventas en dólares ({dollars(usd.converted)}) se suman pasadas a pesos al dólar blue de venta
+                    del día en que se cerró cada una: <b>{money(usd.ars)}</b> (en promedio {money(usd.ars / usd.converted)} por
+                    dólar).
                   </>
-                ) : (
-                  "No se pudo leer la cotización del dólar blue: el avance cuenta solo las ventas en pesos."
                 )}
+                {usdMissing &&
+                  ` No se pudo leer la cotización del dólar blue de ${usd?.converted ? "algunos días" : "esas ventas"}: ${dollars(usd?.missing || billedUsd)} no se suman al avance.`}
               </p>
             )}
           </div>
