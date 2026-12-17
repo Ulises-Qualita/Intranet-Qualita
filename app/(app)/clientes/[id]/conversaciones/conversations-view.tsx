@@ -12,6 +12,7 @@ import {
 } from "@/lib/conversation-filters";
 import type { Conversation } from "@/lib/crm-conversations";
 import type { KommoMessage } from "@/lib/kommo";
+import type { ConversationCriterion } from "@/lib/service-confusion";
 import { ConversationChat } from "./conversation-chat";
 import { CriterionDialog } from "./conversation-dialogs";
 
@@ -94,7 +95,7 @@ export function ConversationsView({
   periodLabel: string;
   // mes=… / desde=…&hasta=…: el período de la solapa, para los links.
   periodQuery: string;
-  criterion: string;
+  criterion: ConversationCriterion;
   // Dónde se leen los mensajes de una conversación (?c=…): /api/conversaciones
   // para el equipo, /mi-empresa/conversaciones/mensajes para la cuenta del cliente.
   messagesUrl: string;
@@ -208,6 +209,7 @@ export function ConversationsView({
     chatRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
   };
 
+  const hasCriterion = Object.values(criterion).some((v) => v.trim());
   const bar = readOnly ? null : (
     <div className="conv-bar">
       <button
@@ -223,11 +225,11 @@ export function ConversationsView({
         className="act-btn"
         onClick={() => criterionRef.current?.showModal()}
       >
-        <Icon name={criterion.trim() ? "pencil" : "plus"} size={14} />
-        {criterion.trim() ? "Criterio del cliente" : "Definir criterio"}
+        <Icon name={hasCriterion ? "pencil" : "plus"} size={14} />
+        {hasCriterion ? "Criterio del cliente" : "Definir criterio"}
       </button>
       <CriterionDialog
-        key={criterion}
+        key={JSON.stringify(criterion)}
         slug={slug}
         initial={criterion}
         dialogRef={criterionRef}

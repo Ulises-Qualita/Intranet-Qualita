@@ -7,6 +7,7 @@ import { getCrmSecrets } from "@/lib/crm-sync";
 import { type Client } from "@/lib/data";
 import { type KommoChatAccess, kommoChatAccess } from "@/lib/kommo";
 import { type Period, periodPhrase, periodQuery } from "@/lib/period";
+import { EMPTY_CRITERION } from "@/lib/service-confusion";
 import { ConversationsView } from "./conversations-view";
 
 // Conversaciones (sub-solapa de Tracking): el texto de los chats de
@@ -17,7 +18,7 @@ import { ConversationsView } from "./conversations-view";
 // Recorta por período: sin loading.tsx propio (ver PERIOD_TABS en el layout).
 // Arteplac es la primera (2026-12-10); en el resto se avisa que falta activarla.
 
-const NOT_ACTIVE: Record<Exclude<KommoChatAccess, "ok">, string> = {
+export const NOT_ACTIVE: Record<Exclude<KommoChatAccess, "ok">, string> = {
   not_available:
     "Todavía no está activada la Chats API de Kommo en la cuenta de este cliente. Sin ella, Kommo no deja leer el texto de las conversaciones.",
   // "Invalid scope" no prueba que el add-on esté activo (Kommo mira el token
@@ -69,7 +70,7 @@ export async function ConversacionesView({
         ? ("not_available" as const)
         : kommoChatAccess(secrets.kommo),
       getConversations(c.id, range, !internal),
-      internal ? getConversationCriterion(c.id) : "",
+      internal ? getConversationCriterion(c.id) : EMPTY_CRITERION,
     ]);
   if (access !== "ok") {
     return (

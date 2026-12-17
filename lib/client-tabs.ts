@@ -18,6 +18,8 @@ export const CLIENT_TABS = [
   { key: "tiempos", team: "Tiempos de respuesta", client: "Tiempos de respuesta" },
   { key: "ciclo", team: "Ciclo de venta", client: "Ciclo de venta" },
   { key: "conversaciones", team: "Conversaciones", client: "Conversaciones" },
+  // Solo del equipo (2026-12-17).
+  { key: "listening", team: "Social Listening", client: null },
   { key: "web", team: "WEB", client: "WEB" },
   { key: "seo", team: "SEO", client: "SEO" },
   // Solo del equipo (2026-12-16).

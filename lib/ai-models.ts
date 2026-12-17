@@ -41,6 +41,12 @@ export const AI_TASKS = [
       "El chat de \"Analizar con agente\" en la solapa Conversaciones: cada pregunta lee todos los chats del período.",
   },
   {
+    key: "listening",
+    label: "Social Listening",
+    detail:
+      "La lectura de las consultas para la tasa de confusión de servicio. Cada lead se lee una vez. Sin esfuerzo elegido usa Bajo.",
+  },
+  {
     key: "cerebro",
     label: "Cerebros",
     detail: "La interpretación de una reunión cargada a un cerebro de área.",

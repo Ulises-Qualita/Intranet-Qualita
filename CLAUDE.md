@@ -9,7 +9,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 ## Notas para Claude Code (complementan AGENTS.md)
 
 Las notas de cada integración o solapa (Meta, Clarity, Notion, Agente, Foro, Manual de marca,
-Reuniones, Drive, Reportes, Google Ads, CRM, Portal/Hitos, SEO, GA4/GTM, Alertas) están en
+Reuniones, Drive, Reportes, Google Ads, CRM, Social Listening, Portal/Hitos, SEO, GA4/GTM, Alertas) están en
 `.claude/rules/*.md` y se cargan solas al tocar los archivos de esa función.
 Al documentar algo nuevo de una de ellas, agregarlo ahí y no acá.
 
@@ -207,7 +207,7 @@ npm run test:e2e # E2E (Playwright + axe), tests/e2e, en el 3000
   layout del cliente) y llevar ese layout.
 - Solapas padre en el panel del equipo (2026-11-26, pedido: "tengo muchas solapas"):
   `TAB_GROUPS` en `lib/client-nav.ts` junta Tracking (META, GADS, CRM, GTM, Tiempos de respuesta, Ciclo de venta,
-  Conversaciones, Reportes), Web
+  Conversaciones, Social Listening, Reportes), Web
   (WEB, SEO, GA4), Archivos (Repositorio, Guías) y Proyecto (Reuniones, Calendario, Tareas,
   Equipo); Vista general y Manual de marca van sueltas. El padre lleva a su primera
   hija y, dentro de un grupo, `ClientTabsBar` muestra una segunda fila con las hermanas

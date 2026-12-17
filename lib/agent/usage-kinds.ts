@@ -21,6 +21,7 @@ export const USAGE_KINDS = [
     unit: ["pregunta", "preguntas"],
     empty: "Todavía no se le preguntó a Claude sobre conversaciones en este período.",
   },
+  { kind: "listening", title: "Social Listening", unit: ["análisis", "análisis"], empty: "Todavía no se analizaron consultas en este período." },
 ] as const;
 
 export type UsageKind = (typeof USAGE_KINDS)[number]["kind"];

@@ -3,20 +3,27 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Busy } from "@/components/loader";
+import type { ConversationCriterion } from "@/lib/service-confusion";
 import { saveConversationCriterion } from "./actions";
 
-// Criterio del cliente para el chat con Claude: cómo trabaja la empresa y qué mirar.
+// Criterio del cliente para leer sus conversaciones: cómo trabaja la empresa y qué
+// mirar (chat con Claude), y qué servicios ofrece y cuáles no (chat y tasa de
+// confusión de Social Listening, que abre este mismo modal).
 export function CriterionDialog({
   slug,
   initial,
   dialogRef,
 }: {
   slug: string;
-  initial: string;
+  initial: ConversationCriterion;
   dialogRef: React.RefObject<HTMLDialogElement | null>;
 }) {
   const router = useRouter();
-  const [text, setText] = useState(initial);
+  const [value, setValue] = useState(initial);
+  const set =
+    (key: keyof ConversationCriterion) =>
+    (e: React.ChangeEvent<HTMLTextAreaElement>) =>
+      setValue((v) => ({ ...v, [key]: e.target.value }));
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
   const close = () => dialogRef.current?.close();
@@ -30,7 +37,7 @@ export function CriterionDialog({
         if (pending) e.preventDefault();
       }}
       onClose={() => {
-        setText(initial);
+        setValue(initial);
         setError(null);
       }}
     >
@@ -55,7 +62,7 @@ export function CriterionDialog({
             e.preventDefault();
             setError(null);
             start(async () => {
-              const res = await saveConversationCriterion(slug, text);
+              const res = await saveConversationCriterion(slug, value);
               if (!res.ok)
                 setError(res.error ?? "No se pudo guardar el criterio.");
               else {
@@ -74,14 +81,40 @@ export function CriterionDialog({
           <label>
             Criterio
             <textarea
-              value={text}
-              onChange={(e) => setText(e.target.value)}
-              rows={12}
+              value={value.text}
+              onChange={set("text")}
+              rows={8}
               maxLength={8000}
               disabled={pending}
               placeholder="Ej.: Muebles de cocina a medida. Las primeras etapas las atiende un bot; no evalúes esas respuestas. La venta se cierra en una visita al showroom, así que lo importante es si se consigue agendarla. Fijate en objeciones de precio y de plazos de entrega."
             />
           </label>
+          <label>
+            Servicios que ofrece
+            <textarea
+              value={value.services}
+              onChange={set("services")}
+              rows={4}
+              maxLength={4000}
+              disabled={pending}
+              placeholder="Ej.: Muebles a medida: cocinas, placares, vestidores y baños, con diseño, fabricación e instalación."
+            />
+          </label>
+          <label>
+            Servicios que no ofrece
+            <textarea
+              value={value.notOffered}
+              onChange={set("notOffered")}
+              rows={4}
+              maxLength={4000}
+              disabled={pending}
+              placeholder="Ej.: Albañilería, plomería, electricidad, muebles usados, reparación de muebles."
+            />
+          </label>
+          <p className="hint-text">
+            Con los servicios se calcula la tasa de confusión de Social Listening.
+            Si los cambiás, las consultas se tienen que volver a analizar.
+          </p>
           {error && <p className="form-error modal-error">{error}</p>}
           <div className="modal-actions">
             <button

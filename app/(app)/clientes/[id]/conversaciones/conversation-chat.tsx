@@ -14,6 +14,7 @@ import { Icon } from "@/components/icons";
 import { Busy, Spinner } from "@/components/loader";
 import type { ConversationRef, ConversationStep } from "@/lib/conversation-chat";
 import { type ConversationFilters, filtersLabel, hasFilters } from "@/lib/conversation-filters";
+import { readEvents } from "@/lib/sse";
 
 const STEPS: { step: ConversationStep; label: string }[] = [
   { step: "lista", label: "Armando la lista de conversaciones" },
@@ -31,38 +32,6 @@ const SUGGESTIONS = [
 type Turn = { role: "user" | "assistant"; content: string };
 type Ready = { snapshot: string; conversations: number; messages: number; refs: ConversationRef[] };
 type Phase = { state: "preparing"; step: ConversationStep | null; detail?: string } | { state: "error"; message: string } | ({ state: "ready" } & Ready);
-
-// Lee un SSE de `data: {...}` y llama a onEvent con cada uno. Devuelve si llegó
-// un evento de cierre (los dos endpoints cierran siempre con uno).
-async function readEvents<E extends { type: string }>(res: Response, onEvent: (e: E) => void, closing: E["type"][]) {
-  if (!res.ok || !res.body) throw new Error((await res.text().catch(() => "")) || "No se pudo conectar.");
-  const reader = res.body.getReader();
-  const decoder = new TextDecoder();
-  let buffer = "";
-  let closed = false;
-  const handle = (chunk: string) => {
-    const line = chunk.split("\n").find((l) => l.startsWith("data: "));
-    if (!line) return;
-    try {
-      const event = JSON.parse(line.slice(6)) as E;
-      if (closing.includes(event.type)) closed = true;
-      onEvent(event);
-    } catch {
-      // Un evento ilegible se descarta.
-    }
-  };
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    buffer += decoder.decode(value, { stream: true }).replace(/\r\n/g, "\n");
-    const chunks = buffer.split("\n\n");
-    buffer = chunks.pop() ?? "";
-    chunks.forEach(handle);
-  }
-  buffer += decoder.decode();
-  if (buffer.trim()) handle(buffer);
-  return closed;
-}
 
 export function ConversationChat({
   slug,

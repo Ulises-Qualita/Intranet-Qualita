@@ -27,6 +27,8 @@ const CLIENT_NAV = (
     { suffix: "/tiempos", label: "Tiempos de respuesta", area: "crm", tab: "tiempos" },
     { suffix: "/ciclo", label: "Ciclo de venta", area: "crm", tab: "ciclo" },
     { suffix: "/conversaciones", label: "Conversaciones", area: "crm", tab: "conversaciones" },
+    // Qué dicen los leads en los chats: tasa de confusión de servicio. Solo equipo.
+    { suffix: "/social-listening", label: "Social Listening", area: "crm", tab: "listening" },
     // Solo en el panel del equipo: la cuenta del cliente no la tiene.
     { suffix: "/reportes", label: "Reportes", area: "clientes", tab: "reportes" },
     // Sin área propia: analítica del sitio, para quien ya ve el panel del cliente.
@@ -55,7 +57,7 @@ const CLIENT_NAV = (
 // como esa solapa, sin padre. Lo que no está en un grupo va suelto (Vista general,
 // Manual de marca, Redes, Cerebros).
 export const TAB_GROUPS: { key: string; label: string; suffixes: string[] }[] = [
-  { key: "tracking", label: "Tracking", suffixes: ["/meta", "/gads", "/crm", "/gtm", "/tiempos", "/ciclo", "/conversaciones", "/reportes"] },
+  { key: "tracking", label: "Tracking", suffixes: ["/meta", "/gads", "/crm", "/gtm", "/tiempos", "/ciclo", "/conversaciones", "/social-listening", "/reportes"] },
   { key: "web", label: "Web", suffixes: ["/web", "/seo", "/ga4"] },
   { key: "archivos", label: "Archivos", suffixes: ["/drive", "/guias"] },
   { key: "proyecto", label: "Proyecto", suffixes: ["/reuniones", "/portal", "/tareas", "/equipo"] },
@@ -71,6 +73,7 @@ export const INTERNAL_OFF: readonly TabKey[] = [
   "tiempos",
   "ciclo",
   "conversaciones",
+  "listening",
   "reuniones",
   "drive",
   "guias",

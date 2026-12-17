@@ -36,6 +36,7 @@ import { type CrmSecrets, getCrmSecrets } from "./crm-sync";
 import { type Client, getLeads, type Lead } from "./data";
 import { noSourceLabel } from "./crm-shared";
 import type { Period } from "./period";
+import { type ConversationCriterion, EMPTY_CRITERION } from "./service-confusion";
 import { createClient, isMissingTable } from "./supabase/server";
 
 export class ConversationChatError extends Error {}
@@ -417,6 +418,13 @@ export async function askConversations(
   ]
     .filter(Boolean)
     .join(" · ");
+  const criterionText = [
+    criterion.text.trim(),
+    criterion.services.trim() && `Servicios que ofrece:\n${criterion.services.trim()}`,
+    criterion.notOffered.trim() && `Servicios que NO ofrece:\n${criterion.notOffered.trim()}`,
+  ]
+    .filter(Boolean)
+    .join("\n\n");
   const stages = corpus.stages.length ? `Etapas del embudo, en orden: ${corpus.stages.join(" → ")}.\n\n` : "";
   // Todo lo estable va en el sistema y se cachea en un solo punto, al final del
   // texto de las conversaciones, por 1 hora; la charla y los resultados de las
@@ -424,7 +432,7 @@ export async function askConversations(
   // TTL largo tiene que ir antes que el corto).
   const system: Anthropic.Beta.Messages.BetaTextBlockParam[] = [
     { type: "text", text: INSTRUCTIONS(client.name) },
-    ...(criterion.trim() ? [{ type: "text" as const, text: `## Criterio del cliente\n\n${criterion.trim()}` }] : []),
+    ...(criterionText ? [{ type: "text" as const, text: `## Criterio del cliente\n\n${criterionText}` }] : []),
     {
       type: "text",
       text: `## Conversaciones de ${client.name}\n\n${scope} · ${corpus.conversations} conversaciones, ${corpus.messages} mensajes.\n\n${stages}${corpus.text}`,
@@ -485,13 +493,16 @@ export async function askConversations(
 
 // ---------- Criterio ----------
 
-export async function getConversationCriterion(clientId: string) {
+export async function getConversationCriterion(clientId: string): Promise<ConversationCriterion> {
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("intranet_conversation_criteria")
-    .select("text")
+    // Todo: services y not_offered pueden no existir todavía
+    // (docs/sql/2026-12-17-social-listening.sql).
+    .select("*")
     .eq("client_id", clientId)
-    .maybeSingle<{ text: string }>();
+    .maybeSingle<{ text: string; services?: string; not_offered?: string }>();
   if (error && !isMissingTable(error)) throw error;
-  return data?.text ?? "";
+  if (!data) return EMPTY_CRITERION;
+  return { text: data.text, services: data.services ?? "", notOffered: data.not_offered ?? "" };
 }
