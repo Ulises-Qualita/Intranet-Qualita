@@ -10,10 +10,9 @@
 export const CLIENT_TABS = [
   { key: "meta", team: "META", client: "META" },
   { key: "gads", team: "GADS", client: "GADS" },
-  // Solo del equipo (2026-12-16).
-  { key: "ga4", team: "GA4", client: null },
-  { key: "gtm", team: "GTM", client: null },
   { key: "crm", team: "CRM", client: "CRM" },
+  // Solo del equipo (2026-12-16).
+  { key: "gtm", team: "GTM", client: null },
   // Sub-solapas de Tracking que salen del CRM. Para la cuenta del cliente arrancan
   // apagadas (CLIENT_DEFAULT_OFF; pedido 2026-12-14: "deben poder activarse").
   { key: "tiempos", team: "Tiempos de respuesta", client: "Tiempos de respuesta" },
@@ -21,6 +20,8 @@ export const CLIENT_TABS = [
   { key: "conversaciones", team: "Conversaciones", client: "Conversaciones" },
   { key: "web", team: "WEB", client: "WEB" },
   { key: "seo", team: "SEO", client: "SEO" },
+  // Solo del equipo (2026-12-16).
+  { key: "ga4", team: "GA4", client: null },
   { key: "reuniones", team: "Reuniones", client: "Reuniones" },
   { key: "drive", team: "Repositorio", client: "Repositorio" },
   { key: "guias", team: "Guías", client: "Guías" },

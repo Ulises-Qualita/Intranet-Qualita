@@ -206,9 +206,9 @@ npm run test:e2e # E2E (Playwright + axe), tests/e2e, en el 3000
   Una solapa nueva del cliente tiene que sumarse a `CLIENT_TABS` (y a `CLIENT_NAV` del
   layout del cliente) y llevar ese layout.
 - Solapas padre en el panel del equipo (2026-11-26, pedido: "tengo muchas solapas"):
-  `TAB_GROUPS` en `lib/client-nav.ts` junta Tracking (META, GADS, CRM, Tiempos de respuesta, Ciclo de venta,
+  `TAB_GROUPS` en `lib/client-nav.ts` junta Tracking (META, GADS, CRM, GTM, Tiempos de respuesta, Ciclo de venta,
   Conversaciones, Reportes), Web
-  (WEB, SEO), Archivos (Repositorio, Guías) y Proyecto (Reuniones, Calendario, Tareas,
+  (WEB, SEO, GA4), Archivos (Repositorio, Guías) y Proyecto (Reuniones, Calendario, Tareas,
   Equipo); Vista general y Manual de marca van sueltas. El padre lleva a su primera
   hija y, dentro de un grupo, `ClientTabsBar` muestra una segunda fila con las hermanas
   (`.client-subtabs`). Un grupo con una sola hija visible se muestra como esa solapa.

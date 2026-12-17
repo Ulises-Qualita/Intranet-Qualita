@@ -8,11 +8,12 @@ paths:
   - "docs/sql/*ga4*"
 ---
 
-# GA4 y GTM (solapas de Tracking)
+# GA4 (solapa de Web) y GTM (solapa de Tracking)
 
 - Pedido 2026-12-16: "en tracking quiero agregar 2 solapas, GTM y GA4, conectados con
   ambas plataformas". `/clientes/[slug]/ga4` y `/gtm`, área `clientes`, **solo
-  equipo** (`client: null` en `CLIENT_TABS`), dentro del grupo Tracking después de GADS.
+  equipo** (`client: null` en `CLIENT_TABS`), desde el 2026-12-17
+  (pedido) GA4 va en el grupo Web, después de SEO, y GTM en Tracking, a la derecha de CRM.
 - Conexión: cuenta de servicio de `lib/google.ts` actuando como
   `GOOGLE_ANALYTICS_USER` (ulises@; también en Vercel), scopes
   `analytics.readonly` y `tagmanager.readonly` en la delegación de admin.google.com.

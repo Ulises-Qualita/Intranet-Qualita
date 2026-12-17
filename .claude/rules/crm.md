@@ -266,6 +266,13 @@ paths:
   que sigue con el alias). Del 1/12 no hay export (n8n guarda ~14 días). Para
   que no haga falta: los envíos del formulario que manda n8n (abajo) lo
   resuelven solos desde el 2026-12-16.
+- Fecha de venta corregida por lead: `won_overrides` en los secrets del CRM
+  (`external_id` → YYYY-MM-DD), gana sobre el historial de etapas. Sin pantalla; sin
+  efecto con planilla. Cambiar solo `intranet_leads.won_at` no alcanza: el sync lo
+  vuelve a calcular. El número del proyecto está en el nombre de la oportunidad de
+  Odoo; la intranet muestra `partner_name`, que puede no tenerlo. Disegno Milano
+  (pedido 2026-12-17): `3252` (7598 Quirolo) → `2026-12-01`; en Odoo pasó a ganada
+  el 30/11.
 - **Envíos del formulario web** (pedido 2026-12-16, sin tocar Kommo): n8n manda
   cada envío a `POST /api/webhooks/formulario` (`Authorization: Bearer
   FORM_WEBHOOK_SECRET`, público en `proxy.ts` bajo `/api/webhooks/`), con el

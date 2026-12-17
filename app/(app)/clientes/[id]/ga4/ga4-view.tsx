@@ -90,7 +90,7 @@ function RowsTable({ rows, first }: { rows: Ga4Row[]; first: string }) {
   );
 }
 
-// Solapa GA4 (Tracking, solo equipo): el tráfico del sitio según Google Analytics
+// Solapa GA4 (Web, solo equipo): el tráfico del sitio según Google Analytics
 // 4 en el período del encabezado, comparado con el anterior. Sin loading.tsx.
 export async function Ga4View({ client, period }: { client: Client; period: Period }) {
   if (!ga4Configured()) {

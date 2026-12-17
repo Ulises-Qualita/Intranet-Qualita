@@ -101,6 +101,11 @@ export type CrmSecrets = {
   // resueltos por el id del conjunto (utm_term) del envío del formulario. Arteplac:
   // export de n8n del 2 al 15/12/2026 (WEB09 llegaba como WEB08, WEB14 como WEB11…).
   ad_overrides?: Record<string, string>;
+  // Fecha de venta corregida por lead (external_id → YYYY-MM-DD, hora argentina),
+  // para una venta que en el CRM pasó a ganada en otro mes que el que corresponde.
+  // Gana sobre el historial del CRM. Solo cambia la fecha: el lead tiene que estar
+  // ganado. Sin efecto con planilla (manda la confirmación). Sin pantalla.
+  won_overrides?: Record<string, string>;
   // Va aparte de sync_error, como los chats: si la planilla falla se siguen
   // usando las ventas que ya estaban guardadas.
   sales_error?: string | null;
@@ -347,8 +352,9 @@ export async function syncCrmClient(clientId: string): Promise<CrmSyncResult> {
     }
     const wonAt = (l: CrmLead) => {
       if (statuses.get(l.externalId) !== "won") return null;
-      if (!sales) return l.wonAt ?? amountWonAt.get(l.externalId) ?? null;
-      const on = sold.get(l.externalId)?.on;
+      const fixed = secrets.won_overrides?.[l.externalId];
+      if (!sales && !fixed) return l.wonAt ?? amountWonAt.get(l.externalId) ?? null;
+      const on = sales ? sold.get(l.externalId)?.on : fixed;
       // Mediodía de Argentina: el día no se corre al pasarlo a UTC y volver.
       return on ? `${on}T12:00:00-03:00` : null;
     };
