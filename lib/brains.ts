@@ -2,8 +2,7 @@ import type { IconName } from "@/components/icons";
 
 // Cerebros internos de Qualita (solapa Cerebros del panel interno): uno por área
 // del equipo. Cada uno junta el contexto y el criterio del área (documentos,
-// notas y, más adelante, grabaciones de reuniones) para después generar skills.
-// Por ahora es solo la interfaz: todavía no hay tablas ni carga real.
+// notas y reuniones, lib/brain-meetings.ts) para generar su skill.
 //
 // Los cerebros de cada cliente son otra cosa (otra sección, otras fuentes) y no
 // salen de esta lista.

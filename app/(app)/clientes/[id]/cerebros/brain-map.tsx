@@ -97,7 +97,7 @@ function bottomFiber() {
   return { path: BOTTOM.path, signal: BOTTOM.path, start: BOTTOM.start, roots: "", tips: [] as Pt[] };
 }
 
-export function BrainMap({ areas, base }: { areas: { area: BrainArea; sources: number }[]; base: string }) {
+export function BrainMap({ areas, base }: { areas: { area: BrainArea; sources: number | null }[]; base: string }) {
   const [hover, setHover] = useState<string | null>(null);
   const rows = Math.floor(areas.length / 2);
   const placed = areas.map((a, i) => {
@@ -161,15 +161,18 @@ export function BrainMap({ areas, base }: { areas: { area: BrainArea; sources: n
             <span className="brain-card-body">
               <b>{area.name}</b>
               <span>{area.description}</span>
-              <span className="brain-card-meta">
-                {sources ? (
-                  `${sources} ${sources === 1 ? "fuente" : "fuentes"}`
-                ) : (
-                  <>
-                    <i className="brain-dot" /> Sin información cargada
-                  </>
-                )}
-              </span>
+              {/* null: no se pudo leer, no se afirma nada. */}
+              {sources !== null && (
+                <span className="brain-card-meta">
+                  {sources ? (
+                    `${sources} ${sources === 1 ? "fuente" : "fuentes"}`
+                  ) : (
+                    <>
+                      <i className="brain-dot" /> Sin información cargada
+                    </>
+                  )}
+                </span>
+              )}
             </span>
             <span className="brain-card-go" aria-hidden>
               <Icon name="chevron" size={16} />

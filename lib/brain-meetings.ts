@@ -91,6 +91,21 @@ export async function getBrainMeetings(
   return (data ?? []).map(toMeeting);
 }
 
+// Cuántas fuentes guardadas tiene un área (las tarjetas del mapa), sin traerlas.
+// null si no se pudo leer: la tarjeta no dice "Sin información cargada" sin saberlo.
+export async function countBrainSources(area: string): Promise<number | null> {
+  const { count, error } = await createAdminClient()
+    .from(TABLE)
+    .select("id", { count: "exact", head: true })
+    .eq("area", area)
+    .eq("status", "guardada");
+  if (error) {
+    console.error("[cerebros] contar fuentes", area, error);
+    return null;
+  }
+  return count;
+}
+
 // Etapas del proceso de cada área (fila brain_stages de intranet_settings:
 // { [area]: BrainStage[] }). Sin fila o sin tabla, ninguna.
 export const STAGES_SETTINGS_KEY = "brain_stages";

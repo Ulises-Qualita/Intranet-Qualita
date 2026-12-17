@@ -1,13 +1,13 @@
 import { notFound } from "next/navigation";
 import { NoAccess } from "@/components/ui";
 import { getAreaSession } from "@/lib/auth";
+import { countBrainSources } from "@/lib/brain-meetings";
 import { BRAIN_AREAS } from "@/lib/brains";
 import { getClient } from "@/lib/data";
 import { BrainMap } from "./brain-map";
 
 // Solapa Cerebros del panel interno de Qualita (lib/client-nav.ts): un cerebro por
-// área del equipo (lib/brains.ts). Por ahora es la interfaz: todavía no hay tabla
-// de fuentes, así que cada área figura sin información cargada. Sin título ni
+// área del equipo (lib/brains.ts), con cuántas fuentes tiene cargadas. Sin título ni
 // resumen arriba (pedido): el mapa habla solo.
 export default async function CerebrosPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -15,9 +15,11 @@ export default async function CerebrosPage({ params }: { params: Promise<{ id: s
   if (!session) return <NoAccess />;
   if (!client?.internal) notFound();
 
+  const areas = await Promise.all(BRAIN_AREAS.map(async (area) => ({ area, sources: await countBrainSources(area.key) })));
+
   return (
     <section className="view brains-view">
-      <BrainMap areas={BRAIN_AREAS.map((area) => ({ area, sources: 0 }))} base={`/clientes/${client.slug}/cerebros`} />
+      <BrainMap areas={areas} base={`/clientes/${client.slug}/cerebros`} />
     </section>
   );
 }

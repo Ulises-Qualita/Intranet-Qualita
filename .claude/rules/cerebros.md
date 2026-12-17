@@ -229,6 +229,8 @@ paths:
   con `box-sizing: border-box`; `LEFT_ANCHOR` (432 = 27% de 1600) es su borde y
   tiene que cambiar con ese ancho. ≤ 1180 px: sin fibras, cerebro arriba y
   tarjetas en grilla.
+- Cada tarjeta del mapa dice cuántas fuentes guardadas tiene el área
+  (`countBrainSources`, 2026-12-17; antes era un 0 fijo). Si no se pudo leer, no dice nada.
 - Para revisar el dibujo sin levantar la app: renderizar `BrainMap` con jiti +
   `react-dom/server` a un HTML con `globals.css` y sacarle captura con Chrome
   headless (así se ajustó).
