@@ -11,6 +11,7 @@
 // guarda (GTM_TAG, que descarta Actualizar) y las listas se piden de a una.
 import { unstable_cache } from "next/cache";
 import { googleAccessToken, GoogleAuthError, googleConfigured } from "./google";
+import { describeTag, type MeasuredTag, type TagParam, triggerCondition } from "./measurement";
 
 const API = "https://tagmanager.googleapis.com/tagmanager/v2";
 const SCOPE = "https://www.googleapis.com/auth/tagmanager.readonly";
@@ -105,7 +106,6 @@ export const listGtmContainers = unstable_cache(fetchGtmContainers, ["gtm-contai
 
 // ---------- Contenedor ----------
 
-type Param = { key?: string; value?: string; list?: Param[]; map?: Param[] };
 type ApiTag = {
   tagId: string;
   name: string;
@@ -113,10 +113,10 @@ type ApiTag = {
   firingTriggerId?: string[];
   blockingTriggerId?: string[];
   paused?: boolean;
-  parameter?: Param[];
+  parameter?: TagParam[];
 };
-type ApiTrigger = { triggerId: string; name: string; type: string };
-type ApiVariable = { variableId: string; name: string; type: string };
+type ApiTrigger = { triggerId: string; name: string; type: string } & Parameters<typeof triggerCondition>[0];
+type ApiVariable = { variableId: string; name: string; type: string; parameter?: TagParam[] };
 type ApiVersion = {
   containerVersionId?: string;
   name?: string;
@@ -129,16 +129,8 @@ type ApiVersion = {
   client?: { name: string; type: string }[];
 };
 
-export type GtmTag = {
-  id: string;
-  name: string;
-  type: string;
-  firing: string[];
-  blocking: string[];
-  paused: boolean;
-  // IDs de medición que aparecen en la configuración (G-…, AW-…).
-  ids: string[];
-};
+// Con la plataforma a la que mide, sus IDs y el evento que manda (describeTag).
+export type GtmTag = MeasuredTag & { id: string; blocking: string[] };
 export type GtmChange = { status: string; kind: string; name: string };
 
 export type GtmReport = {
@@ -151,13 +143,12 @@ export type GtmReport = {
     at: string | null;
   } | null;
   tags: GtmTag[];
-  triggers: { id: string; name: string; type: string; tags: number }[];
+  triggers: { id: string; name: string; type: string; condition: string; tags: number }[];
   variables: { name: string; type: string }[];
   builtIns: number;
   clients: { name: string; type: string }[];
   // Cambios del espacio de trabajo sin publicar (null = no se pudieron leer).
   pending: { workspace: string; changes: GtmChange[]; conflicts: number }[] | null;
-  measurementIds: string[];
 };
 
 // Activadores integrados: no están en la lista de la versión.
@@ -166,11 +157,6 @@ const BUILT_IN_TRIGGERS: Record<string, string> = {
   "2147479572": "Inicialización de consentimiento",
   "2147479573": "Inicialización",
 };
-
-const ID_RE = /\b(?:G|AW|GT|DC)-[A-Z0-9]{4,}\b/g;
-function idsIn(params: Param[] | undefined): string[] {
-  return [...new Set(JSON.stringify(params ?? []).match(ID_RE) ?? [])];
-}
 
 const fingerprintDate = (f: string | undefined) => {
   const ms = Number(f);
@@ -212,6 +198,10 @@ export async function fetchGtmReport(path: string): Promise<GtmReport> {
   // Los integrados que no están en la lista (varían entre web y server).
   const name = (id: string) => triggerNames.get(id) ?? (Number(id) >= 2147479000 ? "Activador integrado" : `Activador ${id}`);
 
+  const constants = Object.fromEntries(
+    (version?.variable ?? []).filter((v) => v.type === "c").map((v) => [v.name, v.parameter?.find((p) => p.key === "value")?.value ?? ""]),
+  );
+
   const tags: GtmTag[] = (version?.tag ?? [])
     .map((t) => ({
       id: t.tagId,
@@ -220,7 +210,7 @@ export async function fetchGtmReport(path: string): Promise<GtmReport> {
       firing: (t.firingTriggerId ?? []).map(name),
       blocking: (t.blockingTriggerId ?? []).map(name),
       paused: !!t.paused,
-      ids: idsIn(t.parameter),
+      ...describeTag(t.type, t.parameter, constants),
     }))
     .sort((a, b) => Number(a.paused) - Number(b.paused) || a.name.localeCompare(b.name, "es"));
 
@@ -238,7 +228,7 @@ export async function fetchGtmReport(path: string): Promise<GtmReport> {
       : null,
     tags,
     triggers: (version?.trigger ?? [])
-      .map((t) => ({ id: t.triggerId, name: t.name, type: t.type, tags: uses.get(t.triggerId) ?? 0 }))
+      .map((t) => ({ id: t.triggerId, name: t.name, type: t.type, condition: triggerCondition(t), tags: uses.get(t.triggerId) ?? 0 }))
       .sort((a, b) => a.name.localeCompare(b.name, "es")),
     variables: (version?.variable ?? [])
       .map((v) => ({ name: v.name, type: v.type }))
@@ -246,11 +236,10 @@ export async function fetchGtmReport(path: string): Promise<GtmReport> {
     builtIns: version?.builtInVariable?.length ?? 0,
     clients: (version?.client ?? []).map((c) => ({ name: c.name, type: c.type })),
     pending,
-    measurementIds: [...new Set(tags.filter((t) => !t.paused).flatMap((t) => t.ids))].sort(),
   };
 }
 
-export const getGtmReport = unstable_cache(fetchGtmReport, ["gtm-report-v1"], { revalidate: TTL, tags: [GTM_TAG] });
+export const getGtmReport = unstable_cache(fetchGtmReport, ["gtm-report-v2"], { revalidate: TTL, tags: [GTM_TAG] });
 
 // ---------- Nombres para la pantalla ----------
 
@@ -258,6 +247,8 @@ export const GTM_TAG_TYPES: Record<string, string> = {
   googtag: "Etiqueta de Google",
   gaawc: "GA4: configuración",
   gaawe: "GA4: evento",
+  dest_ga: "GA4: destino",
+  dest_aw: "Google Ads: destino",
   awct: "Google Ads: conversión",
   sp: "Google Ads: remarketing",
   gclidw: "Vinculador de conversiones",

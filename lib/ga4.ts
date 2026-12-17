@@ -1,4 +1,4 @@
-// Google Analytics 4 (solapa GA4 de Tracking, solo equipo). Solo server.
+// Google Analytics 4 (solapa GA4 de Web, solo equipo). Solo server.
 //
 // Las propiedades de los clientes están en la cuenta de Analytics del estudio. Se
 // leen con la cuenta de servicio de lib/google.ts actuando como
@@ -12,6 +12,7 @@
 // 'properties/123456789'. Todo se guarda 1 hora (GA4_TAG, que descarta Actualizar).
 import { unstable_cache } from "next/cache";
 import { googleAccessToken, GoogleAuthError, googleConfigured } from "./google";
+import { contactEvents, type EventCount } from "./measurement";
 import { type Period, previousPeriod } from "./period";
 
 const DATA_API = "https://analyticsdata.googleapis.com/v1beta";
@@ -109,43 +110,58 @@ export type Ga4Metrics = {
   sessions: number;
   users: number;
   newUsers: number;
-  // 0–100
+  // Sesiones con interacción, y su parte del total (0–100).
+  engaged: number;
   engagementRate: number | null;
-  keyEvents: number;
   views: number;
   // Segundos por sesión.
   avgDuration: number | null;
+  // Sesiones con al menos un evento de contacto (contactEvents de
+  // lib/measurement.ts). Por sesión y no por evento: un mismo envío puede mandar dos.
+  contacts: number;
 };
-export type Ga4Day = { date: string; sessions: number; users: number; keyEvents: number };
-export type Ga4Row = { key: string; sessions: number; users: number; keyEvents: number; engagementRate: number | null };
-export type Ga4Event = { name: string; count: number };
+export type Ga4Day = { date: string; sessions: number };
+export type Ga4Row = { key: string; sessions: number; contacts: number; engagementRate: number | null };
+export type Ga4Page = { path: string; views: number; users: number; seconds: number | null };
+export type Ga4Event = EventCount & { sessions: number; previous: number };
 
 export type Ga4Report = {
   current: { since: string; until: string };
   previous: { since: string; until: string; label: string };
   totals: Ga4Metrics;
   previousTotals: Ga4Metrics | null;
+  // Los eventos que se cuentan como contacto y si salen de los marcados como clave.
+  contacts: { names: string[]; marked: boolean };
   daily: Ga4Day[];
   channels: Ga4Row[];
   sources: Ga4Row[];
+  campaigns: Ga4Row[];
   landings: Ga4Row[];
   devices: Ga4Row[];
-  keyEvents: Ga4Event[];
+  cities: Ga4Row[];
+  visitors: Ga4Row[];
+  pages: Ga4Page[];
+  // Sesiones por día de la semana (0 = domingo) y hora, en la zona de la propiedad.
+  hours: { day: number; hour: number; sessions: number }[];
+  events: Ga4Event[];
+  // Sesiones que empezaron a completar un formulario (evento form_start).
+  formStarts: number;
+  hosts: { key: string; sessions: number }[];
+  unpaid: { channel: string; campaign: string; source: string; sessions: number }[];
 };
 
-type ApiReport = {
-  rows?: { dimensionValues?: { value: string }[]; metricValues?: { value: string }[] }[];
-};
+type ApiRow = { dimensionValues?: { value: string }[]; metricValues?: { value: string }[] };
+type ApiReport = { rows?: ApiRow[] };
 
 const n = (v: string | undefined) => {
   const x = Number(v);
   return Number.isFinite(x) ? x : 0;
 };
 
-const TOTAL_METRICS = ["sessions", "totalUsers", "newUsers", "engagementRate", "keyEvents", "screenPageViews", "averageSessionDuration"];
-const ROW_METRICS = ["sessions", "totalUsers", "keyEvents", "engagementRate"];
+const TOTAL_METRICS = ["sessions", "totalUsers", "newUsers", "engagementRate", "engagedSessions", "screenPageViews", "averageSessionDuration"];
+const ROW_METRICS = ["sessions", "engagementRate"];
 
-function totalsOf(r: ApiReport | undefined): Ga4Metrics {
+function totalsOf(r: ApiReport | undefined, contacts: number): Ga4Metrics {
   const m = r?.rows?.[0]?.metricValues ?? [];
   const sessions = n(m[0]?.value);
   return {
@@ -153,34 +169,40 @@ function totalsOf(r: ApiReport | undefined): Ga4Metrics {
     users: n(m[1]?.value),
     newUsers: n(m[2]?.value),
     engagementRate: sessions ? n(m[3]?.value) * 100 : null,
-    keyEvents: n(m[4]?.value),
+    engaged: n(m[4]?.value),
     views: n(m[5]?.value),
     avgDuration: sessions ? n(m[6]?.value) : null,
+    contacts,
   };
 }
 
-function rowsOf(r: ApiReport | undefined): Ga4Row[] {
-  return (r?.rows ?? []).map((row) => {
-    const m = row.metricValues ?? [];
-    const sessions = n(m[0]?.value);
-    return {
-      key: row.dimensionValues?.[0]?.value ?? "",
-      sessions,
-      users: n(m[1]?.value),
-      keyEvents: n(m[2]?.value),
-      engagementRate: sessions ? n(m[3]?.value) * 100 : null,
-    };
-  });
+const dim = (row: ApiRow, i = 0) => row.dimensionValues?.[i]?.value ?? "";
+const met = (row: ApiRow, i = 0) => n(row.metricValues?.[i]?.value);
+
+// Filas por dimensión, con las sesiones con contacto que vienen en otro informe.
+function rowsOf(r: ApiReport | undefined, contacts: ApiReport | undefined): Ga4Row[] {
+  const by = new Map((contacts?.rows ?? []).map((row) => [dim(row), met(row)]));
+  return (r?.rows ?? []).map((row) => ({
+    key: dim(row),
+    sessions: met(row),
+    contacts: by.get(dim(row)) ?? 0,
+    engagementRate: met(row) ? met(row, 1) * 100 : null,
+  }));
 }
 
-const report = (since: string, until: string, dimension: string | null, metrics: string[], limit = 0, extra: object = {}) => ({
-  dateRanges: [{ startDate: since, endDate: until }],
-  ...(dimension ? { dimensions: [{ name: dimension }] } : {}),
-  metrics: metrics.map((name) => ({ name })),
-  ...(dimension && dimension !== "date" ? { orderBys: [{ metric: { metricName: metrics[0] }, desc: true }] } : {}),
-  ...(limit ? { limit } : {}),
-  ...extra,
-});
+const report = (since: string, until: string, dimensions: string | string[] | null, metrics: string[], limit = 0, extra: object = {}) => {
+  const dims = dimensions === null ? [] : [dimensions].flat();
+  return {
+    dateRanges: [{ startDate: since, endDate: until }],
+    ...(dims.length ? { dimensions: dims.map((name) => ({ name })) } : {}),
+    metrics: metrics.map((name) => ({ name })),
+    ...(dims.length && dims[0] !== "date" ? { orderBys: [{ metric: { metricName: metrics[0] }, desc: true }] } : {}),
+    ...(limit ? { limit } : {}),
+    ...extra,
+  };
+};
+
+const inList = (fieldName: string, values: string[]) => ({ dimensionFilter: { filter: { fieldName, inListFilter: { values } } } });
 
 const today = () => new Date(Date.now() - 3 * 3_600_000).toISOString().slice(0, 10);
 
@@ -192,56 +214,124 @@ export async function fetchGa4Report(property: string, range: Period): Promise<G
   const { since } = range;
 
   // De a 5 informes por pedido (el máximo de batchRunReports).
-  const [a, b] = await Promise.all([
-    call<{ reports?: ApiReport[] }>(`${DATA_API}/${property}:batchRunReports`, {
-      requests: [
-        report(since, until, null, TOTAL_METRICS),
-        report(since, until, "date", ["sessions", "totalUsers", "keyEvents"]),
-        report(since, until, "sessionDefaultChannelGroup", ROW_METRICS, 20),
-        report(since, until, "sessionSourceMedium", ROW_METRICS, 25),
-        report(since, until, "landingPagePlusQueryString", ROW_METRICS, 50),
-      ],
-    }),
-    call<{ reports?: ApiReport[] }>(`${DATA_API}/${property}:batchRunReports`, {
-      requests: [
-        report(prev.since, prev.until, null, TOTAL_METRICS),
-        report(since, until, "deviceCategory", ROW_METRICS, 10),
-        report(since, until, "eventName", ["keyEvents"], 25, {
-          metricFilter: { filter: { fieldName: "keyEvents", numericFilter: { operation: "GREATER_THAN", value: { int64Value: "0" } } } },
-        }),
-      ],
-    }),
-  ]);
-  const [totals, daily, channels, sources, landings] = a.reports ?? [];
-  const [previousTotals, devices, events] = b.reports ?? [];
+  const batch = async (requests: object[]) =>
+    (await call<{ reports?: ApiReport[] }>(`${DATA_API}/${property}:batchRunReports`, { requests })).reports ?? [];
+  const now = (dimensions: string | string[] | null, metrics: string[], limit = 0, extra: object = {}) =>
+    report(since, until, dimensions, metrics, limit, extra);
 
-  const before = totalsOf(previousTotals);
+  const [a, b, c, d] = await Promise.all([
+    batch([
+      now(null, TOTAL_METRICS),
+      now("date", ["sessions"]),
+      now("sessionDefaultChannelGroup", ROW_METRICS, 20),
+      now("sessionSourceMedium", ROW_METRICS, 15),
+      // Sin la query: con fbclid y las UTM cada visita era una página distinta.
+      now("landingPage", ROW_METRICS, 15),
+    ]),
+    batch([
+      report(prev.since, prev.until, null, TOTAL_METRICS),
+      now("deviceCategory", ROW_METRICS, 10),
+      now("eventName", ["eventCount", "sessions", "keyEvents"], 100),
+      report(prev.since, prev.until, "eventName", ["eventCount"], 200),
+      now("hostName", ["sessions"], 20),
+    ]),
+    batch([
+      now("sessionCampaignName", ROW_METRICS, 20),
+      now("city", ROW_METRICS, 10),
+      now("newVsReturning", ROW_METRICS, 5),
+      now(["dayOfWeek", "hour"], ["sessions"], 168),
+      now("pagePath", ["screenPageViews", "activeUsers", "userEngagementDuration"], 15),
+    ]),
+    batch([
+      now(["sessionDefaultChannelGroup", "sessionCampaignName", "sessionSourceMedium"], ["sessions"], 100, inList("sessionDefaultChannelGroup", ["Organic Social", "Unassigned"])),
+    ]),
+  ]);
+  const [totals, daily, channels, sources, landings] = a;
+  const [previousTotals, devices, events, previousEvents, hosts] = b;
+  const [campaigns, cities, visitors, hours, pages] = c;
+
+  const counts = (events?.rows ?? []).map((r) => ({ name: dim(r), count: met(r), sessions: met(r, 1), keyEvents: met(r, 2) }));
+  const before = new Map((previousEvents?.rows ?? []).map((r) => [dim(r), met(r)]));
+  const contacts = contactEvents(counts);
+
+  // Las sesiones con contacto van aparte: hay que saber antes qué eventos cuentan.
+  const only = inList("eventName", contacts.names);
+  const by = (dimension: string | null, limit = 0) => now(dimension, ["sessions"], limit, only);
+  const [e, f] = contacts.names.length
+    ? await Promise.all([
+        batch([
+          by(null),
+          report(prev.since, prev.until, null, ["sessions"], 0, only),
+          by("sessionDefaultChannelGroup", 50),
+          by("sessionSourceMedium", 250),
+          by("landingPage", 250),
+        ]),
+        batch([by("sessionCampaignName", 250), by("deviceCategory", 10), by("city", 250), by("newVsReturning", 5)]),
+      ])
+    : [[], []];
+  const first = (r: ApiReport | undefined) => (r?.rows?.[0] ? met(r.rows[0]) : 0);
+
+  const old = totalsOf(previousTotals, first(e[1]));
   return {
     current: { since, until },
     previous: { since: prev.since, until: prev.until, label: prev.label },
-    totals: totalsOf(totals),
-    previousTotals: before.sessions ? before : null,
+    totals: totalsOf(totals, first(e[0])),
+    previousTotals: old.sessions ? old : null,
+    contacts,
     daily: (daily?.rows ?? [])
-      .map((r) => {
-        const d = r.dimensionValues?.[0]?.value ?? "";
-        const m = r.metricValues ?? [];
-        return {
-          date: `${d.slice(0, 4)}-${d.slice(4, 6)}-${d.slice(6, 8)}`,
-          sessions: n(m[0]?.value),
-          users: n(m[1]?.value),
-          keyEvents: n(m[2]?.value),
-        };
-      })
+      .map((r) => ({ date: dim(r).replace(/^(\d{4})(\d{2})(\d{2})$/, "$1-$2-$3"), sessions: met(r) }))
       .sort((x, y) => x.date.localeCompare(y.date)),
-    channels: rowsOf(channels),
-    sources: rowsOf(sources),
-    landings: rowsOf(landings),
-    devices: rowsOf(devices),
-    keyEvents: (events?.rows ?? []).map((r) => ({ name: r.dimensionValues?.[0]?.value ?? "", count: n(r.metricValues?.[0]?.value) })),
+    channels: rowsOf(channels, e[2]),
+    sources: rowsOf(sources, e[3]),
+    landings: rowsOf(landings, e[4]),
+    campaigns: rowsOf(campaigns, f[0]),
+    devices: rowsOf(devices, f[1]),
+    cities: rowsOf(cities, f[2]),
+    visitors: rowsOf(visitors, f[3]),
+    pages: (pages?.rows ?? []).map((r) => ({ path: dim(r), views: met(r), users: met(r, 1), seconds: met(r, 1) ? met(r, 2) / met(r, 1) : null })),
+    hours: (hours?.rows ?? []).map((r) => ({ day: Number(dim(r)), hour: Number(dim(r, 1)), sessions: met(r) })),
+    events: counts.map((x) => ({ ...x, previous: before.get(x.name) ?? 0 })),
+    formStarts: counts.find((x) => x.name === "form_start")?.sessions ?? 0,
+    hosts: (hosts?.rows ?? []).map((r) => ({ key: dim(r), sessions: met(r) })),
+    unpaid: (d[0]?.rows ?? []).map((r) => ({ channel: dim(r), campaign: dim(r, 1), source: dim(r, 2), sessions: met(r) })),
   };
 }
 
-export const getGa4Report = unstable_cache(fetchGa4Report, ["ga4-report-v1"], { revalidate: TTL, tags: [GA4_TAG] });
+export const getGa4Report = unstable_cache(fetchGa4Report, ["ga4-report-v2"], { revalidate: TTL, tags: [GA4_TAG] });
+
+// Personas en el sitio en los últimos 30 minutos. Un minuto de caché: es un extra.
+export const getGa4Active = unstable_cache(
+  async (property: string) => {
+    const r = await call<ApiReport>(`${DATA_API}/${property}:runRealtimeReport`, { metrics: [{ name: "activeUsers" }] });
+    return r.rows?.[0] ? met(r.rows[0]) : 0;
+  },
+  ["ga4-active"],
+  { revalidate: 60, tags: [GA4_TAG] },
+);
+
+// ---------- Para la revisión del contenedor (solapa GTM) ----------
+
+// Los IDs de medición (G-…) de una propiedad.
+export async function fetchGa4MeasurementIds(property: string): Promise<string[]> {
+  const { dataStreams = [] } = await call<{ dataStreams?: { webStreamData?: { measurementId?: string } }[] }>(`${ADMIN_API}/${property}/dataStreams?pageSize=200`);
+  return dataStreams.map((s) => s.webStreamData?.measurementId).filter((id): id is string => !!id);
+}
+export const getGa4MeasurementIds = unstable_cache(fetchGa4MeasurementIds, ["ga4-streams"], { revalidate: 6 * TTL, tags: [GA4_TAG] });
+
+// Los eventos de los últimos 7 días.
+export async function fetchGa4WeekEvents(property: string): Promise<EventCount[]> {
+  const r = await call<ApiReport>(`${DATA_API}/${property}:runReport`, report("7daysAgo", "today", "eventName", ["eventCount", "keyEvents"], 100));
+  return (r.rows ?? []).map((row) => ({ name: dim(row), count: met(row), keyEvents: met(row, 1) }));
+}
+export const getGa4WeekEvents = unstable_cache(fetchGa4WeekEvents, ["ga4-week-events"], { revalidate: TTL, tags: [GA4_TAG] });
+
+// A qué propiedad de la cuenta pertenece un ID de medición. Recorre todas: se usa
+// solo cuando el del contenedor no coincide con la propiedad vinculada.
+export async function findGa4Property(measurementIds: string[]): Promise<Ga4Property | null> {
+  const all = await listGa4Properties();
+  const ids = await Promise.all(all.map((p) => getGa4MeasurementIds(p.property).catch(() => [] as string[])));
+  return all.find((_, i) => ids[i].some((id) => measurementIds.includes(id))) ?? null;
+}
 
 // ---------- Nombres para la pantalla ----------
 
@@ -266,5 +356,6 @@ export const GA4_CHANNELS: Record<string, string> = {
   "Mobile Push Notifications": "Notificaciones push",
   SMS: "SMS",
   Audio: "Audio",
+  "AI Assistant": "Asistentes de IA",
   Unassigned: "Sin asignar",
 };

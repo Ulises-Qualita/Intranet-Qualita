@@ -1,8 +1,10 @@
+import { Checks } from "@/components/checks";
 import { Icon } from "@/components/icons";
 import { SyncStatus } from "@/components/sync-status";
 import { Card, ConnectState, EmptyState, Kpi, Pill } from "@/components/ui";
 import type { Client } from "@/lib/data";
-import { integer, localDate } from "@/lib/format";
+import { integer, localDate, relativeTime, shortDate } from "@/lib/format";
+import { findGa4Property, getGa4MeasurementIds, getGa4WeekEvents, listGa4Properties } from "@/lib/ga4";
 import {
   GTM_CONTAINER_KINDS,
   GTM_TAG_TYPES,
@@ -16,6 +18,7 @@ import {
   gtmUrl,
   listGtmContainers,
 } from "@/lib/gtm";
+import { CONVERSION_PLATFORMS, conversionMatrix, type Ga4Side, gtmChecks, installed, outsideContacts, PLATFORM_LABEL } from "@/lib/measurement";
 import { GoogleRefresh } from "../google-picker";
 
 const CHANGE_STATUS: Record<string, string> = { added: "Nueva", updated: "Modificada", deleted: "Borrada" };
@@ -30,6 +33,32 @@ const CHANGE_KIND: Record<string, string> = {
   zone: "Zona",
   customTemplate: "Plantilla",
 };
+
+// Lo que sabe GA4 de la propiedad vinculada a este cliente, para cruzarlo con el
+// contenedor. null si no está vinculada o no se pudo leer: la revisión sigue sin eso.
+async function ga4Side(client: Client, report: GtmReport): Promise<Ga4Side | null> {
+  const { connected, accountRef } = client.integrations.ga4;
+  if (!connected || !accountRef) return null;
+  try {
+    const [measurementIds, events, all] = await Promise.all([
+      getGa4MeasurementIds(accountRef),
+      getGa4WeekEvents(accountRef),
+      listGa4Properties().catch(() => []),
+    ]);
+    const sends = installed(report.tags).ga4;
+    const wrong = sends?.length && !sends.some((id) => measurementIds.includes(id));
+    const actual = wrong ? await findGa4Property(sends).catch(() => null) : null;
+    return {
+      property: all.find((p) => p.property === accountRef)?.name ?? accountRef,
+      measurementIds,
+      events,
+      actual: actual ? `${actual.name} · ${actual.property.replace("properties/", "")}` : null,
+    };
+  } catch (e) {
+    console.error("[gtm] ga4", e);
+    return null;
+  }
+}
 
 // Solapa GTM (Tracking, solo equipo): lo que está publicado hoy en el contenedor
 // del cliente y lo que quedó sin publicar. No depende del período.
@@ -91,11 +120,18 @@ export async function GtmView({ client }: { client: Client }) {
 
   const active = report.tags.filter((t) => !t.paused);
   const paused = report.tags.length - active.length;
-  const orphan = active.filter((t) => t.firing.length === 0);
   const unused = report.triggers.filter((t) => t.tags === 0);
   const changes = report.pending?.reduce((a, w) => a + w.changes.length, 0) ?? 0;
   const conflicts = report.pending?.reduce((a, w) => a + w.conflicts, 0) ?? 0;
   const server = container?.kind === "server";
+  // Un contenedor server recibe del web: la revisión de etiquetas no aplica.
+  const ga4 = server ? null : await ga4Side(client, report);
+  const checks = server ? [] : gtmChecks(report.tags, ga4);
+  const outside = outsideContacts(report.tags, ga4);
+  const platforms = installed(report.tags);
+  const conversions = conversionMatrix(report.tags);
+  const problems = checks.filter((c) => c.tone !== "ok").length;
+  const conditions = new Map(report.triggers.map((t) => [t.name, t.condition]));
 
   return (
     <section className="view">
@@ -113,28 +149,106 @@ export async function GtmView({ client }: { client: Client }) {
           label="Etiquetas activas"
           icon="bolt"
           value={integer(active.length)}
-          sub={paused ? `de ${integer(report.tags.length)} · ${integer(paused)} pausadas` : `de ${integer(report.tags.length)}`}
+          sub={paused ? `de ${integer(report.tags.length)} · ${integer(paused)} pausadas` : "ninguna pausada"}
           hero
         />
         <Kpi
-          label="Activadores"
+          label="Conversiones que mide"
           icon="target"
-          value={integer(report.triggers.length)}
-          sub={unused.length ? `${integer(unused.length)} sin ninguna etiqueta` : "todos disparan alguna etiqueta"}
+          value={integer(conversions.length)}
+          sub={conversions.length ? "que llegan a alguna plataforma" : "ninguna etiqueta manda conversiones"}
         />
         <Kpi
-          label="Variables"
-          icon="list"
-          value={integer(report.variables.length)}
-          sub={`más ${integer(report.builtIns)} integradas`}
+          label="Sin publicar"
+          icon="pencil"
+          value={report.pending === null ? "—" : integer(changes)}
+          sub={changes ? "cambios en el espacio de trabajo" : "todo está publicado"}
         />
         <Kpi
           label="Versión publicada"
           icon="calendar"
           value={report.live.id ? `v${report.live.id}` : "—"}
-          sub={report.live.at ? `creada el ${localDate(report.live.at)}` : (report.live.name ?? "")}
+          sub={report.live.at ? `creada ${relativeTime(report.live.at)}` : (report.live.name ?? "")}
         />
       </div>
+
+      {!server && (
+        <>
+          <Card
+            title="Revisión"
+            hint={problems ? `${integer(problems)} para revisar` : "sin problemas"}
+            className="mb-4"
+          >
+            <Checks checks={checks} />
+          </Card>
+
+          <Card title="Qué mide y a dónde llega" hint="etiquetas activas" className="mb-4">
+            <div className="table-wrap">
+              <table className="ctable gtm-matrix">
+                <thead>
+                  <tr>
+                    <th>Acción</th>
+                    {CONVERSION_PLATFORMS.map((p) => (
+                      <th key={p}>{PLATFORM_LABEL[p]}</th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td>
+                      <b>Visitas al sitio</b>
+                      <small>la etiqueta base de cada plataforma</small>
+                    </td>
+                    {CONVERSION_PLATFORMS.map((p) => (
+                      <td key={p}>
+                        {platforms[p] ? (
+                          <>
+                            <Pill variant="activo">Instalado</Pill>
+                            <small>{platforms[p].join(", ")}</small>
+                          </>
+                        ) : (
+                          <span className="muted">No está</span>
+                        )}
+                      </td>
+                    ))}
+                  </tr>
+                  {conversions.map((c) => (
+                    <tr key={c.trigger}>
+                      <td>
+                        <b>{c.trigger}</b>
+                        {conditions.get(c.trigger) && <small>{conditions.get(c.trigger)}</small>}
+                      </td>
+                      {CONVERSION_PLATFORMS.map((p) => (
+                        <td key={p}>
+                          {c[p].length ? (
+                            <>
+                              <Pill variant="activo">Llega</Pill>
+                              <small>{c[p].join(", ")}</small>
+                            </>
+                          ) : p === "ga4" && outside.length ? (
+                            <>
+                              <Pill variant="activo">Por fuera de GTM</Pill>
+                              <small>{outside.join(", ")}</small>
+                            </>
+                          ) : (
+                            <span className="muted">No llega</span>
+                          )}
+                        </td>
+                      ))}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            {platforms.google && (
+              <p className="seo-note">
+                Además carga la etiqueta de Google <b>{platforms.google.join(", ")}</b>, que puede mandar a GA4 o Google Ads según
+                cómo esté configurada: desde GTM no se ve a cuál.
+              </p>
+            )}
+          </Card>
+        </>
+      )}
 
       <div className="grid g2 mb-4">
         <Card title="Sin publicar" hint="cambios del espacio de trabajo">
@@ -170,25 +284,17 @@ export async function GtmView({ client }: { client: Client }) {
           <div className="gtm-live">
             <p>
               <b>{report.live.name || "Sin nombre"}</b>
-              {report.live.at && <span> · creada el {localDate(report.live.at)}</span>}
+              {report.live.at && <span> · creada el {shortDate(localDate(report.live.at))}</span>}
             </p>
             {report.live.description && <p className="seo-note">{report.live.description}</p>}
-            <p className="gtm-ids-t">IDs de medición en etiquetas activas</p>
-            {report.measurementIds.length ? (
-              <div className="gtm-ids">
-                {report.measurementIds.map((id) => (
-                  <code key={id}>{id}</code>
-                ))}
-              </div>
-            ) : (
-              <p className="muted">Ninguna etiqueta activa tiene un ID de GA4 o Google Ads a la vista.</p>
-            )}
-            {!server && !active.some((t) => ["googtag", "gaawc", "gaawe"].includes(t.type)) && (
-              <p className="seo-note">
-                <b>Ojo:</b> no hay ninguna etiqueta de Google (GA4) activa. Si el sitio mide con GA4 por este
-                contenedor, no está llegando nada.
-              </p>
-            )}
+            <p>
+              {integer(report.triggers.length)} {report.triggers.length === 1 ? "activador" : "activadores"}
+              {unused.length > 0 && <span> · sin usar: {unused.map((u) => u.name).join(", ")}</span>}
+            </p>
+            <p>
+              {integer(report.variables.length)} {report.variables.length === 1 ? "variable propia" : "variables propias"}
+              <span> · {integer(report.builtIns)} integradas</span>
+            </p>
           </div>
         </Card>
       </div>
@@ -201,6 +307,7 @@ export async function GtmView({ client }: { client: Client }) {
                 <thead>
                   <tr>
                     <th>Etiqueta</th>
+                    <th>Plataforma</th>
                     <th>Tipo</th>
                     <th>Se activa con</th>
                     <th>Estado</th>
@@ -212,6 +319,7 @@ export async function GtmView({ client }: { client: Client }) {
                       <td className="seo-page" title={t.name}>
                         {t.name}
                       </td>
+                      <td>{t.platform === "otra" ? <span className="muted">—</span> : PLATFORM_LABEL[t.platform]}</td>
                       <td>{gtmTypeName(GTM_TAG_TYPES, t.type)}</td>
                       <td>
                         {t.firing.length ? t.firing.join(", ") : <span className="muted">Ninguno</span>}
@@ -231,12 +339,6 @@ export async function GtmView({ client }: { client: Client }) {
                 </tbody>
               </table>
             </div>
-            {orphan.length > 0 && (
-              <p className="seo-note">
-                {integer(orphan.length)} {orphan.length === 1 ? "etiqueta activa no tiene" : "etiquetas activas no tienen"}{" "}
-                activador: no se disparan nunca.
-              </p>
-            )}
           </>
         ) : (
           <EmptyState label="Sin datos">La versión publicada no tiene etiquetas.</EmptyState>
@@ -244,14 +346,14 @@ export async function GtmView({ client }: { client: Client }) {
       </Card>
 
       <div className="grid g2 mb-4">
-        <Card title="Activadores" hint={`${integer(report.triggers.length)} propios`}>
+        <Card title="Activadores" hint={`${integer(report.triggers.length)} ${report.triggers.length === 1 ? "propio" : "propios"}`}>
           {report.triggers.length ? (
             <div className="table-wrap">
               <table className="ctable">
                 <thead>
                   <tr>
                     <th>Activador</th>
-                    <th>Tipo</th>
+                    <th>Condición</th>
                     <th className="num">Etiquetas</th>
                   </tr>
                 </thead>
@@ -261,7 +363,7 @@ export async function GtmView({ client }: { client: Client }) {
                       <td className="seo-page" title={t.name}>
                         {t.name}
                       </td>
-                      <td>{gtmTypeName(GTM_TRIGGER_TYPES, t.type)}</td>
+                      <td>{t.condition || gtmTypeName(GTM_TRIGGER_TYPES, t.type)}</td>
                       <td className="num">{t.tags ? integer(t.tags) : <span className="muted">0</span>}</td>
                     </tr>
                   ))}
@@ -272,7 +374,7 @@ export async function GtmView({ client }: { client: Client }) {
             <EmptyState label="Sin datos">Solo usa los activadores integrados.</EmptyState>
           )}
         </Card>
-        <Card title="Variables" hint={`${integer(report.variables.length)} propias`}>
+        <Card title="Variables" hint={`${integer(report.variables.length)} ${report.variables.length === 1 ? "propia" : "propias"}`}>
           {report.variables.length ? (
             <div className="table-wrap">
               <table className="ctable">

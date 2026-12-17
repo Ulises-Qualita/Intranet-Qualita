@@ -2,6 +2,8 @@
 paths:
   - "lib/ga4.ts"
   - "lib/gtm.ts"
+  - "lib/measurement.ts"
+  - "components/checks.tsx"
   - "**/ga4/**"
   - "**/gtm/**"
   - "**/google-picker.tsx"
@@ -24,17 +26,33 @@ paths:
   (`accounts/1/containers/2`). CHECK de provider:
   `docs/sql/2026-12-16-ga4-gtm-provider.sql`.
 - GA4 (`lib/ga4.ts`, 1 h con `GA4_TAG`): período del encabezado (`/ga4` en
-  `PERIOD_TABS`), cortado hoy si termina en el futuro, contra `previousPeriod`. Dos
-  `batchRunReports`: totales (sesiones, usuarios, nuevos, interacción, eventos
-  clave, vistas, duración), por día, canales, fuente/medio, páginas de destino,
-  dispositivos y eventos clave por nombre. `fetchGa4Report` sin caché sirve para
-  scripts (unstable_cache no anda fuera de Next).
+  `PERIOD_TABS`), cortado hoy si termina en el futuro, contra `previousPeriod`.
+  Desde el 2026-12-17 (pedido: "data interesante y útil de cada plataforma"): KPIs,
+  "Para revisar", sesiones por día, de la visita al contacto, canales, ciudades,
+  campañas (los IDs de Google Ads pasan al nombre de `getGadsCampaigns`), fuente /
+  medio, páginas de entrada (`landingPage` sin query), más vistas, eventos,
+  dispositivos, primera visita o no y día × hora (desde 100 sesiones y 7 días). Personas en el
+  sitio ahora: `getGa4Active`, 1 min.
+- **Contactos** = sesiones con un evento de contacto (`contactEvents` de
+  `lib/measurement.ts`): los eventos clave con datos o, si no hay, los que por el
+  nombre son uno (generate_lead, whatsapp_click…; form_start no). Motivo: ningún
+  cliente tenía eventos clave con datos y el KPI daba siempre 0. Se sabe qué eventos
+  son después de leer la lista, por eso hay una segunda tanda de informes.
+- Lógica pura y avisos en `lib/measurement.ts` (tests/unit/measurement.test.ts), con
+  `Checks` (`components/checks.tsx`). GA4: sin contactos, contacto sin marcar como
+  clave, sesiones con campaña en "Redes (orgánico)" o "Sin asignar" (los anuncios de
+  Meta mandan utm_medium = ubicación, que GA4 no toma como pago), vistas previas de
+  Framer / Hostinger y datos desde una fecha posterior al período. GTM: ID del
+  contenedor contra la propiedad vinculada (`findGa4Property` dice cuál es la
+  correcta), si llegan datos (7 días), conversión que no llega a una plataforma
+  instalada, destino cargado dos veces, vinculador y etiquetas sin activador.
 - GTM (`lib/gtm.ts`, 1 h con `GTM_TAG`): no depende del período. Versión en vivo
   (`versions:live`, 404 = nunca publicado), etiquetas con sus activadores (los
-  integrados por id: `BUILT_IN_TRIGGERS`), IDs de medición (G-/AW-/GT-) de las
-  etiquetas activas, y cambios sin publicar de cada espacio de trabajo. La API tiene
+  integrados por id: `BUILT_IN_TRIGGERS`), plataforma, IDs y evento de cada
+  etiqueta (`describeTag`; los destinos nuevos son tipo `dest_ga` / `dest_aw`), y cambios sin publicar de cada espacio de trabajo. La API tiene
   poca cuota: las listas se piden de a una y la de contenedores se guarda 6 h.
-- Al 2026-12-16: Arteplac tiene dos propiedades GA4 sin datos; su contenedor en uso
-  (GTM-NJ3BFQGN) no tiene etiqueta de GA4 (solo Ads y Meta) y el viejo
-  (GTM-KCG7R8V) está todo pausado. La vista GTM avisa cuando no hay etiqueta de
-  Google activa.
+- Al 2026-12-17 Arteplac está vinculado a la propiedad vieja (258326807, sin datos); el
+  contenedor GTM-NJ3BFQGN manda a 570845298 (G-S4LGF9RLWH). Las conversiones de
+  Arteplac, Amarante y Silvana no llegan a GA4 desde GTM.
+- En local hace falta `GOOGLE_ANALYTICS_USER` en `.env.local`: sin eso la API responde
+  403 / 404 en todas las propiedades y contenedores.
