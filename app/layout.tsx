@@ -19,8 +19,9 @@ export const metadata: Metadata = {
   icons: { icon: "/favicon.png" },
 };
 
-// Aplica el tema guardado antes del primer paint (evita el flash claro→oscuro).
-const themeScript = `try{if(localStorage.getItem("theme")==="dark")document.documentElement.classList.add("dark")}catch(e){}`;
+// Aplica el tema guardado antes del primer paint (evita el flash claro→oscuro),
+// y los clientes ocultos de la sidebar (el ojito de "Clientes"), así no se ven ni un instante.
+const themeScript = `try{var c=document.documentElement.classList;if(localStorage.getItem("theme")==="dark")c.add("dark");if(localStorage.getItem("hide-clients")==="1")c.add("hide-clients")}catch(e){}`;
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (

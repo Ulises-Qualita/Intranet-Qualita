@@ -33,8 +33,9 @@ const fmt = (n: number) => n.toLocaleString("es-AR");
 const dec = (n: number) => n.toLocaleString("es-AR", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 
 // Búsquedas o páginas de Search Console. Por defecto, de más a menos clics.
-export function GscTable({ rows, kind }: { rows: GscTableRow[]; kind: "query" | "page" }) {
-  const filters = kind === "query" ? QUERY_FILTERS : ALL;
+// ai: las de las funciones de IA, que no tienen posición (sin filtros ni esas columnas).
+export function GscTable({ rows, kind, ai = false }: { rows: GscTableRow[]; kind: "query" | "page"; ai?: boolean }) {
+  const filters = kind === "query" && !ai ? QUERY_FILTERS : ALL;
   const [filter, setFilter] = useState("all");
   const [sort, setSort] = useState<SortKey>("clicks");
   const [open, setOpen] = useState(false);
@@ -89,8 +90,8 @@ export function GscTable({ rows, kind }: { rows: GscTableRow[]; kind: "query" | 
                 {header("clicks", "Clics")}
                 {header("impressions", "Impresiones")}
                 {header("ctr", "CTR")}
-                {header("position", "Posición")}
-                {header("change", "Cambio")}
+                {!ai && header("position", "Posición")}
+                {!ai && header("change", "Cambio")}
               </tr>
             </thead>
             <tbody>
@@ -110,26 +111,30 @@ export function GscTable({ rows, kind }: { rows: GscTableRow[]; kind: "query" | 
                   <td className="num">{fmt(r.clicks)}</td>
                   <td className="num">{fmt(r.impressions)}</td>
                   <td className="num">{r.ctr !== null ? `${dec(r.ctr)}%` : <span className="muted">—</span>}</td>
-                  <td className="num">
-                    {r.position !== null ? (
-                      <b className={r.position <= 10.5 ? "seo-top" : undefined}>{dec(r.position)}</b>
-                    ) : (
-                      <span className="muted">—</span>
-                    )}
-                  </td>
-                  <td className="num">
-                    {r.change === null ? (
-                      <span className="muted" title="No apareció en el período anterior">
-                        Nueva
-                      </span>
-                    ) : Math.abs(r.change) >= 0.5 ? (
-                      <span className={r.change > 0 ? "seo-up" : "seo-down"}>
-                        {r.change > 0 ? "▲" : "▼"} {dec(Math.abs(r.change))}
-                      </span>
-                    ) : (
-                      <span className="muted">—</span>
-                    )}
-                  </td>
+                  {!ai && (
+                    <td className="num">
+                      {r.position !== null ? (
+                        <b className={r.position <= 10.5 ? "seo-top" : undefined}>{dec(r.position)}</b>
+                      ) : (
+                        <span className="muted">—</span>
+                      )}
+                    </td>
+                  )}
+                  {!ai && (
+                    <td className="num">
+                      {r.change === null ? (
+                        <span className="muted" title="No apareció en el período anterior">
+                          Nueva
+                        </span>
+                      ) : Math.abs(r.change) >= 0.5 ? (
+                        <span className={r.change > 0 ? "seo-up" : "seo-down"}>
+                          {r.change > 0 ? "▲" : "▼"} {dec(Math.abs(r.change))}
+                        </span>
+                      ) : (
+                        <span className="muted">—</span>
+                      )}
+                    </td>
+                  )}
                 </tr>
               ))}
             </tbody>

@@ -13,6 +13,7 @@ import {
   type GscReport,
   type GscRow,
   getSearchConsoleReport,
+  GSC_AI_START,
   searchConsoleConfigured,
   searchConsoleErrorMessage,
   searchConsoleUrl,
@@ -72,6 +73,122 @@ function Share({ rows, name }: { rows: GscRow[]; name: (key: string) => string }
         </div>
       ))}
     </div>
+  );
+}
+
+// Clics e impresiones en las funciones de IA de Google (AI Overviews y AI Mode,
+// juntas: Search Console no las separa). Sin posición: la API no la da para IA.
+function AiSection({ report, period, versus }: { report: GscReport; period: Period; versus: string }) {
+  const ai = report.ai;
+  const title = (hint?: string) => (
+    <h2 className="seo-section">
+      En las respuestas con IA de Google
+      <span>{hint ?? "AI Overviews y AI Mode"}</span>
+    </h2>
+  );
+  if (!ai) {
+    return (
+      <>
+        {title()}
+        <p className="muted seo-none mb-4">No se pudieron leer los datos de IA de Search Console.</p>
+      </>
+    );
+  }
+  if (!ai.available) {
+    return (
+      <>
+        {title()}
+        <EmptyState label="Sin datos">
+          Search Console tiene los datos de IA desde el {shortDate(GSC_AI_START)} de {GSC_AI_START.slice(0, 4)}: este período es anterior.
+        </EmptyState>
+      </>
+    );
+  }
+
+  const { totals, previousTotals: before } = ai;
+  const shown = range(ai.since, report.current.until);
+  const change = (key: keyof GscMetrics, format: (v: number) => string) =>
+    before ? compare(totals[key], before[key], { better: "up", format, versus: `Antes (${report.previous.label})` }) : null;
+  // Qué parte de las impresiones del sitio en Google fueron en las funciones de IA.
+  const share = report.totals.impressions ? (totals.impressions / report.totals.impressions) * 100 : null;
+
+  if (totals.impressions === 0) {
+    return (
+      <>
+        {title(shown)}
+        <EmptyState label="Sin datos">
+          El sitio no apareció en AI Overviews ni en AI Mode {periodPhrase(period)}.
+        </EmptyState>
+      </>
+    );
+  }
+
+  return (
+    <>
+      {title(`AI Overviews y AI Mode · ${shown}`)}
+      <div className="grid g4 mb-4">
+        <Kpi
+          label="Clics desde IA"
+          icon="sparkles"
+          value={compact(totals.clicks)}
+          sub="visitas desde AI Overviews y AI Mode"
+          change={change("clicks", integer)}
+          versus={versus}
+        />
+        <Kpi
+          label="Impresiones en IA"
+          icon="eye"
+          value={compact(totals.impressions)}
+          sub="veces que apareció en una respuesta con IA"
+          change={change("impressions", integer)}
+          versus={versus}
+        />
+        <Kpi
+          label="CTR en IA"
+          icon="target"
+          value={orDash(totals.ctr, (v) => percent(v))}
+          sub="clics sobre impresiones"
+          change={change("ctr", (v) => percent(v))}
+          versus={versus}
+        />
+        <Kpi
+          label="Parte en IA"
+          icon="search"
+          value={orDash(share, (v) => percent(v))}
+          sub="de las impresiones del sitio en Google"
+        />
+      </div>
+
+      {ai.daily.length > 1 && (
+        <Card title="IA por día" hint={shown} className="mb-4">
+          <LineChart
+            id="gsc-ai"
+            labels={ai.daily.map((d) => shortDate(d.date))}
+            series={[
+              { label: "Impresiones", data: ai.daily.map((d) => d.impressions), color: "#FE6F61", fillOpacity: 0.2 },
+              { label: "Clics", data: ai.daily.map((d) => d.clicks), color: "#B50CC5", fillOpacity: 0.18 },
+            ]}
+          />
+        </Card>
+      )}
+
+      <div className="grid g2 mb-4">
+        <Card title="Búsquedas con IA" hint={`${integer(ai.queries.length)} con impresiones`}>
+          {ai.queries.length ? (
+            <GscTable kind="query" ai rows={ai.queries.map((q) => toRow(q))} />
+          ) : (
+            <EmptyState label="Sin datos">Search Console no informa búsquedas con IA en este período.</EmptyState>
+          )}
+        </Card>
+        <Card title="Páginas citadas por la IA" hint={`${integer(ai.pages.length)} con impresiones`}>
+          {ai.pages.length ? (
+            <GscTable kind="page" ai rows={ai.pages.map((p) => toRow(p, pagePath(p.key), p.key))} />
+          ) : (
+            <EmptyState label="Sin datos">Search Console no informa páginas en respuestas con IA en este período.</EmptyState>
+          )}
+        </Card>
+      </div>
+    </>
   );
 }
 
@@ -239,6 +356,8 @@ export async function SeoView({ client, period, internal }: { client: Client; pe
           </Card>
         </div>
       )}
+
+      <AiSection report={report} period={period} versus={versus} />
 
       <div className="grid g-2-1 items-stretch mb-4">
         <Card title="Oportunidades" hint="aparece, pero fuera del top 3" className="seo-big-card">

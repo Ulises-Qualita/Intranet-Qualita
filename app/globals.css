@@ -114,6 +114,18 @@ body {
   .client-btn { display: flex; align-items: center; gap: 11px; padding: 9px 10px; border-radius: 11px; cursor: pointer; width: 100%; border: none; background: none; font-family: inherit; text-align: left; transition: .14s; }
   .client-btn:hover, .client-btn.sel { background: var(--surface-2); }
   .client-btn .cn { flex: 1; min-width: 0; font-size: 13.5px; font-weight: 600; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  /* Ojito de "Clientes" en la sidebar: difumina nombres y logos (salvo el cliente demo).
+     La clase va en <html> (la pone el script del tema antes del primer paint). */
+  .nav-title-row { display: flex; align-items: center; justify-content: space-between; padding-right: 4px; }
+  .nav-eye { display: grid; place-items: center; width: 24px; height: 24px; margin-top: 9px; border: none; border-radius: 7px; background: none; color: var(--muted-2); cursor: pointer; transition: .14s; }
+  .nav-eye:hover { color: var(--ink); background: var(--surface-2); }
+  .nav-eye svg { width: 15px; height: 15px; }
+  .nav-eye .eye-closed, .hide-clients .nav-eye .eye-open { display: none; }
+  .hide-clients .nav-eye .eye-closed { display: block; }
+  .client-btn .cn, .client-btn .av { transition: filter .18s; }
+  .hide-clients .client-btn:not(.demo) .cn, .hide-clients .client-btn:not(.demo) .av { filter: blur(5px); }
+  /* Difuminados no se pueden abrir (ni hover, ni precarga): solo el demo. */
+  .hide-clients .client-btn:not(.demo) { pointer-events: none; cursor: default; }
 
   /* Panel de un cliente (clientes/[id]/layout.tsx): el encabezado (Topbar +
      solapas) queda fijo arriba y solo cambia .client-content. */

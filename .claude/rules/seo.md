@@ -35,6 +35,12 @@ paths:
   búsquedas (1000) y páginas (500) del período y del anterior (para el cambio de
   posición), dispositivos, países (alfa-3, `countryName`) y sitemaps (si fallan,
   la solapa sigue). Search Console guarda 16 meses.
+- IA (pedido 2026-12-18): sección "En las respuestas con IA de Google" (`aiReport`,
+  `report.ai`), con `scope: "generativeAi"` del Search Analytics API: AI Overviews y
+  AI Mode juntos (no se separan), clics, impresiones y CTR **sin posición**, datos
+  desde `GSC_AI_START` (2026-05-18). Por día, búsquedas y páginas (250 c/u), más la
+  parte de las impresiones del sitio que fueron en IA. Si falla, `ai` = null y la
+  solapa sigue; `GscTable` con `ai` oculta Posición, Cambio y filtros.
 - Las búsquedas anónimas no vienen por consulta: la suma de la tabla es menor que
   el total; la vista muestra qué parte de los clics falta si es ≥ 5 %.
 - Al 2026-11-27 no se pudo probar contra datos reales (faltaba habilitar la API y

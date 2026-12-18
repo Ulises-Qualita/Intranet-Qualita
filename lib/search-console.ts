@@ -30,6 +30,11 @@ export const GSC_TAG = "search-console";
 const TTL = 3 * 3600;
 const QUERY_ROWS = 1000;
 const PAGE_ROWS = 500;
+// Funciones de IA de Google (AI Overviews y AI Mode, juntas: la API no las separa).
+// scope "generativeAi" del Search Analytics API: da clics, impresiones y CTR, sin
+// posición, y solo desde este día.
+export const GSC_AI_START = "2026-05-18";
+const AI_ROWS = 250;
 
 export const searchConsoleConfigured = () => googleConfigured();
 
@@ -167,11 +172,34 @@ export type GscReport = {
   devices: GscRow[];
   countries: GscRow[];
   sitemaps: GscSitemap[] | null;
+  // Rendimiento en las funciones de IA. null = no se pudo leer (la solapa sigue).
+  ai: GscAi | null;
 };
 
-type ApiRow = { keys?: string[]; clicks: number; impressions: number; ctr: number; position: number };
+export type GscAi = {
+  // false = el período es anterior al GSC_AI_START: no hay datos.
+  available: boolean;
+  // Desde cuándo cuenta (el inicio del período, o GSC_AI_START si es posterior).
+  since: string;
+  totals: GscMetrics;
+  // Solo si el período anterior entero tiene datos de IA.
+  previousTotals: GscMetrics | null;
+  daily: GscDay[];
+  queries: GscRow[];
+  pages: GscRow[];
+};
 
-async function analytics(siteUrl: string, since: string, until: string, dimensions: string[], rowLimit: number) {
+// position no viene con scope "generativeAi".
+type ApiRow = { keys?: string[]; clicks: number; impressions: number; ctr: number; position?: number };
+
+async function analytics(
+  siteUrl: string,
+  since: string,
+  until: string,
+  dimensions: string[],
+  rowLimit: number,
+  scope: "overall" | "generativeAi" = "overall",
+) {
   const body = await call<{ rows?: ApiRow[] }>(`${site(siteUrl)}/searchAnalytics/query`, {
     startDate: since,
     endDate: until,
@@ -179,9 +207,22 @@ async function analytics(siteUrl: string, since: string, until: string, dimensio
     rowLimit,
     type: "web",
     dataState: "all",
+    ...(scope === "generativeAi" ? { scope } : {}),
   });
   return body.rows ?? [];
 }
+
+const toDays = (rows: ApiRow[]): GscDay[] =>
+  rows
+    .map((r) => ({
+      date: r.keys?.[0] ?? "",
+      clicks: r.clicks,
+      impressions: r.impressions,
+      ctr: r.ctr * 100,
+      position: r.position ?? null,
+    }))
+    .filter((d) => d.date)
+    .sort((a, b) => a.date.localeCompare(b.date));
 
 // CTR sobre el total y posición promedio ponderada por impresiones: lo mismo que
 // el total de Search Console para la propiedad.
@@ -207,9 +248,9 @@ function withPrevious(rows: ApiRow[], before: ApiRow[]): GscRow[] {
       clicks: r.clicks,
       impressions: r.impressions,
       ctr: r.ctr * 100,
-      position: r.position,
+      position: r.position ?? null,
       prevClicks: p ? p.clicks : null,
-      prevPosition: p ? p.position : null,
+      prevPosition: p?.position ?? null,
     };
   });
 }
@@ -243,16 +284,44 @@ async function sitemaps(siteUrl: string): Promise<GscSitemap[] | null> {
   }
 }
 
+// Lo mismo en las funciones de IA (AI Overviews y AI Mode), en el período ya
+// cortado. Es un extra: si falla, la solapa sigue sin esta parte.
+async function aiReport(siteUrl: string, since: string, until: string, previous: Period): Promise<GscAi | null> {
+  const from = since < GSC_AI_START ? GSC_AI_START : since;
+  const none: GscAi = { available: false, since: from, totals: sum([]), previousTotals: null, daily: [], queries: [], pages: [] };
+  if (until < GSC_AI_START) return none;
+  const compare = previous.since >= GSC_AI_START;
+  try {
+    const [days, queries, pages] = await Promise.all([
+      analytics(siteUrl, compare ? previous.since : from, until, ["date"], 1000, "generativeAi"),
+      analytics(siteUrl, from, until, ["query"], AI_ROWS, "generativeAi"),
+      analytics(siteUrl, from, until, ["page"], AI_ROWS, "generativeAi"),
+    ]);
+    const byDate = toDays(days);
+    const daily = byDate.filter((d) => d.date >= from && d.date <= until);
+    const before = byDate.filter((d) => d.date >= previous.since && d.date <= previous.until);
+    return {
+      available: true,
+      since: from,
+      totals: sum(daily),
+      previousTotals: compare ? sum(before) : null,
+      daily,
+      queries: withPrevious(queries, []),
+      pages: withPrevious(pages, []),
+    };
+  } catch (e) {
+    console.error("[search-console] generativeAi", e);
+    return null;
+  }
+}
+
 export const getSearchConsoleReport = unstable_cache(
   async (siteUrl: string, range: Period): Promise<GscReport> => {
     // Primero los días (del inicio del período anterior al final de este), para
     // saber hasta qué día hay datos.
     const widest = previousPeriod(range);
     const days = await analytics(siteUrl, widest.since, range.until, ["date"], 1000);
-    const byDate = days
-      .map((r) => ({ date: r.keys?.[0] ?? "", clicks: r.clicks, impressions: r.impressions, ctr: r.ctr * 100, position: r.position }))
-      .filter((d) => d.date)
-      .sort((a, b) => a.date.localeCompare(b.date));
+    const byDate = toDays(days);
 
     const lastDate = byDate.filter((d) => d.date >= range.since && d.date <= range.until).at(-1)?.date ?? null;
     const until = lastDate && lastDate < range.until ? lastDate : range.until;
@@ -263,7 +332,7 @@ export const getSearchConsoleReport = unstable_cache(
     const before = byDate.filter((d) => d.date >= previous.since && d.date <= previous.until);
 
     const empty = !lastDate;
-    const [queries, queriesBefore, pages, pagesBefore, devices, countries, maps] = await Promise.all([
+    const [queries, queriesBefore, pages, pagesBefore, devices, countries, maps, ai] = await Promise.all([
       empty ? [] : analytics(siteUrl, range.since, until, ["query"], QUERY_ROWS),
       empty ? [] : analytics(siteUrl, previous.since, previous.until, ["query"], QUERY_ROWS),
       empty ? [] : analytics(siteUrl, range.since, until, ["page"], PAGE_ROWS),
@@ -271,6 +340,7 @@ export const getSearchConsoleReport = unstable_cache(
       empty ? [] : analytics(siteUrl, range.since, until, ["device"], 10),
       empty ? [] : analytics(siteUrl, range.since, until, ["country"], 10),
       sitemaps(siteUrl),
+      empty ? null : aiReport(siteUrl, range.since, until, previous),
     ]);
 
     return {
@@ -285,9 +355,10 @@ export const getSearchConsoleReport = unstable_cache(
       devices: withPrevious(devices, []),
       countries: withPrevious(countries, []),
       sitemaps: maps,
+      ai,
     };
   },
-  ["gsc-report-v1"],
+  ["gsc-report-v2"],
   { revalidate: TTL, tags: [GSC_TAG] },
 );
 

@@ -16,8 +16,13 @@ export type Session = { user: SessionUser; profile: Profile | null };
 // el id del JWT ya verificado con getClaims. Con el cliente de sesión, si el token
 // se refrescaba en ese mismo request la consulta podía salir sin JWT (como anon):
 // la RLS devolvía 0 filas y aparecía "Cuenta sin acceso" hasta volver a ingresar.
-// Un error de red o de la base se reintenta una vez y después se lanza: nunca se
-// toma un error como "no tiene acceso".
+// Un error de red o de la base se reintenta y después se lanza: nunca se toma un
+// error como "no tiene acceso". Las esperas crecen porque "JWT issued at future"
+// (2026-12-18) es un desfase de reloj dentro de Supabase: con la clave sb_secret_
+// el gateway firma el JWT y PostgREST lo rechaza si su reloj va un poco atrás;
+// se resuelve solo en uno o dos segundos (el reloj local no interviene).
+const RETRY_DELAYS = [300, 1000, 2000];
+
 async function readOwnRow<T>(table: string, columns: string, column: string, userId: string): Promise<T | null> {
   for (let attempt = 0; ; attempt++) {
     const { data, error } = await createAdminClient()
@@ -26,8 +31,8 @@ async function readOwnRow<T>(table: string, columns: string, column: string, use
       .eq(column, userId)
       .maybeSingle<T>();
     if (!error) return data;
-    if (attempt >= 1) throw new Error(`No se pudo leer ${table}: ${error.message}`);
-    await new Promise((r) => setTimeout(r, 300));
+    if (attempt >= RETRY_DELAYS.length) throw new Error(`No se pudo leer ${table}: ${error.message}`);
+    await new Promise((r) => setTimeout(r, RETRY_DELAYS[attempt]));
   }
 }
 

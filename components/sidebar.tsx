@@ -27,6 +27,18 @@ const STUDIO_NAV: { href: string; label: string; icon: IconName; area: AreaKey |
   { href: "/admin", label: "Administración", icon: "settings", area: "admin" },
 ];
 
+// El cliente de demostración no se difumina con el ojito de "Clientes".
+const isDemo = (c: Client) => c.name.trim().toLowerCase() === "cliente x";
+
+// El estado vive en la clase "hide-clients" de <html> (y en localStorage): el
+// script del tema la aplica antes del primer paint y el ícono lo elige el CSS.
+function toggleHidden() {
+  const on = document.documentElement.classList.toggle("hide-clients");
+  try {
+    localStorage.setItem("hide-clients", on ? "1" : "0");
+  } catch {}
+}
+
 // Las solapas de cada cliente no van acá: están arriba del contenido
 // (app/(app)/clientes/[id]/layout.tsx).
 export function Sidebar({
@@ -93,7 +105,20 @@ export function Sidebar({
 
         {access.clientes && (
           <>
-            <div className="nav-title">Clientes</div>
+            <div className="nav-title-row">
+              <div className="nav-title">Clientes</div>
+              {/* Difumina nombres y logos (p. ej. al compartir pantalla); el demo queda a la vista. */}
+              <button
+                type="button"
+                className="nav-eye"
+                onClick={toggleHidden}
+                title="Ocultar o mostrar los clientes"
+                aria-label="Ocultar o mostrar los clientes"
+              >
+                <Icon name="eye" className="eye-open" />
+                <Icon name="eye-off" className="eye-closed" />
+              </button>
+            </div>
             {clients.length === 0 && <div className="nav-empty">Sin clientes cargados</div>}
             {clients.map((c) => {
               const base = `/clientes/${c.slug}`;
@@ -102,7 +127,11 @@ export function Sidebar({
                 <NavLink
                   key={c.id}
                   href={base}
-                  className={`client-btn${selected ? " sel" : ""}`}
+                  className={`client-btn${selected ? " sel" : ""}${isDemo(c) ? " demo" : ""}`}
+                  // Difuminado no se entra (el CSS corta el mouse; esto, el teclado).
+                  onClick={(e) => {
+                    if (!isDemo(c) && document.documentElement.classList.contains("hide-clients")) e.preventDefault();
+                  }}
                   aria-current={selected ? "page" : undefined}
                 >
                   <ClientAvatar client={c} />
