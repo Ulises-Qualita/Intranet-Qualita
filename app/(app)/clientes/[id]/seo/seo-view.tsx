@@ -174,22 +174,14 @@ function AiSection({ report, period, versus }: { report: GscReport; period: Peri
         </Card>
       )}
 
-      <div className="grid g2 mb-4">
-        <Card title="Búsquedas con IA" hint={`${integer(ai.queries.length)} con impresiones`}>
-          {ai.queries.length ? (
-            <GscTable kind="query" ai rows={ai.queries.map((q) => toRow(q))} />
-          ) : (
-            <EmptyState label="Sin datos">Search Console no informa búsquedas con IA en este período.</EmptyState>
-          )}
-        </Card>
-        <Card title="Páginas citadas por la IA" hint={`${integer(ai.pages.length)} con impresiones`}>
-          {ai.pages.length ? (
-            <GscTable kind="page" ai rows={ai.pages.map((p) => toRow(p, pagePath(p.key), p.key))} />
-          ) : (
-            <EmptyState label="Sin datos">Search Console no informa páginas en respuestas con IA en este período.</EmptyState>
-          )}
-        </Card>
-      </div>
+      {/* Search Console no da las búsquedas de IA (no se puede agrupar por consulta). */}
+      <Card title="Páginas citadas por la IA" hint={`${integer(ai.pages.length)} con impresiones`} className="mb-4">
+        {ai.pages.length ? (
+          <GscTable kind="page" ai rows={ai.pages.map((p) => toRow(p, pagePath(p.key), p.key))} />
+        ) : (
+          <EmptyState label="Sin datos">Search Console no informa páginas en respuestas con IA en este período.</EmptyState>
+        )}
+      </Card>
     </>
   );
 }

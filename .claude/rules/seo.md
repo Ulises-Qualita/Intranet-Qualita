@@ -38,15 +38,16 @@ paths:
 - IA (pedido 2026-12-18): sección "En las respuestas con IA de Google" (`aiReport`,
   `report.ai`), con `scope: "generativeAi"` del Search Analytics API: AI Overviews y
   AI Mode juntos (no se separan), clics, impresiones y CTR **sin posición**, datos
-  desde `GSC_AI_START` (2026-05-18). Por día, búsquedas y páginas (250 c/u), más la
+  desde `GSC_AI_START` (2026-05-18). Por día y páginas (250), más la
   parte de las impresiones del sitio que fueron en IA. Si falla, `ai` = null y la
-  solapa sigue; `GscTable` con `ai` oculta Posición, Cambio y filtros.
+  solapa sigue; `GscTable` con `ai` oculta Posición, Cambio y filtros. **No se puede
+  agrupar por búsqueda** (400 "cannot be grouped by QUERY", probado 2026-12-18).
+- En local hace falta `GOOGLE_SEARCH_CONSOLE_USER` en `.env.local` (p. ej. el mismo
+  de `GOOGLE_ANALYTICS_USER`): sin eso la cuenta de servicio no ve ninguna propiedad.
 - Gráficos por día (2026-12-18, "¿por qué caen a 0 hoy?"): terminan antes de
-  `report.incompleteFrom`, el `metadata.first_incomplete_date` que da la API con
+  `report.incompleteFrom`, el `metadata.firstIncompleteDate` que da la API con
   `dataState: "all"` (o hoy si no viene). Los totales siguen contando esos días.
   En META, GADS y GA4 se corta en ayer con `pastDays` de `lib/format.ts`; WEB no,
   porque la foto de Clarity de hoy son las últimas 24 h, completas.
 - Las búsquedas anónimas no vienen por consulta: la suma de la tabla es menor que
   el total; la vista muestra qué parte de los clics falta si es ≥ 5 %.
-- Al 2026-11-27 no se pudo probar contra datos reales (faltaba habilitar la API y
-  el scope): verificar el formato de las respuestas la primera vez que ande.

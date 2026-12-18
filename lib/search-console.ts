@@ -33,7 +33,8 @@ const QUERY_ROWS = 1000;
 const PAGE_ROWS = 500;
 // Funciones de IA de Google (AI Overviews y AI Mode, juntas: la API no las separa).
 // scope "generativeAi" del Search Analytics API: da clics, impresiones y CTR, sin
-// posición, y solo desde este día.
+// posición, y solo desde este día. No se puede agrupar por búsqueda (400 "cannot be
+// grouped by QUERY"): solo por día y por página.
 export const GSC_AI_START = "2026-05-18";
 const AI_ROWS = 250;
 
@@ -188,14 +189,13 @@ export type GscAi = {
   // Solo si el período anterior entero tiene datos de IA.
   previousTotals: GscMetrics | null;
   daily: GscDay[];
-  queries: GscRow[];
   pages: GscRow[];
 };
 
 // position no viene con scope "generativeAi".
 type ApiRow = { keys?: string[]; clicks: number; impressions: number; ctr: number; position?: number };
 
-// Con dataState "all", metadata.first_incomplete_date dice desde qué día Google
+// Con dataState "all", metadata.firstIncompleteDate dice desde qué día Google
 // sigue procesando (datos a medias). Sin ese dato, se toma hoy.
 async function analyticsWithMeta(
   siteUrl: string,
@@ -205,7 +205,7 @@ async function analyticsWithMeta(
   rowLimit: number,
   scope: "overall" | "generativeAi" = "overall",
 ) {
-  const body = await call<{ rows?: ApiRow[]; metadata?: { first_incomplete_date?: string } }>(
+  const body = await call<{ rows?: ApiRow[]; metadata?: { firstIncompleteDate?: string } }>(
     `${site(siteUrl)}/searchAnalytics/query`,
     {
       startDate: since,
@@ -217,7 +217,7 @@ async function analyticsWithMeta(
       ...(scope === "generativeAi" ? { scope } : {}),
     },
   );
-  const incomplete = body.metadata?.first_incomplete_date;
+  const incomplete = body.metadata?.firstIncompleteDate;
   return { rows: body.rows ?? [], incompleteFrom: /^\d{4}-\d{2}-\d{2}$/.test(incomplete ?? "") ? incomplete! : null };
 }
 
@@ -299,13 +299,12 @@ async function sitemaps(siteUrl: string): Promise<GscSitemap[] | null> {
 // cortado. Es un extra: si falla, la solapa sigue sin esta parte.
 async function aiReport(siteUrl: string, since: string, until: string, previous: Period): Promise<GscAi | null> {
   const from = since < GSC_AI_START ? GSC_AI_START : since;
-  const none: GscAi = { available: false, since: from, totals: sum([]), previousTotals: null, daily: [], queries: [], pages: [] };
+  const none: GscAi = { available: false, since: from, totals: sum([]), previousTotals: null, daily: [], pages: [] };
   if (until < GSC_AI_START) return none;
   const compare = previous.since >= GSC_AI_START;
   try {
-    const [days, queries, pages] = await Promise.all([
+    const [days, pages] = await Promise.all([
       analytics(siteUrl, compare ? previous.since : from, until, ["date"], 1000, "generativeAi"),
-      analytics(siteUrl, from, until, ["query"], AI_ROWS, "generativeAi"),
       analytics(siteUrl, from, until, ["page"], AI_ROWS, "generativeAi"),
     ]);
     const byDate = toDays(days);
@@ -317,7 +316,6 @@ async function aiReport(siteUrl: string, since: string, until: string, previous:
       totals: sum(daily),
       previousTotals: compare ? sum(before) : null,
       daily,
-      queries: withPrevious(queries, []),
       pages: withPrevious(pages, []),
     };
   } catch (e) {
@@ -371,7 +369,7 @@ export const getSearchConsoleReport = unstable_cache(
       ai,
     };
   },
-  ["gsc-report-v3"],
+  ["gsc-report-v4"],
   { revalidate: TTL, tags: [GSC_TAG] },
 );
 
