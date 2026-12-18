@@ -6,7 +6,7 @@ import { SyncStatus } from "@/components/sync-status";
 import { Card, ConnectState, EmptyState, Kpi, KpiLocked, Pill } from "@/components/ui";
 import { type Better, compare } from "@/lib/compare";
 import { type Client, getGadsCampaigns } from "@/lib/data";
-import { compact, integer, orDash, percent, shortDate } from "@/lib/format";
+import { compact, integer, orDash, pastDays, percent, shortDate, TODAY_NOTE } from "@/lib/format";
 import {
   GA4_CHANNELS,
   GA4_DEVICES,
@@ -241,6 +241,8 @@ export async function Ga4View({ client, period }: { client: Client; period: Peri
   }
 
   const shown = range(report.current.since, report.current.until);
+  // El gráfico sin el día de hoy (a medias): los totales sí lo cuentan.
+  const chartDays = pastDays(report.daily, (d) => d.date);
   const versus = `vs. ${report.previous.label}`;
   const change = (key: keyof Ga4Metrics, better: Better, format: (v: number) => string) =>
     before ? compare(totals[key], before[key], { better, format, versus: `Antes (${report.previous.label})` }) : null;
@@ -319,12 +321,12 @@ export async function Ga4View({ client, period }: { client: Client; period: Peri
       )}
 
       <div className="grid g2 items-stretch mb-4">
-        <Card title="Sesiones por día" hint={shown}>
-          {report.daily.length > 1 ? (
+        <Card title="Sesiones por día" hint={chartDays.length < report.daily.length ? `${shown} · ${TODAY_NOTE}` : shown}>
+          {chartDays.length > 1 ? (
             <LineChart
               id="ga4-sessions"
-              labels={report.daily.map((d) => shortDate(d.date))}
-              series={[{ label: "Sesiones", data: report.daily.map((d) => d.sessions), color: "#B50CC5", fillOpacity: 0.18 }]}
+              labels={chartDays.map((d) => shortDate(d.date))}
+              series={[{ label: "Sesiones", data: chartDays.map((d) => d.sessions), color: "#B50CC5", fillOpacity: 0.18 }]}
             />
           ) : (
             <EmptyState label="Sin datos">Hace falta más de un día con datos para dibujar la evolución.</EmptyState>

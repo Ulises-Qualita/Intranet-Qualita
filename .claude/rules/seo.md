@@ -41,6 +41,11 @@ paths:
   desde `GSC_AI_START` (2026-05-18). Por día, búsquedas y páginas (250 c/u), más la
   parte de las impresiones del sitio que fueron en IA. Si falla, `ai` = null y la
   solapa sigue; `GscTable` con `ai` oculta Posición, Cambio y filtros.
+- Gráficos por día (2026-12-18, "¿por qué caen a 0 hoy?"): terminan antes de
+  `report.incompleteFrom`, el `metadata.first_incomplete_date` que da la API con
+  `dataState: "all"` (o hoy si no viene). Los totales siguen contando esos días.
+  En META, GADS y GA4 se corta en ayer con `pastDays` de `lib/format.ts`; WEB no,
+  porque la foto de Clarity de hoy son las últimas 24 h, completas.
 - Las búsquedas anónimas no vienen por consulta: la suma de la tabla es menor que
   el total; la vista muestra qué parte de los clics falta si es ≥ 5 %.
 - Al 2026-11-27 no se pudo probar contra datos reales (faltaba habilitar la API y

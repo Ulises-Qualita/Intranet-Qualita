@@ -28,6 +28,16 @@ export const ratio = (value: number) => `${num(value, 1)}x`;
 // Fecha de hoy (YYYY-MM-DD) en horario de Argentina.
 export const todayISO = () => new Intl.DateTimeFormat("en-CA", { timeZone: TZ }).format(new Date());
 
+// Los días ya terminados de una serie diaria, para los gráficos (pedido 2026-12-18):
+// el de hoy está a medias (o guardado en la última sincronización) y se veía como
+// una caída a 0. Los totales del período lo siguen contando.
+export const pastDays = <T,>(rows: T[], day: (row: T) => string) => {
+  const today = todayISO();
+  return rows.filter((row) => day(row) < today);
+};
+// Para el hint del gráfico, si se sacó el día de hoy.
+export const TODAY_NOTE = "hasta ayer · hoy está en curso";
+
 // Día (YYYY-MM-DD) en horario de Argentina de un timestamp: una oportunidad creada
 // a las 23 h del 1/9 es del 1/9 acá, aunque en UTC ya sea el 2/9.
 const localDay = new Intl.DateTimeFormat("en-CA", { timeZone: TZ });

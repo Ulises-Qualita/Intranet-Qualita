@@ -22,6 +22,7 @@
 // descarta el botón Actualizar).
 import { unstable_cache } from "next/cache";
 import { googleAccessToken, GoogleAuthError, googleConfigured } from "./google";
+import { todayISO } from "./format";
 import { type Period, previousPeriod } from "./period";
 
 const API = "https://searchconsole.googleapis.com/webmasters/v3";
@@ -161,6 +162,8 @@ export type GscSitemap = {
 export type GscReport = {
   // Último día con datos dentro del período (null = sin datos).
   lastDate: string | null;
+  // Desde qué día los datos están a medias (los gráficos cortan antes).
+  incompleteFrom: string;
   // El período cortado en el último día con datos, y contra qué se compara.
   current: { since: string; until: string };
   previous: { since: string; until: string; label: string };
@@ -192,7 +195,9 @@ export type GscAi = {
 // position no viene con scope "generativeAi".
 type ApiRow = { keys?: string[]; clicks: number; impressions: number; ctr: number; position?: number };
 
-async function analytics(
+// Con dataState "all", metadata.first_incomplete_date dice desde qué día Google
+// sigue procesando (datos a medias). Sin ese dato, se toma hoy.
+async function analyticsWithMeta(
   siteUrl: string,
   since: string,
   until: string,
@@ -200,17 +205,23 @@ async function analytics(
   rowLimit: number,
   scope: "overall" | "generativeAi" = "overall",
 ) {
-  const body = await call<{ rows?: ApiRow[] }>(`${site(siteUrl)}/searchAnalytics/query`, {
-    startDate: since,
-    endDate: until,
-    dimensions,
-    rowLimit,
-    type: "web",
-    dataState: "all",
-    ...(scope === "generativeAi" ? { scope } : {}),
-  });
-  return body.rows ?? [];
+  const body = await call<{ rows?: ApiRow[]; metadata?: { first_incomplete_date?: string } }>(
+    `${site(siteUrl)}/searchAnalytics/query`,
+    {
+      startDate: since,
+      endDate: until,
+      dimensions,
+      rowLimit,
+      type: "web",
+      dataState: "all",
+      ...(scope === "generativeAi" ? { scope } : {}),
+    },
+  );
+  const incomplete = body.metadata?.first_incomplete_date;
+  return { rows: body.rows ?? [], incompleteFrom: /^\d{4}-\d{2}-\d{2}$/.test(incomplete ?? "") ? incomplete! : null };
 }
+
+const analytics = async (...args: Parameters<typeof analyticsWithMeta>) => (await analyticsWithMeta(...args)).rows;
 
 const toDays = (rows: ApiRow[]): GscDay[] =>
   rows
@@ -320,8 +331,9 @@ export const getSearchConsoleReport = unstable_cache(
     // Primero los días (del inicio del período anterior al final de este), para
     // saber hasta qué día hay datos.
     const widest = previousPeriod(range);
-    const days = await analytics(siteUrl, widest.since, range.until, ["date"], 1000);
+    const { rows: days, incompleteFrom } = await analyticsWithMeta(siteUrl, widest.since, range.until, ["date"], 1000);
     const byDate = toDays(days);
+    const today = todayISO();
 
     const lastDate = byDate.filter((d) => d.date >= range.since && d.date <= range.until).at(-1)?.date ?? null;
     const until = lastDate && lastDate < range.until ? lastDate : range.until;
@@ -345,6 +357,7 @@ export const getSearchConsoleReport = unstable_cache(
 
     return {
       lastDate,
+      incompleteFrom: incompleteFrom && incompleteFrom < today ? incompleteFrom : today,
       current: { since: range.since, until },
       previous: { since: previous.since, until: previous.until, label: previous.label },
       totals: sum(daily),
@@ -358,7 +371,7 @@ export const getSearchConsoleReport = unstable_cache(
       ai,
     };
   },
-  ["gsc-report-v2"],
+  ["gsc-report-v3"],
   { revalidate: TTL, tags: [GSC_TAG] },
 );
 

@@ -32,6 +32,7 @@ function pagePath(url: string) {
   }
 }
 
+const INCOMPLETE_NOTE = "sin los días que Google todavía procesa";
 const decimal = (n: number) => n.toLocaleString("es-AR", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 const range = (since: string, until: string) => (since === until ? shortDate(since) : `${shortDate(since)} – ${shortDate(until)}`);
 
@@ -107,6 +108,7 @@ function AiSection({ report, period, versus }: { report: GscReport; period: Peri
 
   const { totals, previousTotals: before } = ai;
   const shown = range(ai.since, report.current.until);
+  const aiDays = ai.daily.filter((d) => d.date < report.incompleteFrom);
   const change = (key: keyof GscMetrics, format: (v: number) => string) =>
     before ? compare(totals[key], before[key], { better: "up", format, versus: `Antes (${report.previous.label})` }) : null;
   // Qué parte de las impresiones del sitio en Google fueron en las funciones de IA.
@@ -159,14 +161,14 @@ function AiSection({ report, period, versus }: { report: GscReport; period: Peri
         />
       </div>
 
-      {ai.daily.length > 1 && (
-        <Card title="IA por día" hint={shown} className="mb-4">
+      {aiDays.length > 1 && (
+        <Card title="IA por día" hint={aiDays.length < ai.daily.length ? `${shown} · ${INCOMPLETE_NOTE}` : shown} className="mb-4">
           <LineChart
             id="gsc-ai"
-            labels={ai.daily.map((d) => shortDate(d.date))}
+            labels={aiDays.map((d) => shortDate(d.date))}
             series={[
-              { label: "Impresiones", data: ai.daily.map((d) => d.impressions), color: "#FE6F61", fillOpacity: 0.2 },
-              { label: "Clics", data: ai.daily.map((d) => d.clicks), color: "#B50CC5", fillOpacity: 0.18 },
+              { label: "Impresiones", data: aiDays.map((d) => d.impressions), color: "#FE6F61", fillOpacity: 0.2 },
+              { label: "Clics", data: aiDays.map((d) => d.clicks), color: "#B50CC5", fillOpacity: 0.18 },
             ]}
           />
         </Card>
@@ -262,6 +264,10 @@ export async function SeoView({ client, period, internal }: { client: Client; pe
   const { totals, previousTotals: before } = report;
   const shown = range(report.current.since, report.current.until);
   const cut = report.current.until < period.until;
+  // Los gráficos terminan antes del primer día que Google sigue procesando: esos
+  // días vienen a medias y se veían como una caída. Los totales sí los cuentan.
+  const chartDays = report.daily.filter((d) => d.date < report.incompleteFrom);
+  const chartHint = chartDays.length < report.daily.length ? `${shown} · ${INCOMPLETE_NOTE}` : shown;
   const versus = `vs. ${report.previous.label}`;
   const change = (key: keyof GscMetrics, better: Better, format: (v: number) => string) =>
     before ? compare(totals[key], before[key], { better, format, versus: `Antes (${report.previous.label})` }) : null;
@@ -338,20 +344,20 @@ export async function SeoView({ client, period, internal }: { client: Client; pe
         />
       </div>
 
-      {report.daily.length > 1 && (
+      {chartDays.length > 1 && (
         <div className="grid g2 mb-4">
-          <Card title="Clics por día" hint={shown}>
+          <Card title="Clics por día" hint={chartHint}>
             <LineChart
               id="gsc-clicks"
-              labels={report.daily.map((d) => shortDate(d.date))}
-              series={[{ label: "Clics", data: report.daily.map((d) => d.clicks), color: "#B50CC5", fillOpacity: 0.18 }]}
+              labels={chartDays.map((d) => shortDate(d.date))}
+              series={[{ label: "Clics", data: chartDays.map((d) => d.clicks), color: "#B50CC5", fillOpacity: 0.18 }]}
             />
           </Card>
-          <Card title="Impresiones por día" hint={shown}>
+          <Card title="Impresiones por día" hint={chartHint}>
             <LineChart
               id="gsc-impressions"
-              labels={report.daily.map((d) => shortDate(d.date))}
-              series={[{ label: "Impresiones", data: report.daily.map((d) => d.impressions), color: "#FE6F61", fillOpacity: 0.2 }]}
+              labels={chartDays.map((d) => shortDate(d.date))}
+              series={[{ label: "Impresiones", data: chartDays.map((d) => d.impressions), color: "#FE6F61", fillOpacity: 0.2 }]}
             />
           </Card>
         </div>

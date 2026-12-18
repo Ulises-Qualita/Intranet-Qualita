@@ -6,7 +6,7 @@ import { Topbar } from "@/components/topbar";
 import { Card, EmptyState, Kpi, MissingIntegration, Pill } from "@/components/ui";
 import { type Better, compare } from "@/lib/compare";
 import { type Client, type GadsCampaign, type GadsMetrics, getGadsCampaigns, getGadsDaily, getGadsFirstDate } from "@/lib/data";
-import { compact, integer, money, orDash, percent, safeDiv, shortDate, todayISO } from "@/lib/format";
+import { compact, integer, money, orDash, percent, safeDiv, pastDays, shortDate, TODAY_NOTE, todayISO } from "@/lib/format";
 import { formatCustomerId } from "@/lib/google-ads";
 import { prepareGadsView } from "@/lib/google-ads-sync";
 import { GADS_HISTORY_DAYS, type Period, periodPhrase, periodQuery, previousPeriod, shiftDate, versusLabel } from "@/lib/period";
@@ -84,6 +84,8 @@ export async function GadsView({ c, range, base, internal }: { c: Client; range:
   ]);
 
   const now = totals(daily);
+  // El gráfico sin el día de hoy (a medias): los totales sí lo cuentan.
+  const chartDays = pastDays(daily, (d) => d.date);
   const period = daily.length ? `${shortDate(daily[0].date)} – ${shortDate(daily.at(-1)!.date)}` : "sin datos";
 
   // Solo se compara si el período anterior está entero dentro de lo guardado.
@@ -173,11 +175,11 @@ export async function GadsView({ c, range, base, internal }: { c: Client; range:
         </Card>
   
         {daily.length > 0 && (
-          <Card title="Gasto diario en Google Ads" hint={period}>
+          <Card title="Gasto diario en Google Ads" hint={chartDays.length < daily.length ? `${period} · ${TODAY_NOTE}` : period}>
             <LineChart
               id="gads-spend"
-              labels={daily.map((d) => shortDate(d.date))}
-              series={[{ label: "Gasto", data: daily.map((d) => d.cost), color: "#FE6F61", fillOpacity: 0.22 }]}
+              labels={chartDays.map((d) => shortDate(d.date))}
+              series={[{ label: "Gasto", data: chartDays.map((d) => d.cost), color: "#FE6F61", fillOpacity: 0.22 }]}
             />
           </Card>
         )}

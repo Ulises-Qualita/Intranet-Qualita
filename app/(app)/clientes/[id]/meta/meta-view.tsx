@@ -19,7 +19,7 @@ import {
   withMetaAdNames,
 } from "@/lib/data";
 import { TopVideos, topVideosHint } from "../crm/top-videos";
-import { compact, integer, money, orDash, percent, safeDiv, shortDate, todayISO } from "@/lib/format";
+import { compact, integer, money, orDash, percent, safeDiv, pastDays, shortDate, TODAY_NOTE, todayISO } from "@/lib/format";
 import { META_HISTORY_DAYS, type Period, periodPhrase, periodQuery, previousPeriod, shiftDate, versusLabel } from "@/lib/period";
 import { AnalysisBar } from "@/components/analysis/analysis-bar";
 import { featureEnabled } from "@/lib/features";
@@ -126,6 +126,8 @@ export async function MetaView({
     };
   };
   const now = totals(daily);
+  // El gráfico sin el día de hoy (a medias): los totales sí lo cuentan.
+  const chartDays = pastDays(daily, (d) => d.date);
   const period = daily.length ? `${shortDate(daily[0].date)} – ${shortDate(daily.at(-1)!.date)}` : "sin datos";
 
   // Solo se compara si el período anterior está entero dentro de lo guardado: con
@@ -248,11 +250,11 @@ export async function MetaView({
             )}
           </Card>
         ) : daily.length > 0 && (
-          <Card title="Gasto diario en anuncios" hint={period}>
+          <Card title="Gasto diario en anuncios" hint={chartDays.length < daily.length ? `${period} · ${TODAY_NOTE}` : period}>
             <LineChart
               id="spend"
-              labels={daily.map((d) => shortDate(d.date))}
-              series={[{ label: "Gasto", data: daily.map((d) => d.spend), color: "#FE6F61", fillOpacity: 0.22 }]}
+              labels={chartDays.map((d) => shortDate(d.date))}
+              series={[{ label: "Gasto", data: chartDays.map((d) => d.spend), color: "#FE6F61", fillOpacity: 0.22 }]}
             />
           </Card>
         )}
