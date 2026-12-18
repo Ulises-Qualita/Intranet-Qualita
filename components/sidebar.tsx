@@ -83,7 +83,7 @@ export function Sidebar({
           <NavLink
             key={item.href}
             href={item.href}
-            className={`nav-btn${pathname === item.href || (item.href === "/admin" && pathname.startsWith("/admin/")) ? " active" : ""}`}
+            className={`nav-btn${pathname === item.href || ((item.href === "/admin" || item.href === "/esbirrillos") && pathname.startsWith(`${item.href}/`)) ? " active" : ""}`}
           >
             <Icon name={item.icon} />
             {item.label}

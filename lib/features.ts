@@ -18,6 +18,12 @@ export const FEATURES = [
     label: "Foro",
     detail: "El foro del equipo en el menú lateral. Apagado, no aparece en el menú y /foro no se puede abrir; los posts quedan guardados.",
   },
+  {
+    key: "esbirrosWip",
+    label: "Cartel \"en desarrollo\" en Esbirrillos",
+    detail:
+      "Prendido, Esbirrillos muestra el cartel de que todavía se está trabajando y los esbirros quedan atenuados y sin uso (también sus conexiones). Apagado, se usan normalmente.",
+  },
 ] as const;
 
 export type FeatureKey = (typeof FEATURES)[number]["key"];

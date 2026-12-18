@@ -1,15 +1,15 @@
 "use client";
 
-import { useDeferredValue, useEffect, useRef, useState } from "react";
+import { useCallback, useDeferredValue, useEffect, useRef, useState } from "react";
 import type { CSSProperties, Dispatch, SetStateAction } from "react";
+import { ActionButton, ConfirmDialog } from "@/components/actions";
+import { RichText } from "@/components/agent/rich-text";
 import { ClientAvatar } from "@/components/client-avatar";
 import { Icon } from "@/components/icons";
+import { Busy, Loading } from "@/components/loader";
+import { INTRANET_SOURCES, type EsbirroAction, type EsbirroEvent, type EsbirroMessage, type MemoryFile } from "@/lib/esbirros-shared";
 import { ESBIRROS, type Esbirro } from "./esbirros";
 import { Robot, tint } from "./robot";
-
-// Cartel "en desarrollo" con el contenido oscurecido debajo y sin interacción.
-// Sacarlo (false) cuando los esbirros tengan lógica.
-const IN_DEVELOPMENT = true;
 
 export type EsbClient = {
   id: string;
@@ -18,9 +18,13 @@ export type EsbClient = {
   logoUrl: string | null;
 };
 
-type Msg = { id: number; from: "bot" | "me"; text: string; chips?: string[] };
-// Una conversación por esbirro: al cambiar de esbirro y volver, sigue donde estaba.
-type Thread = { msgs: Msg[]; typing: boolean };
+// Lo que va en el chat: mensajes y, entre ellos, los cambios para aprobar.
+type Item =
+  | { id: string; kind: "msg"; from: "bot" | "me"; text: string; chips?: string[]; greeting?: boolean }
+  | { id: string; kind: "action"; action: EsbirroAction };
+
+// Una charla por esbirro: al cambiar de esbirro y volver, sigue donde estaba.
+type Thread = { threadId: string | null; items: Item[]; loading: boolean; busy: boolean; activity: string | null; error: string | null };
 
 const fold = (s: string) =>
   s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
@@ -47,9 +51,7 @@ export function EsbirrillosView({ clients }: { clients: EsbClient[] }) {
   return (
     <section className="view esb-view">
       <div
-        className={`esb${room ? " in-room" : ""}${IN_DEVELOPMENT ? " wip" : ""}`}
-        inert={IN_DEVELOPMENT}
-        aria-hidden={IN_DEVELOPMENT || undefined}
+        className={`esb${room ? " in-room" : ""}`}
         style={
           {
             "--esb-tint": tint(esb.color, 0.16),
@@ -79,26 +81,6 @@ export function EsbirrillosView({ clients }: { clients: EsbClient[] }) {
           />
         )}
       </div>
-
-      {IN_DEVELOPMENT && (
-        <div
-          className="esb-wip"
-          role="dialog"
-          aria-modal="false"
-          aria-labelledby="esb-wip-title"
-        >
-          <div className="esb-wip-card">
-            <span className="esb-wip-ico">
-              <Icon name="robot" size={28} />
-            </span>
-            <h2 id="esb-wip-title">Los esbirrillos todavía están en desarrollo</h2>
-            <p>
-              Pronto vas a poder pedirle tareas a un especialista de cada área,
-              con el criterio de su cerebro.
-            </p>
-          </div>
-        </div>
-      )}
     </section>
   );
 }
@@ -127,7 +109,6 @@ function Stage({
 
   // Flechas del teclado, salvo escribiendo en el buscador.
   useEffect(() => {
-    if (IN_DEVELOPMENT) return; // con el cartel, el carrusel no se mueve
     const onKey = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement | null;
       if (t?.closest("input, textarea, [contenteditable]")) return;
@@ -299,8 +280,36 @@ function ClientPicker({
 
 // ---------- Chat con el esbirro, con el resto del equipo al costado ----------
 
-const TYPING_MS = 750;
 const TALK_MS = 1100;
+
+const emptyThread = (): Thread => ({ threadId: null, items: [], loading: true, busy: false, activity: null, error: null });
+
+// Qué está haciendo, en palabras de la intranet (nunca el nombre de la tool).
+function activityOf(name: string) {
+  if (name === "memory") return "Revisando su memoria";
+  if (name === "leer_skill") return "Leyendo la biblioteca";
+  if (name.startsWith("wp_")) return "Mirando el WordPress";
+  if (name.startsWith("mcp_")) return "Usando una conexión";
+  return INTRANET_SOURCES[name] ? `Consultando ${INTRANET_SOURCES[name]}` : "Consultando la intranet";
+}
+
+const greetingOf = (e: Esbirro, client: EsbClient): Item => ({
+  id: `hola-${e.key}`,
+  kind: "msg",
+  from: "bot",
+  greeting: true,
+  text: `¡Hola! Soy **${e.nick}**, el ${e.agent}. Trabajo sobre **${client.name}** con el criterio del Cerebro de ${e.area}, la biblioteca de mi área y lo que recuerdo de este cliente. ¿Qué hacemos?`,
+  chips: e.does,
+});
+
+// Mensajes y acciones guardados, en el orden en que pasaron.
+function itemsFrom(messages: EsbirroMessage[], actions: EsbirroAction[]): Item[] {
+  const rows = [
+    ...messages.map((m, i) => ({ at: m.createdAt, item: { id: `m${i}`, kind: "msg" as const, from: m.role === "user" ? ("me" as const) : ("bot" as const), text: m.content } })),
+    ...actions.map((a) => ({ at: a.createdAt, item: { id: a.id, kind: "action" as const, action: a } })),
+  ];
+  return rows.sort((a, b) => a.at.localeCompare(b.at)).map((r) => r.item);
+}
 
 function Room({
   esb,
@@ -313,97 +322,156 @@ function Room({
   onSwitch: (key: string) => void;
   onBack: () => void;
 }) {
-  // Al entrar, el esbirro ya está escribiendo el saludo (lo manda el efecto de abajo).
-  const [threads, setThreads] = useState<Record<string, Thread>>(() => ({
-    [esb.key]: { msgs: [], typing: true },
-  }));
-  const [talking, setTalking] = useState<number | null>(null);
+  const [threads, setThreads] = useState<Record<string, Thread>>({});
+  const [talking, setTalking] = useState(false);
   const [draft, setDraft] = useState("");
-  const nextId = useRef(1);
-  const timers = useRef<number[]>([]);
+  const [memoryOpen, setMemoryOpen] = useState(false);
   const log = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLTextAreaElement>(null);
+  const sending = useRef<Record<string, boolean>>({});
+  const nextId = useRef(1);
   const thread = threads[esb.key];
 
-  const later = (fn: () => void, ms: number) => {
-    timers.current.push(window.setTimeout(fn, ms));
-  };
+  const patch = useCallback(
+    (key: string, fn: (t: Thread) => Thread) => setThreads((all) => ({ ...all, [key]: fn(all[key] ?? emptyThread()) })),
+    [],
+  );
 
-  const patch = (key: string, fn: (t: Thread) => Thread) =>
-    setThreads((all) => ({
-      ...all,
-      [key]: fn(all[key] ?? { msgs: [], typing: false }),
-    }));
+  // Al entrar a un esbirro por primera vez, se trae su última charla con este cliente.
+  const load = useCallback(
+    async (key: string) => {
+      const e = ESBIRROS.find((x) => x.key === key)!;
+      patch(key, () => emptyThread());
+      try {
+        const res = await fetch(`/api/esbirrillos?esbirro=${key}&cliente=${client.id}`);
+        const body = await res.json();
+        if (!res.ok) throw new Error(body?.error ?? "No se pudo abrir la charla.");
+        const items = itemsFrom(body.messages ?? [], body.actions ?? []);
+        patch(key, (t) => ({ ...t, loading: false, threadId: body.thread?.id ?? null, items: items.length ? items : [greetingOf(e, client)] }));
+      } catch (err) {
+        patch(key, (t) => ({ ...t, loading: false, items: [greetingOf(e, client)], error: err instanceof Error ? err.message : "No se pudo abrir la charla." }));
+      }
+    },
+    [client, patch],
+  );
 
-  // El esbirro "escribe" un momento y responde, moviendo la boca al hablar.
-  const reply = (key: string, text: string, chips?: string[]) =>
-    later(() => {
-      const id = nextId.current++;
-      patch(key, (t) => ({
-        typing: false,
-        msgs: [...t.msgs, { id, from: "bot", text, chips }],
-      }));
-      setTalking(id);
-      later(() => setTalking((x) => (x === id ? null : x)), TALK_MS);
-    }, TYPING_MS);
-  const say = (key: string, text: string, chips?: string[]) => {
-    patch(key, (t) => ({ ...t, typing: true }));
-    reply(key, text, chips);
-  };
-  const greeting = (e: Esbirro) =>
-    `¡Hola! Soy **${e.nick}**, el ${e.agent}. Ya tengo el contexto de **${client.name}** y trabajo con el criterio del Cerebro de ${e.area}. ¿Qué hacemos?`;
-
-  // Saluda el esbirro con el que se entró; los demás, al cambiar a ellos (pick).
   useEffect(() => {
-    const pending = timers.current;
-    reply(esb.key, greeting(esb), esb.does);
-    return () => pending.forEach(clearTimeout);
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- solo al entrar
-  }, []);
-
-  const pick = (key: string) => {
-    const e = ESBIRROS.find((x) => x.key === key);
-    if (e && !threads[key]) say(key, greeting(e), e.does);
-    onSwitch(key);
-  };
+    if (!threads[esb.key]) load(esb.key);
+    input.current?.focus();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- solo al cambiar de esbirro
+  }, [esb.key]);
 
   useEffect(() => {
     const box = log.current;
     if (box) box.scrollTop = box.scrollHeight;
   }, [thread]);
 
-  useEffect(() => {
-    input.current?.focus();
-  }, [esb.key]);
+  const pick = (key: string) => {
+    if (!threads[key]) load(key);
+    onSwitch(key);
+  };
 
-  const send = (text: string) => {
+  const fresh = () => {
+    if (thread?.busy) return;
+    patch(esb.key, () => ({ ...emptyThread(), loading: false, items: [greetingOf(esb, client)] }));
+  };
+
+  async function send(text: string) {
     const t = text.trim();
-    if (!t || thread?.typing) return;
-    const id = nextId.current++;
-    // Las sugerencias se usan una vez: se sacan del mensaje que las ofrecía.
-    patch(esb.key, (th) => ({
+    const key = esb.key;
+    if (!t || sending.current[key] || !thread || thread.loading) return;
+    sending.current[key] = true;
+    const botId = `b${nextId.current++}`;
+    patch(key, (th) => ({
       ...th,
-      msgs: [
-        ...th.msgs.map((m) => (m.chips ? { ...m, chips: undefined } : m)),
-        { id, from: "me", text: t },
+      busy: true,
+      error: null,
+      activity: null,
+      // Las sugerencias se usan una vez: se sacan del mensaje que las ofrecía.
+      items: [
+        ...th.items.map((i) => (i.kind === "msg" && i.chips ? { ...i, chips: undefined } : i)),
+        { id: `u${nextId.current++}`, kind: "msg", from: "me", text: t },
       ],
     }));
     setDraft("");
-    say(
-      esb.key,
-      `Todavía no puedo hacerlo: los esbirrillos están en desarrollo. Pronto voy a trabajar con el Cerebro de ${esb.area} y las herramientas de ${client.name}.`,
-    );
-  };
+
+    const addText = (chunk: string) =>
+      patch(key, (th) => {
+        const has = th.items.some((i) => i.id === botId);
+        return {
+          ...th,
+          activity: null,
+          items: has
+            ? th.items.map((i) => (i.id === botId && i.kind === "msg" ? { ...i, text: i.text + chunk } : i))
+            : [...th.items, { id: botId, kind: "msg", from: "bot", text: chunk }],
+        };
+      });
+
+    let finished = false;
+    try {
+      const res = await fetch("/api/esbirrillos", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ esbirro: key, clientId: client.id, threadId: thread.threadId, message: t }),
+      });
+      if (!res.ok || !res.body) {
+        const body = await res.json().catch(() => null);
+        throw new Error(body?.error ?? `No se pudo hablar con ${esb.nick}.`);
+      }
+      setTalking(true);
+      const reader = res.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = "";
+      const handle = (chunk: string) => {
+        const line = chunk.split("\n").find((l) => l.startsWith("data: "));
+        if (!line) return;
+        let event: EsbirroEvent;
+        try {
+          event = JSON.parse(line.slice(6));
+        } catch {
+          return;
+        }
+        if (event.type === "done" || event.type === "error") finished = true;
+        if (event.type === "thread") patch(key, (th) => ({ ...th, threadId: event.id }));
+        if (event.type === "tool") patch(key, (th) => ({ ...th, activity: activityOf(event.name) }));
+        if (event.type === "text") addText(event.text);
+        if (event.type === "action") patch(key, (th) => ({ ...th, items: [...th.items, { id: event.action.id, kind: "action", action: event.action }] }));
+        if (event.type === "error") patch(key, (th) => ({ ...th, error: event.message }));
+      };
+      for (;;) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true }).replace(/\r\n/g, "\n");
+        const chunks = buffer.split("\n\n");
+        buffer = chunks.pop() ?? "";
+        chunks.forEach(handle);
+      }
+      buffer += decoder.decode();
+      if (buffer.trim()) handle(buffer);
+      if (!finished) patch(key, (th) => ({ ...th, error: "La respuesta se cortó antes de terminar. Probá de nuevo." }));
+    } catch (err) {
+      patch(key, (th) => ({ ...th, error: err instanceof Error ? err.message : "No se pudo completar el pedido." }));
+    } finally {
+      sending.current[key] = false;
+      patch(key, (th) => ({ ...th, busy: false, activity: null }));
+      window.setTimeout(() => setTalking(false), TALK_MS);
+    }
+  }
+
+  const decided = (a: EsbirroAction) =>
+    patch(esb.key, (th) => ({ ...th, items: th.items.map((i) => (i.kind === "action" && i.action.id === a.id ? { ...i, action: a } : i)) }));
+
+  // "Escribiendo" mientras no llegó texto de esta respuesta; si ya llegó y está usando una herramienta, qué hace.
+  const lastItem = thread?.items[thread.items.length - 1];
+  const streaming = lastItem?.kind === "msg" && lastItem.from === "bot" && lastItem.id.startsWith("b");
+  const typing = !!thread?.busy && (!streaming || !!thread.activity);
 
   return (
     <div className="esb-room">
       <div className="esb-chat">
         <header className="esb-head">
-          <span
-            className="esb-mini"
-            style={{ background: tint(esb.color, 0.16) }}
-          >
-            <Robot esbirro={esb} talk={!!thread?.typing || talking !== null} />
+          <span className="esb-mini" style={{ background: tint(esb.color, 0.16) }}>
+            <Robot esbirro={esb} talk={!!thread?.busy || talking} />
           </span>
           <div className="esb-head-txt">
             <h2>
@@ -413,33 +481,41 @@ function Room({
               <i className="esb-live" /> Cerebro de {esb.area} · {client.name}
             </small>
           </div>
-          <button type="button" className="esb-back" onClick={onBack}>
-            <Icon name="chevron" size={15} />
-            Volver
-          </button>
+          <div className="esb-head-acts">
+            <ActionButton icon="archive" onClick={() => setMemoryOpen(true)}>
+              Memoria
+            </ActionButton>
+            <ActionButton icon="plus" onClick={fresh} disabled={!!thread?.busy}>
+              Nueva charla
+            </ActionButton>
+            <button type="button" className="esb-back" onClick={onBack}>
+              <Icon name="chevron" size={15} />
+              Volver
+            </button>
+          </div>
         </header>
 
         <div className="esb-log q-scroll" ref={log} aria-live="polite">
-          {thread?.msgs.map((m) =>
-            m.from === "me" ? (
-              <div key={m.id} className="esb-msg me">
-                <div className="esb-bubble">{m.text}</div>
+          {thread?.loading && <Loading rows={3}>Abriendo la charla</Loading>}
+          {thread?.items.map((item) =>
+            item.kind === "action" ? (
+              <ActionCard key={item.id} action={item.action} esb={esb} onDecided={decided} />
+            ) : item.from === "me" ? (
+              <div key={item.id} className="esb-msg me">
+                <div className="esb-bubble">{item.text}</div>
               </div>
             ) : (
-              <div key={m.id} className="esb-msg">
-                <span
-                  className="esb-mini sm"
-                  style={{ background: tint(esb.color, 0.16) }}
-                >
-                  <Robot esbirro={esb} talk={talking === m.id} />
+              <div key={item.id} className="esb-msg">
+                <span className="esb-mini sm" style={{ background: tint(esb.color, 0.16) }}>
+                  <Robot esbirro={esb} />
                 </span>
                 <div className="esb-msg-body">
-                  <div className="esb-bubble">
-                    <Bold text={m.text} />
+                  <div className="esb-bubble esb-rich">
+                    <RichText>{item.text}</RichText>
                   </div>
-                  {m.chips && (
+                  {item.chips && (
                     <div className="esb-chips">
-                      {m.chips.map((c) => (
+                      {item.chips.map((c) => (
                         <button type="button" key={c} onClick={() => send(c)}>
                           {c}
                         </button>
@@ -450,24 +526,25 @@ function Room({
               </div>
             ),
           )}
-          {thread?.typing && (
+          {typing && (
             <div className="esb-msg">
-              <span
-                className="esb-mini sm"
-                style={{ background: tint(esb.color, 0.16) }}
-              >
-                <Robot esbirro={esb} />
+              <span className="esb-mini sm" style={{ background: tint(esb.color, 0.16) }}>
+                <Robot esbirro={esb} talk />
               </span>
-              <div
-                className="esb-bubble esb-typing"
-                aria-label={`${esb.nick} está escribiendo`}
-              >
-                <i />
-                <i />
-                <i />
-              </div>
+              {thread?.activity ? (
+                <div className="esb-bubble esb-activity">
+                  <Busy>{thread.activity}</Busy>
+                </div>
+              ) : (
+                <div className="esb-bubble esb-typing" aria-label={`${esb.nick} está escribiendo`}>
+                  <i />
+                  <i />
+                  <i />
+                </div>
+              )}
             </div>
           )}
+          {thread?.error && <p className="form-error esb-error">{thread.error}</p>}
         </div>
 
         <form
@@ -490,11 +567,7 @@ function Room({
               }
             }}
           />
-          <button
-            type="submit"
-            aria-label="Enviar"
-            disabled={!draft.trim() || !!thread?.typing}
-          >
+          <button type="submit" aria-label="Enviar" disabled={!draft.trim() || !!thread?.busy || !!thread?.loading}>
             <Icon name="send" size={17} />
           </button>
         </form>
@@ -512,26 +585,151 @@ function Room({
               onClick={() => pick(e.key)}
             >
               <span className="esb-tile-bot">
-                <Robot esbirro={e} />
+                <Robot esbirro={e} talk={!!threads[e.key]?.busy} />
               </span>
               <span className="esb-tile-txt">
                 <b>{e.nick}</b>
                 <small>{e.agent}</small>
               </span>
-              {threads[e.key] && (
-                <i className="esb-tile-dot" title="Ya charlaron" />
-              )}
+              {threads[e.key] && <i className="esb-tile-dot" title="Ya charlaron" />}
             </button>
           ))}
         </div>
       </aside>
+
+      {memoryOpen && <MemoryDialog esb={esb} client={client} onClose={() => setMemoryOpen(false)} />}
     </div>
   );
 }
 
-// Solo **negrita**: los mensajes los arma la interfaz, no un modelo.
-function Bold({ text }: { text: string }) {
-  return text
-    .split(/\*\*(.+?)\*\*/g)
-    .map((part, i) => (i % 2 ? <b key={i}>{part}</b> : part));
+// Un cambio que el esbirro quiere hacer afuera: no pasa nada hasta que alguien lo aprueba.
+function ActionCard({ action, esb, onDecided }: { action: EsbirroAction; esb: Esbirro; onDecided: (a: EsbirroAction) => void }) {
+  const [pending, setPending] = useState<"si" | "no" | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  async function decide(approve: boolean) {
+    setPending(approve ? "si" : "no");
+    setError(null);
+    try {
+      const res = await fetch("/api/esbirrillos/acciones", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id: action.id, approve }),
+      });
+      const body = await res.json().catch(() => null);
+      if (!res.ok) throw new Error(body?.error ?? "No se pudo resolver.");
+      onDecided(body.action);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "No se pudo resolver.");
+    } finally {
+      setPending(null);
+    }
+  }
+
+  const label = { pendiente: "Para aprobar", hecha: "Aplicado", rechazada: "Rechazado", fallida: "Falló" }[action.status];
+  return (
+    <div className={`esb-action ${action.status}`} style={{ "--esb-c": esb.color } as CSSProperties}>
+      <div className="esb-action-head">
+        <Icon name={action.status === "hecha" ? "check" : action.status === "pendiente" ? "shield" : "close"} size={15} />
+        <b>{label}</b>
+      </div>
+      <p>{action.summary}</p>
+      {action.status !== "pendiente" && action.result && action.status !== "rechazada" && <small className="esb-action-result">{action.result.slice(0, 400)}</small>}
+      {error && <small className="form-error">{error}</small>}
+      {action.status === "pendiente" && (
+        <div className="esb-action-acts">
+          <ActionButton icon="check" onClick={() => decide(true)} disabled={!!pending}>
+            {pending === "si" ? <Busy>Aplicando</Busy> : "Aprobar"}
+          </ActionButton>
+          <ActionButton icon="close" danger onClick={() => decide(false)} disabled={!!pending}>
+            {pending === "no" ? <Busy>Rechazando</Busy> : "Rechazar"}
+          </ActionButton>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// Lo que el esbirro guardó de este cliente: se ve entero y se puede borrar.
+function MemoryDialog({ esb, client, onClose }: { esb: Esbirro; client: EsbClient; onClose: () => void }) {
+  const ref = useRef<HTMLDialogElement>(null);
+  const [files, setFiles] = useState<MemoryFile[] | null>(null);
+  const [missing, setMissing] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [open, setOpen] = useState<string | null>(null);
+  const [deleting, setDeleting] = useState<string | null>(null);
+  const url = `/api/esbirrillos/memoria?esbirro=${esb.key}&cliente=${client.id}`;
+
+  useEffect(() => {
+    ref.current?.showModal();
+    fetch(url)
+      .then(async (res) => {
+        const body = await res.json();
+        if (!res.ok) throw new Error(body?.error ?? "No se pudo leer la memoria.");
+        setFiles(body.files);
+        setMissing(!!body.missing);
+      })
+      .catch((e) => setError(e instanceof Error ? e.message : "No se pudo leer la memoria."));
+  }, [url]);
+
+  return (
+    <dialog
+      ref={ref}
+      className="modal"
+      aria-labelledby="esb-mem-title"
+      onClose={onClose}
+      onClick={(e) => {
+        if (e.target === e.currentTarget) ref.current?.close();
+      }}
+    >
+      <div className="modal-card modal-form esb-mem">
+        <div className="modal-head">
+          <h2 id="esb-mem-title">
+            Lo que recuerda {esb.nick} de {client.name}
+          </h2>
+          <button type="button" className="modal-close" onClick={() => ref.current?.close()} aria-label="Cerrar">
+            ×
+          </button>
+        </div>
+        <p>La comparte todo el equipo que trabaja con {esb.nick} en este cliente. La escribe él solo mientras trabaja.</p>
+        {error && <p className="form-error">{error}</p>}
+        {missing && <p className="form-error">La memoria todavía no está habilitada: falta correr docs/sql/2026-12-18-esbirrillos.sql.</p>}
+        {!files && !error && <Loading rows={3}>Leyendo la memoria</Loading>}
+        {files && !files.length && !missing && <p className="esb-conn-empty">Todavía no guardó nada de este cliente.</p>}
+        {files && files.length > 0 && (
+          <ul className="esb-mem-list">
+            {files.map((f) => (
+              <li key={f.path}>
+                <div className="esb-mem-row">
+                  <button type="button" className="esb-mem-name" onClick={() => setOpen(open === f.path ? null : f.path)} aria-expanded={open === f.path}>
+                    <Icon name="doc" size={14} />
+                    {f.path.replace(/^\/memories\//, "")}
+                  </button>
+                  <ActionButton icon="trash" danger onClick={() => setDeleting(f.path)}>
+                    Borrar
+                  </ActionButton>
+                </div>
+                {open === f.path && <pre className="esb-mem-text q-scroll">{f.content}</pre>}
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+      {deleting && (
+        <ConfirmDialog
+          title="Borrar de la memoria"
+          confirmLabel="Borrar"
+          onClose={() => setDeleting(null)}
+          onConfirm={async () => {
+            const res = await fetch(`${url}&ruta=${encodeURIComponent(deleting)}`, { method: "DELETE" });
+            if (!res.ok) return { ok: false, error: "No se pudo borrar." };
+            setFiles((prev) => prev?.filter((f) => f.path !== deleting) ?? null);
+            return { ok: true, error: null };
+          }}
+        >
+          {esb.nick} deja de recordar <b>{deleting.replace(/^\/memories\//, "")}</b> para {client.name}.
+        </ConfirmDialog>
+      )}
+    </dialog>
+  );
 }

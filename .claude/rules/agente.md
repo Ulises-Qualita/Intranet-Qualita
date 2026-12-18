@@ -43,8 +43,8 @@ paths:
   `?mes=`: el `loading.tsx` del grupo vaciaría la pantalla), el ranking por caso
   de uso, una tarjeta por caso de uso con quién lo usó ese mes (`usersByKind`;
   pedido: por usuario como antes, no por mes; sin "Quién gastó" general) y
-  **Esbirrillos** (solo el front: los robots con "En desarrollo", sin números
-  hasta que tengan lógica y consumo). Los modelos se eligen en `/admin/modelos`.
+  **Esbirrillos** (los robots con el gasto del mes de `kind = 'esbirro'` y quién
+  los usó; no tiene tarjeta de caso de uso aparte). Los modelos se eligen en `/admin/modelos`.
 - Período y criterio del agente = los de las solapas. Las tools de Meta y CRM
   reciben `mes` (YYYY-MM), `desde`/`hasta` o `dias` (`periodFrom` en
   `lib/agent/tools.ts`, con `monthPeriod`/`customPeriod`/`lastDays` de

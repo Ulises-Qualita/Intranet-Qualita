@@ -1,0 +1,37 @@
+// Aprobar o rechazar un cambio que propuso un esbirro (WordPress, MCP que escribe).
+// Lo puede decidir cualquiera del equipo que vea ese cliente; se ejecuta acá, con
+// la conexión guardada, y lo que pasó queda en la charla para el próximo turno.
+import { NextResponse, type NextRequest } from "next/server";
+import { esbirroScope, esbirrosPaused, PAUSED } from "@/lib/esbirros/access";
+import { decideAction, getActionRow } from "@/lib/esbirros/actions";
+import { saveMessage } from "@/lib/esbirros/threads";
+
+export const dynamic = "force-dynamic";
+export const maxDuration = 60;
+
+export async function POST(request: NextRequest) {
+  const body = (await request.json().catch(() => null)) as { id?: string; approve?: boolean } | null;
+  const row = body?.id ? await getActionRow(body.id) : null;
+  if (!row) return NextResponse.json({ error: "No se encontró esa acción." }, { status: 404 });
+
+  if (await esbirrosPaused()) return NextResponse.json({ error: PAUSED }, { status: 503 });
+  const scope = await esbirroScope(row.esbirro, row.client_id);
+  if (!scope) return NextResponse.json({ error: "No tenés acceso a ese cliente." }, { status: 403 });
+
+  try {
+    const action = await decideAction(row, body?.approve === true, scope.session.user.id);
+    if (row.thread_id) {
+      const note =
+        action.status === "rechazada"
+          ? `[Rechacé el cambio: ${action.summary}]`
+          : action.status === "hecha"
+            ? `[Aprobé el cambio y se aplicó: ${action.summary}. Resultado: ${action.result ?? "ok"}]`
+            : `[Aprobé el cambio pero falló: ${action.summary}. Error: ${action.result ?? "sin detalle"}]`;
+      // Con la sesión: si la charla es de otra persona, la RLS no deja y no pasa nada.
+      await saveMessage(row.thread_id, "user", note).catch(() => null);
+    }
+    return NextResponse.json({ action });
+  } catch (e) {
+    return NextResponse.json({ error: e instanceof Error ? e.message : "No se pudo resolver." }, { status: 409 });
+  }
+}

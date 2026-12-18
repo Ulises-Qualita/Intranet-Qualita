@@ -9,8 +9,8 @@ import { Robot } from "../../../esbirrillos/robot";
 
 // Gastos de IA en bento (pedido 2026-12-16): el mes elegido arriba (total, por caso
 // de uso), el historial de 12 meses en barras (tocar una elige el mes) y una
-// tarjeta por caso de uso con quién lo usó ese mes. Los esbirrillos van sin datos: todavía
-// no tienen lógica ni consumo (nunca números inventados).
+// tarjeta por caso de uso con quién lo usó ese mes. Los esbirrillos, en su tarjeta
+// con los robots.
 //
 // Anthropic factura en dólares: se muestra en dólares, sin convertir.
 const usd = (v: number) =>
@@ -42,6 +42,9 @@ export function SpendBento({ history, names }: { history: UsageHistory; names: R
     .map((k) => ({ ...k, ...cur.byKind[k.kind] }))
     .sort((a, b) => b.costUsd - a.costUsd);
   const maxKind = Math.max(...ranking.map((r) => r.costUsd), 0);
+  // Los esbirros tienen su tarjeta con los robots en vez de la de caso de uso.
+  const esb = cur.byKind.esbirro ?? { costUsd: 0, usos: 0 };
+  const esbUsers = cur.usersByKind.esbirro ?? [];
 
   return (
     <div className="gx-bento">
@@ -112,7 +115,7 @@ export function SpendBento({ history, names }: { history: UsageHistory; names: R
         )}
       </div>
 
-      {kinds.map((k) => (
+      {kinds.filter((k) => k.kind !== "esbirro").map((k) => (
         <KindTile
           key={k.kind}
           kind={k.kind}
@@ -127,7 +130,7 @@ export function SpendBento({ history, names }: { history: UsageHistory; names: R
       <div className="card pad-lg gx-esb">
         <div className="card-h">
           <h3>Esbirrillos</h3>
-          <span className="gx-wip">En desarrollo</span>
+          <b className="gx-kind-v">{esb.usos ? usd(esb.costUsd) : "—"}</b>
         </div>
         <div className="gx-esb-bots">
           {ESBIRROS.map((e) => (
@@ -137,7 +140,9 @@ export function SpendBento({ history, names }: { history: UsageHistory; names: R
           ))}
         </div>
         <p className="gx-esb-note">
-          Todavía no consumen IA. Cuando tengan lógica, acá va a aparecer el gasto de cada esbirro.
+          {esb.usos
+            ? `${unit("esbirro", esb.usos)} en ${monthName(cur.month)} · ${usd(esb.costUsd / esb.usos)} c/u${esbUsers.length ? ` · ${esbUsers.map((u) => names[u.userId] ?? "Sin nombre").join(", ")}` : ""}`
+            : `Nadie le pidió nada a un esbirro en ${monthName(cur.month)}.`}
         </p>
       </div>
     </div>

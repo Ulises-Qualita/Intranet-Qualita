@@ -51,6 +51,11 @@ export const AI_TASKS = [
     label: "Cerebros",
     detail: "La interpretación de una reunión cargada a un cerebro de área.",
   },
+  {
+    key: "esbirro",
+    label: "Esbirrillos",
+    detail: "Los pedidos a cada esbirro: puede encadenar varias herramientas, su memoria y sus conexiones.",
+  },
 ] as const;
 
 export type AiTask = (typeof AI_TASKS)[number]["key"];

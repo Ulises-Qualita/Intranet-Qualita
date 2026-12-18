@@ -9,7 +9,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 ## Notas para Claude Code (complementan AGENTS.md)
 
 Las notas de cada integración o solapa (Meta, Clarity, Notion, Agente, Foro, Manual de marca,
-Reuniones, Drive, Reportes, Google Ads, CRM, Social Listening, Portal/Hitos, SEO, GA4/GTM, Alertas) están en
+Reuniones, Drive, Reportes, Google Ads, CRM, Social Listening, Portal/Hitos, SEO, GA4/GTM, Alertas, Esbirrillos) están en
 `.claude/rules/*.md` y se cargan solas al tocar los archivos de esa función.
 Al documentar algo nuevo de una de ellas, agregarlo ahí y no acá.
 
