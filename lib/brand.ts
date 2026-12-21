@@ -267,7 +267,9 @@ function brandDrive(raw: unknown): BrandDrive | undefined {
     const ref = given[id];
     if (ref && isDriveId(ref.id)) slots[id] = { id: ref.id, name: text(ref.name, 200) ?? "" };
   }
-  if (!Object.keys(slots).length) return undefined;
+  const r = d.root as { id?: unknown; name?: unknown } | null | undefined;
+  const root = r && isDriveId(r.id) ? { id: r.id, name: text(r.name, 200) ?? "" } : null;
+  if (!root && !Object.keys(slots).length) return undefined;
   const pieces = (Array.isArray(d.pieces) ? d.pieces : []).flatMap((p: Record<string, unknown>): BrandDrive["pieces"] =>
     isDriveId(p?.id)
       ? [{ id: p.id, name: text(p.name, 120) ?? "Pieza", kind: p.kind === "redes" ? "redes" : "aplicacion", size: typeof p.size === "number" ? p.size : null }]
@@ -275,7 +277,9 @@ function brandDrive(raw: unknown): BrandDrive | undefined {
   );
   const old = d.oldPdf as { path?: unknown; name?: unknown; size?: unknown } | undefined;
   return {
+    root,
     slots,
+    hasResources: d.hasResources === true,
     pieces,
     classes: imageClasses(Object.entries((d.classes ?? {}) as Record<string, { kind?: unknown; name?: unknown }>)),
     syncedAt: text(d.syncedAt, 40) ?? "",
@@ -891,7 +895,7 @@ export async function brandApplicationMedia(data: BrandData, internal = true): P
   // tipo: los recortes quedan guardados pero no se muestran (hidden).
   const pieces = data.drive?.pieces ?? [];
   const replaced = new Set<string>(pieces.map((p) => p.kind));
-  if (data.drive?.slots.recursos) replaced.add("recurso");
+  if (data.drive?.slots.recursos || data.drive?.hasResources) replaced.add("recurso");
   const fromDrive: ApplicationMedia["apps"] = pieces.map((p, i) => ({
     // Negativo: no es una posición de data.applications.
     index: -1 - i,

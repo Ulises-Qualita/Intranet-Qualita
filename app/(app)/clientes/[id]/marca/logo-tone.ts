@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { contrast } from "@/lib/brand-shared";
+import { loadPdfjs } from "./pdfjs";
 
 // Colores reales de cada logo (se leen de la imagen en el navegador) para ponerlo
 // sobre un fondo donde se lea: blanco, los colores de la marca o casi negro.
@@ -13,8 +14,11 @@ export type LogoTone = {
   ownBackground: string | null;
   // Ancho / alto del dibujo (sin el fondo propio ni el aire transparente).
   aspect: number;
-  // El logo sin el aire transparente de alrededor (blob:), si el archivo trae mucho.
+  // El logo sin el aire transparente de alrededor (blob:), si el archivo trae mucho,
+  // o dibujado desde su PDF si la imagen es chica (vectorLogo).
   trimmed: string | null;
+  // Lo que mide el dibujo en la imagen (lado largo en px, sin el aire) y su forma; null con fondo propio.
+  drawn: { side: number; aspect: number } | null;
 };
 
 const cache = new Map<string, Promise<LogoTone | null>>();
@@ -27,14 +31,9 @@ const hex = (r: number, g: number, b: number) => `#${[r, g, b].map((v) => v.toSt
 const TRIM_SCAN = 800;
 const TRIM_SIDE = 1200;
 
-function trimAir(img: HTMLImageElement, w0: number, h0: number): Promise<string | null> {
-  const k = Math.min(1, TRIM_SCAN / Math.max(w0, h0));
-  const [w, h] = [Math.max(1, Math.round(w0 * k)), Math.max(1, Math.round(h0 * k))];
-  const scan = document.createElement("canvas");
-  scan.width = w;
-  scan.height = h;
-  const ctx = scan.getContext("2d", { willReadFrequently: true })!;
-  ctx.drawImage(img, 0, 0, w, h);
+// Caja de lo que no es transparente, con un píxel de más por lado para no comerse
+// el borde suavizado.
+function drawnBox(ctx: CanvasRenderingContext2D, w: number, h: number) {
   const d = ctx.getImageData(0, 0, w, h).data;
   let [minX, minY, maxX, maxY] = [w, h, -1, -1];
   for (let y = 0; y < h; y++) {
@@ -46,11 +45,26 @@ function trimAir(img: HTMLImageElement, w0: number, h0: number): Promise<string 
       if (y > maxY) maxY = y;
     }
   }
-  if (maxX < 0) return Promise.resolve(null);
-  // Un píxel de más por lado, para no comerse el borde suavizado.
+  if (maxX < 0) return null;
   [minX, minY, maxX, maxY] = [Math.max(0, minX - 1), Math.max(0, minY - 1), Math.min(w - 1, maxX + 1), Math.min(h - 1, maxY + 1)];
-  const [bw, bh] = [maxX - minX + 1, maxY - minY + 1];
-  if (bw > w * 0.94 && bh > h * 0.94) return Promise.resolve(null);
+  return { x: minX, y: minY, w: maxX - minX + 1, h: maxY - minY + 1 };
+}
+
+type Trim = Pick<LogoTone, "trimmed" | "drawn">;
+
+async function trimAir(img: HTMLImageElement, w0: number, h0: number): Promise<Trim> {
+  const k = Math.min(1, TRIM_SCAN / Math.max(w0, h0));
+  const [w, h] = [Math.max(1, Math.round(w0 * k)), Math.max(1, Math.round(h0 * k))];
+  const scan = document.createElement("canvas");
+  scan.width = w;
+  scan.height = h;
+  const ctx = scan.getContext("2d", { willReadFrequently: true })!;
+  ctx.drawImage(img, 0, 0, w, h);
+  const box = drawnBox(ctx, w, h);
+  if (!box) return { trimmed: null, drawn: null };
+  const { x: minX, y: minY, w: bw, h: bh } = box;
+  const drawn = { side: Math.max(bw, bh) / k, aspect: bw / bh };
+  if (bw > w * 0.94 && bh > h * 0.94) return { trimmed: null, drawn };
   const out = document.createElement("canvas");
   const s = TRIM_SIDE / Math.max(bw, bh);
   out.width = Math.max(1, Math.round(bw * s));
@@ -58,7 +72,57 @@ function trimAir(img: HTMLImageElement, w0: number, h0: number): Promise<string 
   const o = out.getContext("2d")!;
   o.imageSmoothingQuality = "high";
   o.drawImage(img, (minX / w) * w0, (minY / h) * h0, (bw / w) * w0, (bh / h) * h0, 0, 0, out.width, out.height);
-  return new Promise((resolve) => out.toBlob((blob) => resolve(blob ? URL.createObjectURL(blob) : null), "image/png"));
+  return { trimmed: await blobUrl(out), drawn };
+}
+
+const blobUrl = (canvas: HTMLCanvasElement) =>
+  new Promise<string | null>((resolve) => canvas.toBlob((blob) => resolve(blob ? URL.createObjectURL(blob) : null), "image/png"));
+
+// Los PNG de las carpetas de Drive pueden ser chicos (en Arteplac el dibujo tiene
+// 470 px y se veía borroso), pero al lado viene el mismo logo en PDF, vectorial: con
+// menos de SHARP_SIDE px se dibuja desde ahí. Solo si es una página con la misma
+// forma que la imagen (otra cosa, como un PDF con fondo, no se usa).
+const SHARP_SIDE = 1200;
+const VECTOR_SIDE = 2000;
+
+async function vectorLogo(pdfUrl: string, aspect: number): Promise<string | null> {
+  const lib = await loadPdfjs();
+  const task = lib.getDocument({ url: pdfUrl });
+  try {
+    const doc = await task.promise;
+    if (doc.numPages !== 1) return null;
+    const page = await doc.getPage(1);
+    const base = page.getViewport({ scale: 1 });
+    const draw = async (scale: number, x: number, y: number, w: number, h: number) => {
+      const canvas = document.createElement("canvas");
+      canvas.width = w;
+      canvas.height = h;
+      // Con `canvas`, pdf.js pide un contexto sin transparencia: se le pasa el contexto.
+      await page.render({ canvas: null, canvasContext: canvas.getContext("2d")!, viewport: page.getViewport({ scale }), transform: [1, 0, 0, 1, -x, -y], background: "rgba(0,0,0,0)" }).promise;
+      return canvas;
+    };
+    const k = TRIM_SCAN / Math.max(base.width, base.height);
+    const [w, h] = [Math.max(1, Math.round(base.width * k)), Math.max(1, Math.round(base.height * k))];
+    const box = drawnBox((await draw(k, 0, 0, w, h)).getContext("2d")!, w, h);
+    if (!box || Math.abs(box.w / box.h / aspect - 1) > 0.05) return null;
+    const s = VECTOR_SIDE / Math.max(box.w, box.h);
+    return await blobUrl(await draw(k * s, box.x * s, box.y * s, Math.round(box.w * s), Math.round(box.h * s)));
+  } finally {
+    void task.destroy();
+  }
+}
+
+const vectors = new Map<string, Promise<string | null>>();
+function vectorOf(pdfUrl: string, aspect: number) {
+  if (!vectors.has(pdfUrl))
+    vectors.set(
+      pdfUrl,
+      vectorLogo(pdfUrl, aspect).catch((e) => {
+        console.error("[marca] logo desde su PDF", e);
+        return null;
+      }),
+    );
+  return vectors.get(pdfUrl)!;
 }
 
 function analyze(url: string): Promise<LogoTone | null> {
@@ -110,8 +174,8 @@ function analyze(url: string): Promise<LogoTone | null> {
           colors.push(hex(r, g, b));
         }
         const aspect = (maxX >= minX ? (maxX - minX + 1) / (maxY - minY + 1) : w / h) || w / h;
-        const trimmed = own ? null : await trimAir(img, w0, h0);
-        resolve({ colors, ownBackground: own ? hex(own[0], own[1], own[2]) : null, aspect, trimmed });
+        const trim = own ? { trimmed: null, drawn: null } : await trimAir(img, w0, h0);
+        resolve({ colors, ownBackground: own ? hex(own[0], own[1], own[2]) : null, aspect, ...trim });
       } catch {
         // Sin CORS el canvas queda "manchado" y no se puede leer.
         resolve(null);
@@ -126,15 +190,19 @@ const tone = (url: string) => {
   return cache.get(url)!;
 };
 
-// Tonos de varios logos, por URL; se completan a medida que se leen.
-export function useLogoTones(urls: (string | null)[]) {
+// Tonos de varios logos, por URL; se completan a medida que se leen. Con `vector` (el
+// PDF del mismo logo) y una imagen chica, después se cambia por la dibujada del PDF.
+export function useLogoTones(logos: { url: string | null; vector: string | null }[]) {
   const [tones, setTones] = useState<Record<string, LogoTone | null>>({});
-  const key = urls.filter(Boolean).join("|");
+  const key = JSON.stringify(logos.flatMap((l) => (l.url ? [[l.url, l.vector]] : [])));
   useEffect(() => {
     let alive = true;
-    for (const url of key ? key.split("|") : []) {
-      void tone(url).then((t) => {
+    for (const [url, vector] of JSON.parse(key) as [string, string | null][]) {
+      void tone(url).then(async (t) => {
         if (alive) setTones((prev) => (url in prev ? prev : { ...prev, [url]: t }));
+        if (!alive || !vector || !t?.drawn || t.drawn.side >= SHARP_SIDE) return;
+        const sharp = await vectorOf(vector, t.drawn.aspect);
+        if (alive && sharp) setTones((prev) => ({ ...prev, [url]: { ...t, trimmed: sharp } }));
       });
     }
     return () => {

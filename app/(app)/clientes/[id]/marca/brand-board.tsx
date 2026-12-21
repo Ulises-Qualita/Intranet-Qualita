@@ -36,6 +36,8 @@ export type BoardFile = {
   fileName: string;
   url: string | null;
   download: string | null;
+  // El mismo logo en PDF (vectorial), si está en la carpeta: ver vectorLogo en logo-tone.ts.
+  vector: string | null;
   image: boolean;
   // Vive en Drive: se cambia o se borra allá.
   drive: boolean;
@@ -196,7 +198,7 @@ export function BrandBoard(props: BoardProps) {
   const display = p.fonts.find((f) => /t[ií]tul|display|head/i.test(f.role ?? "")) ?? p.fonts[0];
   const body = p.fonts.find((f) => f !== display) ?? display;
   const onPrimary = primary && isDark(primary.hex) ? WHITE : INK;
-  const tones = useLogoTones(p.logos.map((l) => (l.image ? l.url : null)));
+  const tones = useLogoTones(p.logos.map((l) => ({ url: l.image ? l.url : null, vector: l.vector })));
   // Los ejemplos aplicados ponen el logo sobre el color principal: el que mejor se
   // lee ahí. El bloque del tablero muestra siempre el principal, sobre su fondo.
   const images = p.logos.filter((l) => l.image && l.url);

@@ -4,8 +4,9 @@ import { randomUUID } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { getAreaSession } from "@/lib/auth";
 import { checkGoogleFonts, hierarchyTexts, normalizeBrand } from "@/lib/brand";
-import { detectBrandSlots } from "@/lib/brand-drive";
-import { type BrandDriveSlots, DRIVE_PREFIX, APPS_VERSION, ASSET_MAX, CROP_VERSION, type AssetKind, type BrandApplication, BRAND_BUCKET, BRAND_PDF_MAX, BRAND_PDF_MAX_LABEL, isAssetKind, isResourceCategory } from "@/lib/brand-shared";
+import { previewBrandRoot } from "@/lib/brand-drive";
+import type { BrandCounts } from "@/lib/brand-sort";
+import { DRIVE_PREFIX, APPS_VERSION, ASSET_MAX, CROP_VERSION, type AssetKind, type BrandApplication, BRAND_BUCKET, BRAND_PDF_MAX, BRAND_PDF_MAX_LABEL, isAssetKind, isResourceCategory } from "@/lib/brand-shared";
 import { getClient } from "@/lib/data";
 import {
   type DriveCrumb,
@@ -419,15 +420,15 @@ export async function browseBrandDrive(
   }
 }
 
-// Propone qué es cada cosa dentro de la carpeta "Manual de marca" del cliente.
-export async function detectBrandFolders(
+// Recorre la carpeta de marca del cliente y dice qué encontró, sin guardar nada.
+export async function previewBrandFolder(
   clientId: string,
   folderId: string,
-): Promise<{ ok: true; slots: BrandDriveSlots } | { ok: false; error: string }> {
+): Promise<{ ok: true; root: { id: string; name: string }; manual: string | null; counts: BrandCounts } | { ok: false; error: string }> {
   if (!(await teamFor(clientId))) return NO_ACCESS as { ok: false; error: string };
   if (!driveConfigured() || !isDriveId(folderId)) return { ok: false, error: "Elegí una carpeta de Drive." };
   try {
-    return { ok: true, slots: await detectBrandSlots(folderId) };
+    return { ok: true, ...(await previewBrandRoot(folderId)) };
   } catch (e) {
     return { ok: false, error: driveErrorMessage(e) };
   }

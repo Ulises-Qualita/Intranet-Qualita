@@ -5,9 +5,11 @@
 // data.drive.pieces) y se sirve en vivo, en su calidad original, con un link
 // firmado (lib/brand-file.ts).
 import { classifyBrandImages, normalizeBrand } from "./brand";
+import { type BrandCounts, countBrand, ext, plain, sortBrandFiles } from "./brand-sort";
 import {
   type AssetKind,
   type BrandDrive,
+  type BrandDriveChoice,
   type BrandDrivePiece,
   type BrandDriveSlots,
   BRAND_SLOTS,
@@ -23,13 +25,13 @@ type Found = DriveItem & { path: string };
 
 const MAX_DEPTH = 12;
 const MAX_FILES = 400;
+// Con una sola carpeta entra todo, también los paquetes de cada editable.
+const MAX_FILES_ROOT = 2000;
 const MAX_IMAGES = 120;
 
-const ext = (name: string) => /\.([a-z0-9]+)$/i.exec(name)?.[1].toLowerCase() ?? "";
 const isRaster = (f: DriveItem) => /^(png|jpe?g|webp)$/.test(ext(f.name)) || /^image\/(png|jpeg|webp)$/.test(f.mimeType);
 const isSvg = (f: DriveItem) => ext(f.name) === "svg" || f.mimeType === "image/svg+xml";
 const isFont = (f: DriveItem) => /^(otf|ttf|woff2?|zip)$/.test(ext(f.name));
-const plain = (s: string) => s.normalize("NFD").replace(/\p{M}/gu, "").trim().toLowerCase();
 const stem = (name: string) => plain(name.replace(/\.[^.]+$/, ""));
 
 // Las carpetas que solo separan formatos (…/Isotipo/PNG/Negro.png): no son parte del diseño.
@@ -40,7 +42,7 @@ const designKey = (f: Found) => `${designDirs(f).map(plain).join("/")}/${stem(f.
 
 // Todos los archivos de una carpeta y sus subcarpetas, sin entrar en las que se
 // eligieron para otra parte (p. ej. Fonts dentro de Manual editable).
-async function walk(folderId: string, skip: Set<string>): Promise<Found[]> {
+async function walk(folderId: string, skip: Set<string>, max = MAX_FILES): Promise<Found[]> {
   const out: Found[] = [];
   let level: { id: string; path: string }[] = [{ id: folderId, path: "" }];
   for (let depth = 0; level.length && depth < MAX_DEPTH; depth++) {
@@ -61,8 +63,8 @@ async function walk(folderId: string, skip: Set<string>): Promise<Found[]> {
     }
     level = next;
   }
-  if (out.length > MAX_FILES) {
-    throw new DriveError(`Una de las carpetas tiene ${out.length} archivos (el tope es ${MAX_FILES}). Elegí una más específica.`);
+  if (out.length > max) {
+    throw new DriveError(`La carpeta tiene ${out.length} archivos (el tope es ${max}). Elegí una más específica.`);
   }
   return out;
 }
@@ -91,6 +93,24 @@ async function checkSlots(raw: BrandDriveSlots): Promise<{ slots: BrandDriveSlot
   return { slots, pdf };
 }
 
+// La carpeta única, validada, y sus archivos ya repartidos.
+async function readRoot(id: string) {
+  if (!isDriveId(id)) throw new DriveError("Elegí una carpeta de Drive.");
+  const [item, my, drives] = await Promise.all([getItem(id), myDriveRootId(), listSharedDrives()]);
+  if (!item.isFolder || item.id === my || drives.some((d) => d.id === item.id)) {
+    throw new DriveError("Tiene que ser una carpeta, y no un Drive entero.");
+  }
+  const sorted = sortBrandFiles(await walk(item.id, new Set(), MAX_FILES_ROOT));
+  if ((sorted.manual?.size ?? 0) > DRIVE_PDF_MAX) throw new DriveError(`El PDF del manual pasa los ${DRIVE_PDF_MAX / 1024 / 1024} MB.`);
+  return { root: { id: item.id, name: item.name }, sorted };
+}
+
+// Qué se encontró en la carpeta, para revisarlo antes de guardar.
+export async function previewBrandRoot(id: string): Promise<{ root: { id: string; name: string }; manual: string | null; counts: BrandCounts }> {
+  const { root, sorted } = await readRoot(id);
+  return { root, manual: sorted.manual?.name ?? null, counts: countBrand(sorted) };
+}
+
 type Asset = { file: Found; kind: AssetKind; category: ResourceCategory; name?: string };
 type Book = { pdf_path: string | null; pdf_name: string | null; pdf_size: number | null; data: unknown; status: string };
 
@@ -100,7 +120,7 @@ type Book = { pdf_path: string | null; pdf_name: string | null; pdf_size: number
 export async function syncBrandDrive(
   clientId: string,
   userId: string,
-  chosen: BrandDriveSlots | null,
+  chosen: BrandDriveChoice | null,
 ): Promise<{ readPdf: boolean; warning: string | null }> {
   const db = createAdminClient();
   const readBook = async () => {
@@ -113,10 +133,13 @@ export async function syncBrandDrive(
     return data;
   };
   const saved = normalizeBrand((await readBook())?.data ?? {}).drive;
-  const { slots, pdf } = await checkSlots(chosen ?? saved?.slots ?? {});
-  const ids = Object.values(slots).map((s) => s!.id);
-  const list = async (slot: keyof BrandDriveSlots) => {
-    const ref = slots[slot];
+  const choice = chosen ?? { root: saved?.root ?? null, slots: saved?.slots ?? {} };
+  const whole = choice.root ? await readRoot(choice.root.id) : null;
+  const { slots, pdf } = whole ? { slots: {}, pdf: whole.sorted.manual } : await checkSlots(choice.slots);
+  const ids = Object.values<{ id: string } | undefined>(slots).map((s) => s!.id);
+  const list = async (slot: Exclude<keyof BrandDriveSlots, "manual">) => {
+    if (whole) return whole.sorted[slot];
+    const ref = (slots as BrandDriveSlots)[slot];
     return ref ? walk(ref.id, new Set(ids.filter((id) => id !== ref.id))) : [];
   };
   const logos = await list("logos");
@@ -152,6 +175,7 @@ export async function syncBrandDrive(
     const category = dir !== "otros" ? dir : own !== "otros" ? own : "graficos";
     assets.push({ file: f, kind: "otro", category });
   }
+  for (const f of whole?.sorted.plantillas ?? []) assets.push({ file: f, kind: "otro", category: "plantillas" });
   // Redes: los posteos e historias van a la mesa; avatares, destacadas y editables, a Recursos.
   for (const f of redes) {
     if (isRaster(f) && !/avatar|destacad|highlight|logo|fondo/i.test(f.path)) addPiece(f, "redes");
@@ -160,10 +184,11 @@ export async function syncBrandDrive(
 
   // Imágenes (los originales del manual, carpeta Links): Claude mira las
   // miniaturas una sola vez y separa aplicaciones, fotos y lo que no va.
-  let warning: string | null = null;
+  const hasSocial = whole ? pieces.length > 0 : !!(slots as BrandDriveSlots).redes;
+  let warning: string | null = whole && !pdf ? "No se encontró el PDF del manual en la carpeta: los colores, el tono y las reglas salen de ahí." : null;
   const classes = { ...saved?.classes };
   const photos = imagenes.filter((f) => isRaster(f) || /^image\/(heic|heif|tiff)$/.test(f.mimeType));
-  if (photos.length > MAX_IMAGES) warning = `De la carpeta de imágenes se tomaron las primeras ${MAX_IMAGES} de ${photos.length}.`;
+  if (photos.length > MAX_IMAGES) warning = `De las imágenes se tomaron las primeras ${MAX_IMAGES} de ${photos.length}.`;
   const images = photos.slice(0, MAX_IMAGES);
   const pending = images.filter((f) => !classes[f.id]);
   if (pending.length) {
@@ -177,7 +202,7 @@ export async function syncBrandDrive(
   for (const f of images) {
     const c = classes[f.id];
     if (c?.kind === "aplicacion") addPiece(f, "aplicacion", c.name);
-    else if (c?.kind === "redes" && !slots.redes) addPiece(f, "redes", c.name);
+    else if (c?.kind === "redes" && !hasSocial) addPiece(f, "redes", c.name);
     else if (c?.kind === "foto") assets.push({ file: f, kind: "otro", category: "fotos" });
   }
 
@@ -257,9 +282,11 @@ export async function syncBrandDrive(
   const oldPdf = newPath ? (oldPath && !wasDrive ? { path: oldPath, name: row!.pdf_name, size: row!.pdf_size } : saved?.oldPdf) : undefined;
   const back = !newPath && wasDrive ? (saved?.oldPdf ?? { path: null, name: null, size: null }) : null;
 
-  const drive: BrandDrive | undefined = Object.keys(slots).length
+  const drive: BrandDrive | undefined = whole || Object.keys(slots).length
     ? {
+        root: whole?.root ?? null,
         slots,
+        hasResources: recursos.length > 0,
         pieces,
         classes: Object.fromEntries(Object.entries(classes).filter(([id]) => images.some((f) => f.id === id))),
         syncedAt: new Date().toISOString(),
@@ -283,31 +310,3 @@ export async function syncBrandDrive(
   return { readPdf: changed, warning };
 }
 
-// Propuesta de carpetas a partir de la del manual, por nombre (la estructura con
-// la que entregan las diseñadoras). Se revisa antes de guardar.
-const HINTS: [keyof BrandDriveSlots, RegExp][] = [
-  ["logos", /^logo/],
-  ["fuentes", /^(fonts?|fuentes?|tipograf)/],
-  ["recursos", /^(recursos?|elementos? grafic)/],
-  ["redes", /^(redes|rrss|social)/],
-  ["imagenes", /^(links|imagenes|mockups?|aplicaciones)/],
-];
-
-export async function detectBrandSlots(folderId: string): Promise<BrandDriveSlots> {
-  const slots: BrandDriveSlots = {};
-  const ref = (f: DriveItem) => ({ id: f.id, name: f.name });
-  const take = (items: DriveItem[]) => {
-    for (const [slot, re] of HINTS) {
-      const hit = items.find((f) => f.isFolder && re.test(plain(f.name)));
-      if (hit) slots[slot] ??= ref(hit);
-    }
-  };
-  const top = await listFolder(folderId);
-  const pdfs = top.filter((f) => f.mimeType === "application/pdf");
-  const manual = pdfs.find((f) => /manual|brand ?book/i.test(f.name)) ?? pdfs[0];
-  if (manual) slots.manual = ref(manual);
-  take(top);
-  // "Manual editable" trae adentro Fonts y Links (el paquete de Illustrator).
-  for (const f of top) if (f.isFolder && /editable/i.test(f.name)) take(await listFolder(f.id));
-  return slots;
-}

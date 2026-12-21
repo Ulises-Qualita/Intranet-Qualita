@@ -9,6 +9,7 @@ import { BRAND_BUCKET, type BrandApplication, type LogoSource } from "@/lib/bran
 import { createClient } from "@/lib/supabase/client";
 import { createBrandUpload, saveBrandApplications } from "./actions";
 import { uploadFile } from "./brand-ui";
+import { loadPdfjs } from "./pdfjs";
 import { Busy, Spinner } from "@/components/loader";
 
 // Sacar el logo del PDF del manual: Claude marca en qué página y en qué parte está
@@ -20,17 +21,6 @@ import { Busy, Spinner } from "@/components/loader";
 type Box = { x: number; y: number; w: number; h: number };
 type Item = { id: number; page: number; name: string; box: Box; transparent: boolean; keep: boolean };
 type Crop = { url: string; blob: Blob; flat: boolean };
-
-// ---------- pdf.js (se carga solo al abrir) ----------
-
-let pdfjs: Promise<typeof import("pdfjs-dist")> | null = null;
-function loadPdfjs() {
-  pdfjs ??= import("pdfjs-dist").then((lib) => {
-    lib.GlobalWorkerOptions.workerPort = new Worker(new URL("pdfjs-dist/build/pdf.worker.min.mjs", import.meta.url), { type: "module" });
-    return lib;
-  });
-  return pdfjs;
-}
 
 // pdf.js dibuja las fotos sin suavizar cuando las agranda más de 1,33 veces la
 // densidad de la pantalla (getImageSmoothingEnabled): a la resolución de un

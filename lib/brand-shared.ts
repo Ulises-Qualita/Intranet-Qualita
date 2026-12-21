@@ -100,8 +100,16 @@ export type BrandDriveSlots = Partial<Record<BrandSlot, { id: string; name: stri
 export type BrandDrivePiece = { id: string; name: string; kind: "redes" | "aplicacion"; size: number | null };
 export type BrandImageClass = { kind: "aplicacion" | "redes" | "foto" | "descartar"; name: string };
 
+// Lo que se guarda al elegir: la carpeta con todo adentro (lo normal; cada archivo se
+// reparte solo, lib/brand-sort.ts) o cada parte por separado.
+export type BrandDriveChoice = { root: { id: string; name: string } | null; slots: BrandDriveSlots };
+
 export type BrandDrive = {
+  // Con carpeta única, `slots` va vacío.
+  root?: { id: string; name: string } | null;
   slots: BrandDriveSlots;
+  // Hay recursos en Drive: tapan los recortados del PDF.
+  hasResources?: boolean;
   pieces: BrandDrivePiece[];
   // Qué es cada imagen según Claude (id → clase): se pregunta una sola vez.
   classes: Record<string, BrandImageClass>;

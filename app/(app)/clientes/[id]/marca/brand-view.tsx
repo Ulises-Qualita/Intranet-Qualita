@@ -79,7 +79,7 @@ export async function BrandView({ c, internal }: { c: Client; internal: boolean 
         <section className="view">
           {internal ? (
             driveConfigured() ? (
-              <DriveFoldersButton clientId={c.id} clientSlug={c.slug} slots={{}} hero />
+              <DriveFoldersButton clientId={c.id} clientSlug={c.slug} root={null} slots={{}} hero />
             ) : (
               <PdfUploader clientId={c.id} clientSlug={c.slug} hero />
             )
@@ -119,12 +119,23 @@ export async function BrandView({ c, internal }: { c: Client; internal: boolean 
     ...new Set(data.fonts.filter((f) => f.google).flatMap((f) => [googleFontCss(f.family), ...weightsOf(f).map(([w]) => googleFontCss(f.family, w))])),
   ];
 
+  // El PDF de cada logo de Drive: el mismo nombre en otro formato ("Logo-principal.png"
+  // y "Logo principal.pdf"). Si hay más de uno, no se adivina.
+  const logoKey = (a: BrandAsset) => a.name.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().replace(/[-_\s]+/g, " ").trim();
+  const logoPdfs = others.filter((a) => a.drive && data.resources?.[a.id] === "logos" && /\.pdf$/i.test(a.fileName));
+  const vectorFor = (a: BrandAsset) => {
+    if (a.kind !== "logo" || !a.drive || /\.svg$/i.test(a.fileName)) return null;
+    const same = logoPdfs.filter((x) => logoKey(x) === logoKey(a));
+    return same.length === 1 ? same[0].fileUrl : null;
+  };
+
   const toFile = (a: BrandAsset): BoardFile => ({
     id: a.id,
     name: displayName(a.name),
     fileName: a.fileName,
     url: a.url,
     download: a.fileUrl ? downloadUrl(a.fileUrl, a.fileName) : null,
+    vector: vectorFor(a),
     drive: a.drive,
     image: isImage(a),
     negative: isNegative(a),
@@ -226,7 +237,7 @@ function AdminBar({ c, book, data, pdfView }: { c: Client; book: BrandBook | und
         {driveConfigured() ? (
           <>
             {data.drive && <DriveRefreshButton clientSlug={c.slug} />}
-            <DriveFoldersButton clientId={c.id} clientSlug={c.slug} slots={data.drive?.slots ?? {}} />
+            <DriveFoldersButton clientId={c.id} clientSlug={c.slug} root={data.drive?.root ?? null} slots={data.drive?.slots ?? {}} />
           </>
         ) : (
           <PdfUploader clientId={c.id} clientSlug={c.slug} />

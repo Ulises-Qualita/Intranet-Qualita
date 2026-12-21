@@ -5,12 +5,13 @@ import { useEffect, useRef, useState } from "react";
 import { ActionButton } from "@/components/actions";
 import { Icon } from "@/components/icons";
 import { BRAND_SLOTS, type BrandDriveSlots, type BrandSlot } from "@/lib/brand-shared";
-import { type DriveLevel, brandSlotParent, browseBrandDrive, detectBrandFolders } from "./actions";
+import type { BrandCounts } from "@/lib/brand-sort";
+import { type DriveLevel, brandSlotParent, browseBrandDrive, previewBrandFolder } from "./actions";
 import { runExtraction } from "./brand-ui";
 import { Busy, Loading, Working } from "@/components/loader";
 
-// Carpetas de Drive del manual: se elige cada parte por separado, o la carpeta
-// "Manual de marca" entera y se proponen solas para revisarlas.
+// Carpeta de Drive del manual: se elige una sola, con todo adentro, y se muestra qué
+// se encontró antes de guardar. Elegir cada parte por separado queda como alternativa.
 
 type Step = "drive" | "leyendo" | "recortando";
 const STEP_LABEL: Record<Step, string> = {
@@ -22,14 +23,14 @@ const STEP_LABEL: Record<Step, string> = {
 // Trae los archivos y, si el PDF es nuevo o cambió, lo lee.
 async function runSync(
   clientSlug: string,
-  slots: BrandDriveSlots | undefined,
+  chosen: { root: string } | { slots: BrandDriveSlots } | undefined,
   onStep: (s: Step) => void,
 ): Promise<{ error: string | null; saved: boolean }> {
   onStep("drive");
   const res = await fetch("/api/marca/drive", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ client: clientSlug, slots }),
+    body: JSON.stringify({ client: clientSlug, ...chosen }),
   }).catch(() => null);
   const json = (await res?.json().catch(() => null)) as { ok?: boolean; error?: string; readPdf?: boolean; warning?: string | null } | null;
   if (!json?.ok) return { error: json?.error ?? "No se pudieron traer los archivos de Drive.", saved: false };
@@ -65,7 +66,8 @@ export function DriveRefreshButton({ clientSlug }: { clientSlug: string }) {
   );
 }
 
-type ButtonProps = { clientId: string; clientSlug: string; slots: BrandDriveSlots };
+type Folder = { id: string; name: string };
+type ButtonProps = { clientId: string; clientSlug: string; root: Folder | null; slots: BrandDriveSlots };
 
 export function DriveFoldersButton({ hero, ...props }: ButtonProps & { hero?: boolean }) {
   const [open, setOpen] = useState(false);
@@ -77,13 +79,13 @@ export function DriveFoldersButton({ hero, ...props }: ButtonProps & { hero?: bo
             <span className="brand-drop-ico">
               <Icon name="folder" size={22} />
             </span>
-            <b>Elegí las carpetas del manual en Drive</b>
-            <span>El PDF, los logos, las tipografías, los recursos y las imágenes, cada uno de su carpeta</span>
+            <b>Elegí la carpeta de marca en Drive</b>
+            <span>Una sola, con todo adentro: el PDF, los logos, las tipografías, los recursos y las imágenes se reconocen solos</span>
           </button>
         </div>
       ) : (
         <ActionButton icon="folder" onClick={() => setOpen(true)}>
-          Carpetas de Drive
+          Carpeta de Drive
         </ActionButton>
       )}
       {open && <FoldersDialog {...props} onClose={() => setOpen(false)} />}
@@ -91,15 +93,30 @@ export function DriveFoldersButton({ hero, ...props }: ButtonProps & { hero?: bo
   );
 }
 
-function FoldersDialog({ clientId, clientSlug, slots: initial, onClose }: ButtonProps & { onClose: () => void }) {
+const FOUND: [keyof BrandCounts, string, string][] = [
+  ["logos", "Logos", "Todos los formatos"],
+  ["fuentes", "Tipografías", "Sin repetidas"],
+  ["recursos", "Recursos", "Íconos, tramas, elementos gráficos"],
+  ["redes", "Redes sociales", "Posteos, historias y sus editables"],
+  ["imagenes", "Imágenes", "Claude separa mockups, fotos y lo que no va"],
+  ["plantillas", "Editables", "Papelería, banners y otras piezas"],
+];
+type Found = { manual: string | null; counts: BrandCounts };
+
+function FoldersDialog({ clientId, clientSlug, root: savedRoot, slots: initial, onClose }: ButtonProps & { onClose: () => void }) {
   const router = useRouter();
   const ref = useRef<HTMLDialogElement>(null);
   const [slots, setSlots] = useState<BrandDriveSlots>(initial);
+  const [root, setRoot] = useState<Folder | null>(savedRoot);
+  // Lo que se encontró en la carpeta recién elegida.
+  const [found, setFound] = useState<Found | null>(null);
+  // Cada parte por separado, en lugar de una sola carpeta.
+  const [byPart, setByPart] = useState(false);
   // Qué se está eligiendo: una parte, o la carpeta entera ("auto").
   const [picking, setPicking] = useState<{ what: BrandSlot | "auto"; at: string } | null>(null);
   const [step, setStep] = useState<Step | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [had] = useState(Object.keys(initial).length > 0);
+  const [had] = useState(!!savedRoot || Object.keys(initial).length > 0);
 
   useEffect(() => {
     ref.current?.showModal();
@@ -107,11 +124,11 @@ function FoldersDialog({ clientId, clientSlug, slots: initial, onClose }: Button
   const close = () => {
     if (!step) ref.current?.close();
   };
-  const any = Object.keys(slots).length > 0;
+  const any = byPart ? Object.keys(slots).length > 0 : !!root;
 
-  async function pick(what: BrandSlot) {
+  async function pick(what: BrandSlot | "auto") {
     setError(null);
-    const current = slots[what];
+    const current = what === "auto" ? root : slots[what];
     const at = current ? await brandSlotParent(clientId, current.id).catch(() => null) : null;
     setPicking({ what, at: at ?? "inicio" });
   }
@@ -125,19 +142,20 @@ function FoldersDialog({ clientId, clientSlug, slots: initial, onClose }: Button
       setPicking(null);
       return;
     }
-    const result = await detectBrandFolders(clientId, item.id).catch(() => null);
+    const result = await previewBrandFolder(clientId, item.id).catch(() => null);
     if (!result?.ok) return setError(result?.error ?? "No se pudo leer Drive.");
+    if (!result.manual && !Object.values(result.counts).some(Boolean)) return setError("No hay archivos de marca en esa carpeta.");
     setPicking(null);
-    if (!Object.keys(result.slots).length) return setError("No se reconoció ninguna carpeta ahí adentro. Elegilas una por una.");
-    setSlots((s) => ({ ...s, ...result.slots }));
+    setRoot(result.root);
+    setFound({ manual: result.manual, counts: result.counts });
   }
 
   async function save() {
     setError(null);
-    const result = await runSync(clientSlug, slots, setStep);
+    const result = await runSync(clientSlug, !byPart && root ? { root: root.id } : { slots: byPart ? slots : {} }, setStep);
     setStep(null);
     router.refresh();
-    if (result.error) return setError(result.saved ? `Las carpetas quedaron guardadas. ${result.error}` : result.error);
+    if (result.error) return setError(result.saved ? `Quedó guardado. ${result.error}` : result.error);
     ref.current?.close();
   }
 
@@ -154,7 +172,7 @@ function FoldersDialog({ clientId, clientSlug, slots: initial, onClose }: Button
       <div className="modal-card modal-form bd">
         <div className="modal-head">
           <h2 id="bd-title">
-            {!picking ? "Carpetas de Drive" : picking.what === "auto" ? "Carpeta del manual" : BRAND_SLOTS.find((s) => s.id === picking.what)!.label}
+            {!picking ? "Carpeta de Drive" : picking.what === "auto" ? "Carpeta de marca" : BRAND_SLOTS.find((s) => s.id === picking.what)!.label}
           </h2>
           <button type="button" className="modal-close" onClick={close} aria-label="Cerrar">
             ×
@@ -176,40 +194,108 @@ function FoldersDialog({ clientId, clientSlug, slots: initial, onClose }: Button
           />
         ) : (
           <>
-            <ActionButton icon="sparkles" disabled={!!step} onClick={() => setPicking({ what: "auto", at: "inicio" })}>
-              Detectar desde la carpeta del manual
-            </ActionButton>
-            <ul className="bd-slots">
-              {BRAND_SLOTS.map((s) => {
-                const value = slots[s.id];
-                return (
-                  <li key={s.id}>
+            {byPart ? (
+              <p className="bd-note">Cada parte del manual, de su carpeta.</p>
+            ) : (
+              <>
+                <p className="bd-note">
+                  Elegí la carpeta que tiene <b>todo lo de la marca</b>. La intranet recorre sus subcarpetas y reconoce qué es cada archivo.
+                </p>
+                <ul className="bd-slots">
+                  <li>
                     <div>
-                      <b>{s.label}</b>
-                      {value ? (
-                        <span className="set" title={value.name}>
-                          {value.name}
+                      <b>Carpeta de marca</b>
+                      {root ? (
+                        <span className="set" title={root.name}>
+                          {root.name}
                         </span>
                       ) : (
-                        <span>{s.hint}</span>
+                        <span>{had ? "Hoy está elegida cada parte por separado" : "Sin elegir"}</span>
                       )}
                     </div>
-                    <ActionButton icon="folder" disabled={!!step} onClick={() => void pick(s.id)}>
-                      {value ? "Cambiar" : "Elegir"}
+                    <ActionButton icon="folder" disabled={!!step} onClick={() => void pick("auto")}>
+                      {root ? "Cambiar" : "Elegir"}
                     </ActionButton>
-                    {value && (
+                    {root && (
                       <ActionButton
                         icon="close"
                         disabled={!!step}
-                        onClick={() => setSlots((prev) => Object.fromEntries(Object.entries(prev).filter(([k]) => k !== s.id)))}
+                        onClick={() => {
+                          setRoot(null);
+                          setFound(null);
+                        }}
                       >
                         Quitar
                       </ActionButton>
                     )}
                   </li>
-                );
-              })}
-            </ul>
+                </ul>
+                {root && found && (
+                  <ul className="bd-slots" aria-label="Lo que se encontró">
+                    <li>
+                      <div>
+                        <b>Manual</b>
+                        <span>{found.manual ?? "No se encontró el PDF: de ahí salen los colores, el tono y las reglas"}</span>
+                      </div>
+                    </li>
+                    {FOUND.filter(([key]) => found.counts[key]).map(([key, label, hint]) => (
+                      <li key={key}>
+                        <div>
+                          <b>{label}</b>
+                          <span>{hint}</span>
+                        </div>
+                        <b>{found.counts[key]}</b>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </>
+            )}
+            {byPart && (
+              <ul className="bd-slots">
+                {BRAND_SLOTS.map((s) => {
+                  const value = slots[s.id];
+                  return (
+                    <li key={s.id}>
+                      <div>
+                        <b>{s.label}</b>
+                        {value ? (
+                          <span className="set" title={value.name}>
+                            {value.name}
+                          </span>
+                        ) : (
+                          <span>{s.hint}</span>
+                        )}
+                      </div>
+                      <ActionButton icon="folder" disabled={!!step} onClick={() => void pick(s.id)}>
+                        {value ? "Cambiar" : "Elegir"}
+                      </ActionButton>
+                      {value && (
+                        <ActionButton
+                          icon="close"
+                          disabled={!!step}
+                          onClick={() => setSlots((prev) => Object.fromEntries(Object.entries(prev).filter(([k]) => k !== s.id)))}
+                        >
+                          Quitar
+                        </ActionButton>
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+            <div className="bd-mode">
+              <ActionButton
+                icon={byPart ? "folder" : "list"}
+                disabled={!!step}
+                onClick={() => {
+                  setError(null);
+                  setByPart((v) => !v);
+                }}
+              >
+                {byPart ? "Usar una sola carpeta" : "Elegir cada parte por separado"}
+              </ActionButton>
+            </div>
             {step && <Working title={STEP_LABEL[step]}>Puede tardar unos minutos: no cierres esta pestaña.</Working>}
           </>
         )}
@@ -240,7 +326,7 @@ function Browser({
   clientId: string;
   start: string;
   pdf: boolean;
-  // Se elige la carpeta del manual para detectar las demás.
+  // Se elige la carpeta única, con todo adentro.
   auto: boolean;
   onPick: (item: { id: string; name: string }) => Promise<void>;
   onBack: () => void;
