@@ -272,7 +272,10 @@ paths:
   vuelve a calcular. El número del proyecto está en el nombre de la oportunidad de
   Odoo; la intranet muestra `partner_name`, que puede no tenerlo. Disegno Milano
   (pedido 2026-12-17): `3252` (7598 Quirolo) → `2026-12-01`; en Odoo pasó a ganada
-  el 30/11.
+  el 30/11. Y (pedido 2026-12-21, "no es de diciembre") `3202` (7597 Arq. Basso) →
+  `2026-11-30`: sus pedidos se confirmaron ese día y pasó a ganada el 2/12. `2267` (7514 Lay
+  Denise y Diego) → `2026-12-11`: el ticket ($573.542) es de un agregado confirmado
+  ese día; la compra original (31/8, $7.289.392) no queda contada, a pedido.
 - **Envíos del formulario web** (pedido 2026-12-16, sin tocar Kommo): n8n manda
   cada envío a `POST /api/webhooks/formulario` (`Authorization: Bearer
   FORM_WEBHOOK_SECRET`, público en `proxy.ts` bajo `/api/webhooks/`), con el
