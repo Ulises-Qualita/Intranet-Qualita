@@ -47,3 +47,6 @@ next-env.d.ts
 /playwright/.cache/
 # sesión guardada para los E2E (tokens reales)
 /playwright/.auth/
+
+# Exportaciones de datos de clientes (anonimizadas, pero con conversaciones): no van al repo.
+docs/export-*/

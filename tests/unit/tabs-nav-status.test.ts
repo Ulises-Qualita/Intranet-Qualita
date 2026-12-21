@@ -54,6 +54,7 @@ describe("client-nav", () => {
     const nav = teamNav({ internal: true, hiddenTabs: NO_HIDDEN_TABS }, admin);
     expect(nav.some((i) => i.suffix === "")).toBe(false);
     expect(nav.some((i) => i.tab && INTERNAL_OFF.includes(i.tab))).toBe(false);
+    expect(nav.slice(0, 4).map((i) => i.suffix)).toEqual(["/web", "/seo", "/ga4", "/gtm"]);
     expect(nav.slice(-2).map((i) => i.label)).toEqual(["Redes", "Cerebros"]);
   });
   it("miembro sin área meta no ve META ni GADS", () => {

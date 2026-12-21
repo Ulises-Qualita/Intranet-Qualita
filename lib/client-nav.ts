@@ -85,10 +85,18 @@ const INTERNAL_EXTRA: ClientNavItem[] = [
   { suffix: "/cerebros", label: "Cerebros", area: "clientes" },
 ];
 
+// Primero el grupo Web y después GTM (pedido 2026-12-21); el resto, como en CLIENT_NAV.
+const INTERNAL_FIRST = TAB_GROUPS.find((g) => g.key === "web")?.suffixes ?? [];
+const INTERNAL_ON: ClientNavItem[] = CLIENT_NAV.filter((item) => item.suffix !== "" && !(item.tab && INTERNAL_OFF.includes(item.tab)));
+const INTERNAL_NAV = [
+  ...INTERNAL_ON.filter((item) => INTERNAL_FIRST.includes(item.suffix)),
+  ...INTERNAL_ON.filter((item) => !INTERNAL_FIRST.includes(item.suffix)),
+];
+
 // Las solapas que ve este usuario en el panel de este cliente, en orden.
 export function teamNav(client: { internal: boolean; hiddenTabs: HiddenTabs }, profile: Profile | null): ClientNavItem[] {
   const list = client.internal
-    ? [...CLIENT_NAV.filter((item) => item.suffix !== "" && !(item.tab && INTERNAL_OFF.includes(item.tab))), ...INTERNAL_EXTRA]
+    ? [...INTERNAL_NAV, ...INTERNAL_EXTRA]
     : CLIENT_NAV;
   return list.filter((item) => canAccess(profile, item.area) && !(item.tab && isTabHidden(client.hiddenTabs, "team", item.tab)));
 }

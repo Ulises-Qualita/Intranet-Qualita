@@ -76,3 +76,20 @@ describe("catálogo y criterio", () => {
     ).toBe("- (alta) a\n- (baja) b");
   });
 });
+
+describe("conexiones por MCP", () => {
+  it("arma el endpoint del MCP Adapter con la dirección del sitio", async () => {
+    const { wordpressMcpUrl } = await import("@/lib/esbirros-shared");
+    expect(wordpressMcpUrl("https://www.cliente.com/")).toBe("https://www.cliente.com/wp-json/mcp/mcp-adapter-default-server");
+    expect(wordpressMcpUrl("cliente.com")).toBe("https://cliente.com/wp-json/mcp/mcp-adapter-default-server");
+    expect(wordpressMcpUrl("https://cliente.com/wp-json/otro/server")).toBe("https://cliente.com/wp-json/otro/server");
+    expect(wordpressMcpUrl("https://cliente.com/?rest_route=/mcp/x")).toBe("https://cliente.com/?rest_route=/mcp/x");
+  });
+
+  it("manda Basic con usuario y Bearer sin usuario", async () => {
+    const { authHeader } = await import("@/lib/esbirros/mcp");
+    expect(authHeader({ url: "", token: null })).toBeNull();
+    expect(authHeader({ url: "", token: "abc" })).toBe("Bearer abc");
+    expect(authHeader({ url: "", token: "ab cd", username: "ia" })).toBe(`Basic ${Buffer.from("ia:abcd").toString("base64")}`);
+  });
+});

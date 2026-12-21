@@ -141,7 +141,7 @@ export async function POST(request: NextRequest) {
       } finally {
         if (tokens.input || tokens.output) {
           // Sin hilo: thread_id de intranet_agent_usage apunta a los hilos del agente.
-          await recordUsage("esbirro", session.user.id, null, ai.model, tokens);
+          await recordUsage("esbirro", session.user.id, null, ai.model, tokens, scope.esbirro);
         }
         if (open) {
           try {

@@ -135,6 +135,13 @@ function logoBackground(l: BoardFile | undefined, tones: Record<string, LogoTone
   return l?.negative ? (primary?.hex ?? INK) : WHITE;
 }
 
+// Cómo se dibuja un logo: sin el aire del archivo (logo-tone.ts). Hasta saberlo queda
+// invisible, para que no aparezca chico y salte de tamaño.
+const logoImage = (url: string, tones: Record<string, LogoTone | null>) => ({
+  src: tones[url]?.trimmed ?? url,
+  style: url in tones ? undefined : { opacity: 0 },
+});
+
 // ---------- Datos del manual en corto (para los bloques del tablero) ----------
 
 const capital = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
@@ -196,11 +203,12 @@ export function BrandBoard(props: BoardProps) {
   // Solo los que el manual permite sobre el color principal (o que no tienen fondos definidos).
   const allowedOnPrimary = (l: BoardFile) => !l.backgrounds.length || l.backgrounds.some((b) => contrast(b, primary!.hex) < 1.15);
   const scored = primary ? images.filter((l) => tones[l.url!] && !tones[l.url!]!.ownBackground && allowedOnPrimary(l)) : [];
-  const examplesLogo = scored.length
+  const pickedLogo = scored.length
     ? scored.reduce((best, l) => (readability(tones[l.url!]!, primary!.hex) > readability(tones[best.url!]!, primary!.hex) ? l : best))
     : (images.find((l) => (primary ? allowedOnPrimary(l) && (isDark(primary.hex) ? l.negative : !l.negative) : !l.negative)) ??
       (primary ? images.find(allowedOnPrimary) : undefined) ??
       images[0]);
+  const examplesLogo = pickedLogo && { ...pickedLogo, url: tones[pickedLogo.url!]?.trimmed ?? pickedLogo.url };
   const heroLogo = p.logos[0]?.image && p.logos[0].url ? p.logos[0] : undefined;
   const heroBg = heroLogo ? logoBackground(heroLogo, tones, p.colors, primary) : primary?.hex;
   const displayCss = display?.css;
@@ -311,7 +319,7 @@ export function BrandBoard(props: BoardProps) {
         <button type="button" className="bb-tile bb-logo" style={{ ...spanStyle(S.logo, order++), ...(heroBg ? { background: heroBg, color: isDark(heroBg) ? WHITE : INK } : {}) }} onClick={() => open("logo")}>
           {heroLogo ? (
             // eslint-disable-next-line @next/next/no-img-element -- URL firmada de Storage.
-            <img src={heroLogo.url!} alt={p.name} />
+            <img {...logoImage(heroLogo.url!, tones)} alt={p.name} />
           ) : (
             <span className="bb-wordmark" style={{ fontFamily: displayCss }}>
               {p.name}
@@ -995,7 +1003,7 @@ function LogoPanel({
               >
                 {l.image && l.url ? (
                   // eslint-disable-next-line @next/next/no-img-element -- URL firmada de Storage.
-                  <img src={l.url} alt={l.name} />
+                  <img {...logoImage(l.url, tones)} alt={l.name} />
                 ) : (
                   <span className="bb-stage-file">{ext}</span>
                 )}

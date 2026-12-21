@@ -29,4 +29,23 @@ describe("historial de gasto de IA", () => {
     expect(h.months[1].usersByKind.agente).toEqual([{ userId: "a", costUsd: 1, usos: 1 }]);
     expect(h.months[1].byKind.agente).toEqual({ costUsd: 1, usos: 1 });
   });
+
+  it("groupUsageByMonth: los esbirrillos por robot; sin esbirro, sin identificar", () => {
+    const h = groupUsageByMonth(
+      [
+        { kind: "esbirro", esbirro: "web", user_id: "a", cost_usd: "0.4", created_at: "2026-12-10T15:00:00Z" },
+        { kind: "esbirro", esbirro: "web", user_id: "b", cost_usd: 0.1, created_at: "2026-12-11T15:00:00Z" },
+        { kind: "esbirro", esbirro: "seo", user_id: "a", cost_usd: 0.2, created_at: "2026-12-12T15:00:00Z" },
+        { kind: "esbirro", user_id: "a", cost_usd: 0.3, created_at: "2026-12-01T15:00:00Z" },
+        { kind: "agente", esbirro: "web", user_id: "a", cost_usd: 9, created_at: "2026-12-01T15:00:00Z" },
+      ],
+      ["2026-12"],
+    );
+    const m = h.months[0];
+    expect(m.byEsbirro.web.usos).toBe(2);
+    expect(m.byEsbirro.web.costUsd).toBeCloseTo(0.5);
+    expect(m.byEsbirro.seo).toEqual({ costUsd: 0.2, usos: 1 });
+    expect(m.byEsbirro[""]).toEqual({ costUsd: 0.3, usos: 1 });
+    expect(m.byKind.esbirro.usos).toBe(4);
+  });
 });

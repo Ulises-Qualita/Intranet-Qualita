@@ -6,7 +6,7 @@
 // guardados), el índice de la biblioteca de skills y la ficha del cliente.
 import type { BrainArea } from "../brains";
 import type { Client } from "../data";
-import type { Esbirro, EsbirroConnection } from "../esbirros-shared";
+import { connectionTool, type Esbirro, type EsbirroConnection } from "../esbirros-shared";
 import { longToday, todayISO } from "../format";
 import type { LibrarySkill } from "./library";
 
@@ -64,8 +64,8 @@ export function esbirroPrompt({
 
   const ok = connections.filter((c) => c.checkedAt && !c.checkError);
   const conexiones = ok.length
-    ? ok.map((c) => `- ${c.kind === "wordpress" ? "WordPress" : "Servidor MCP"} "${c.name}" (${c.url})${c.account ? ` · ${c.account}` : ""}`).join("\n")
-    : "Ninguna. Si te piden algo que necesita entrar a un sistema del cliente (por ejemplo su WordPress), decí que se conecta en Esbirrillos → Conexiones.";
+    ? ok.map((c) => `- ${connectionTool(c.kind).label} "${c.name}" (${c.url})${c.account ? ` · ${c.account}` : ""}`).join("\n")
+    : "Ninguna. Si te piden algo que necesita entrar a un sistema del cliente (por ejemplo su WordPress), decí que se conecta en Esbirrillos → Conexiones, eligiendo el cliente y marcándote entre los esbirros que la usan.";
 
   return `Sos ${esbirro.nick}, el ${esbirro.agent} de Qualita Studio, una agencia argentina de branding, diseño y performance. Sos uno de los "esbirrillos": agentes del equipo, uno por área, que trabajan con el criterio del cerebro de su área. El tuyo es ${area.name}: ${area.description.toLowerCase()}
 

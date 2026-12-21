@@ -1,90 +1,115 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { isConnectionKind } from "@/lib/esbirros-shared";
-import { esbirroScope, esbirroSession, visibleClient } from "@/lib/esbirros/access";
-import { checkConnection, getConnectionRow, sealSecret } from "@/lib/esbirros/connections";
+import { connectionTool, isConnectionAuth, isConnectionKind, wordpressMcpUrl } from "@/lib/esbirros-shared";
+import { clientScope, isEsbirro } from "@/lib/esbirros/access";
+import { checkConnection, getConnectionRow, sealSecret, type ConnectionRow } from "@/lib/esbirros/connections";
 import { safeUrl } from "@/lib/esbirros/safe-url";
 import { createAdminClient, isMissingTable } from "@/lib/supabase/server";
 
-// Conexiones de los esbirros: las carga, prueba y borra cualquiera del equipo que
-// vea el cliente. Se escriben con service_role (la tabla no tiene políticas)
-// después de validar ese acceso. El secreto se guarda cifrado y nunca vuelve al
-// navegador.
+// Conexiones de un cliente para sus esbirros: las carga, prueba y borra
+// cualquiera del equipo que vea el cliente. Se escriben con service_role (la
+// tabla no tiene políticas) después de validar ese acceso. La credencial se
+// guarda cifrada y nunca vuelve al navegador.
 
 export type ConnectionResult = { ok: true; error: null; id: string; checkError: string | null } | { ok: false; error: string };
 
 const TABLE = "intranet_esbirro_connections";
-const MISSING = "Falta correr docs/sql/2026-12-18-esbirrillos.sql en Supabase.";
+const MISSING = "Falta correr docs/sql/2026-12-18-esbirros-conexiones-por-cliente.sql en Supabase.";
 const no = (error: string) => ({ ok: false as const, error });
+
+const cleanEsbirros = (v: unknown) => [...new Set(Array.isArray(v) ? v.filter(isEsbirro) : [])];
 
 export async function saveConnection(input: {
   id?: string | null;
-  esbirro: string;
   clientId: string;
   kind: string;
   name: string;
   url: string;
+  auth: string;
   username?: string;
   secret?: string;
+  esbirros: string[];
 }): Promise<ConnectionResult> {
-  const scope = await esbirroScope(input.esbirro, input.clientId);
+  const scope = await clientScope(input.clientId);
   if (!scope) return no("No tenés acceso a ese cliente.");
-  if (!isConnectionKind(input.kind)) return no("Tipo de conexión no válido.");
 
-  const url = safeUrl(String(input.url ?? ""));
+  let row: ConnectionRow | null = null;
+  if (input.id) {
+    row = await getConnectionRow(input.id);
+    if (!row || row.client_id !== scope.client.id) return no("No se encontró la conexión.");
+  }
+  const kind = row?.kind ?? input.kind;
+  if (!isConnectionKind(kind)) return no("Herramienta no válida.");
+  const tool = connectionTool(kind);
+  if (!isConnectionAuth(input.auth) || !tool.auths.includes(input.auth)) return no("Elegí cómo se autentica.");
+
+  const rawUrl = String(input.url ?? "");
+  const url = safeUrl(kind === "wordpress" ? wordpressMcpUrl(rawUrl) : rawUrl);
   if (typeof url === "string") return no(url);
-  const name = String(input.name ?? "").trim().slice(0, 60) || (input.kind === "wordpress" ? "WordPress" : url.hostname);
-  const username = String(input.username ?? "").trim().slice(0, 120) || null;
-  const secret = String(input.secret ?? "").trim();
-  if (input.kind === "wordpress" && !username) return no("Falta el usuario de WordPress.");
-  if (input.kind === "wordpress" && !secret && !input.id) return no("Falta la contraseña de aplicación.");
 
-  const db = createAdminClient();
+  const esbirros = cleanEsbirros(input.esbirros);
+  if (!esbirros.length) return no("Elegí al menos un esbirro que la use.");
+
+  const username = String(input.username ?? "").trim().slice(0, 120);
+  const secret = String(input.secret ?? "").trim();
+  // Se puede dejar la credencial guardada solo si la autenticación no cambia.
+  const before = row ? (row.username ? "basic" : row.secret_enc ? "token" : "none") : null;
+  const keepSecret = !secret && before === input.auth && !!row?.secret_enc;
+  if (input.auth === "basic" && !username) return no(kind === "wordpress" ? "Falta el usuario de WordPress." : "Falta el usuario.");
+  if (input.auth !== "none" && !secret && !keepSecret) {
+    return no(input.auth === "token" ? "Falta el token." : kind === "wordpress" ? "Falta la contraseña de aplicación." : "Falta la contraseña.");
+  }
+
   const fields = {
-    esbirro: scope.esbirro,
     client_id: scope.client.id,
-    kind: input.kind,
-    name,
+    esbirros,
+    kind,
+    name: String(input.name ?? "").trim().slice(0, 60) || (kind === "wordpress" ? url.hostname.replace(/^www\./, "") : tool.label),
     url: url.toString().replace(/\/$/, ""),
-    username: input.kind === "wordpress" ? username : null,
+    username: input.auth === "basic" ? username : null,
     updated_at: new Date().toISOString(),
-    ...(secret ? { secret_enc: sealSecret(secret) } : {}),
+    ...(input.auth === "none" ? { secret_enc: null } : secret ? { secret_enc: sealSecret(secret) } : {}),
   };
 
-  let id = input.id ?? null;
-  if (id) {
-    const row = await getConnectionRow(id);
-    if (!row || row.client_id !== scope.client.id) return no("No se encontró la conexión.");
-    // Cambia la URL o el tipo: lo que se sabía de la anterior ya no vale.
-    const { error } = await db.from(TABLE).update({ ...fields, ...(row.url !== fields.url || row.kind !== fields.kind ? { info: {} } : {}) }).eq("id", id);
-    if (error) return no(isMissingTable(error) ? MISSING : "No se pudo guardar la conexión.");
+  const db = createAdminClient();
+  let id = row?.id ?? null;
+  if (row) {
+    // Cambia la dirección: lo que se sabía de la anterior ya no vale.
+    const { error } = await db.from(TABLE).update({ ...fields, ...(row.url !== fields.url ? { info: {} } : {}) }).eq("id", row.id);
+    if (error) return no(isMissingTable(error) || error.code === "42703" ? MISSING : "No se pudo guardar la conexión.");
   } else {
-    const { data, error } = await db
-      .from(TABLE)
-      .insert({ ...fields, created_by: scope.session.user.id })
-      .select("id")
-      .single<{ id: string }>();
+    const { data, error } = await db.from(TABLE).insert({ ...fields, created_by: scope.session.user.id }).select("id").single<{ id: string }>();
     if (error) {
-      if (isMissingTable(error)) return no(MISSING);
-      if (error.code === "23505") return no("Este esbirro ya tiene un WordPress en ese cliente: editalo.");
+      if (isMissingTable(error) || error.code === "42703" || error.code === "23502") return no(MISSING);
       console.error("[esbirros] conexión", error);
       return no("No se pudo guardar la conexión.");
     }
     id = data.id;
   }
 
-  const row = await getConnectionRow(id);
-  const check = row ? await checkConnection(row) : { error: "No se pudo probar." };
+  const saved = await getConnectionRow(id!);
+  const check = saved ? await checkConnection(saved) : { error: "No se pudo probar." };
   revalidatePath("/esbirrillos/conexiones");
-  return { ok: true, error: null, id, checkError: check.error };
+  return { ok: true, error: null, id: id!, checkError: check.error };
 }
 
 async function ownRow(id: string) {
-  const session = await esbirroSession();
-  if (!session || !/^[0-9a-f-]{36}$/i.test(String(id))) return null;
+  if (!/^[0-9a-f-]{36}$/i.test(String(id))) return null;
   const row = await getConnectionRow(id);
-  return row && (await visibleClient(row.client_id)) ? row : null;
+  return row && (await clientScope(row.client_id)) ? row : null;
+}
+
+// Qué esbirros usan la conexión (los robots de la tarjeta).
+export async function setConnectionEsbirros(id: string, list: string[]): Promise<{ ok: boolean; error: string | null }> {
+  const row = await ownRow(id);
+  if (!row) return no("No se encontró la conexión.");
+  const esbirros = cleanEsbirros(list);
+  if (!esbirros.length) return no("La tiene que usar al menos un esbirro: si no, borrala.");
+  const { error } = await createAdminClient().from(TABLE).update({ esbirros, updated_at: new Date().toISOString() }).eq("id", row.id);
+  if (error) return no("No se pudo guardar.");
+  revalidatePath("/esbirrillos/conexiones");
+  return { ok: true, error: null };
 }
 
 export async function testConnection(id: string): Promise<ConnectionResult> {

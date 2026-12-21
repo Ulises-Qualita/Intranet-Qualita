@@ -38,6 +38,8 @@ export type UsageMonth = {
   byKind: Record<UsageKind, KindTotals>;
   // Quién lo usó en cada caso de uso, de más a menos gasto.
   usersByKind: Record<UsageKind, UserTotals[]>;
+  // Esbirrillos por robot (clave del esbirro; "" = sin identificar).
+  byEsbirro: Record<string, KindTotals>;
 };
 
 export type UsageHistory = {
@@ -46,4 +48,6 @@ export type UsageHistory = {
   total: KindTotals;
   sinTabla: boolean;
   sinTipo: boolean;
+  // Falta docs/sql/2026-12-18-uso-por-esbirro.sql: no se sabe qué esbirro gastó.
+  sinEsbirro?: boolean;
 };

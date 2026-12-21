@@ -7,7 +7,9 @@
 // dónde mantenerla abierta entre requests.
 import { guardedFetch, safeUrl } from "./safe-url";
 
-export type McpAuth = { url: string; token: string | null };
+// Sin credenciales, con token (Bearer) o con usuario y contraseña (Basic: la
+// contraseña de aplicación del MCP Adapter de WordPress).
+export type McpAuth = { url: string; token: string | null; username?: string | null };
 
 export type McpTool = {
   name: string;
@@ -18,7 +20,16 @@ export type McpTool = {
 
 export class McpError extends Error {}
 
-const PROTOCOL = "2025-06-18";
+// De la más nueva a la más vieja. Algunos servidores (el MCP Adapter de WordPress)
+// aceptan solo revisiones exactas: si rechaza una, se prueba la siguiente; si
+// contesta con otra que conocemos, se usa esa.
+export const PROTOCOLS = ["2025-11-25", "2025-06-18", "2025-03-26"];
+
+export function authHeader(auth: McpAuth): string | null {
+  if (!auth.token) return null;
+  if (auth.username) return `Basic ${Buffer.from(`${auth.username}:${auth.token.replace(/\s+/g, "")}`).toString("base64")}`;
+  return `Bearer ${auth.token}`;
+}
 
 type RpcResponse = { jsonrpc: "2.0"; id?: number; result?: unknown; error?: { code: number; message: string } };
 
@@ -47,20 +58,20 @@ export function parseRpcBody(body: string, contentType: string | null, id: numbe
 class Session {
   private nextId = 1;
   private sessionId: string | null = null;
-  private ready = false;
+  private protocol: string | null = null;
 
   constructor(
     private url: URL,
-    private token: string | null,
+    private authorization: string | null,
   ) {}
 
   private headers() {
     return {
       "Content-Type": "application/json",
       Accept: "application/json, text/event-stream",
-      ...(this.token ? { Authorization: `Bearer ${this.token}` } : {}),
+      ...(this.authorization ? { Authorization: this.authorization } : {}),
       ...(this.sessionId ? { "Mcp-Session-Id": this.sessionId } : {}),
-      ...(this.ready ? { "MCP-Protocol-Version": PROTOCOL } : {}),
+      ...(this.protocol ? { "MCP-Protocol-Version": this.protocol } : {}),
     };
   }
 
@@ -72,7 +83,8 @@ class Session {
       body: JSON.stringify({ jsonrpc: "2.0", id, method, params }),
       timeoutMs: 45_000,
     });
-    if (res.status === 401 || res.status === 403) throw new McpError("El servidor MCP no aceptó el token.");
+    if (res.status === 401 || res.status === 403) throw new McpError("El servidor MCP no aceptó las credenciales.");
+    if (res.status === 404) throw new McpError("No hay un servidor MCP en esa dirección (404).");
     if (!res.ok) throw new McpError(`El servidor MCP respondió ${res.status}.`);
     const sid = res.headers.get("mcp-session-id");
     if (sid) this.sessionId = sid;
@@ -88,12 +100,27 @@ class Session {
   }
 
   async open() {
-    const init = (await this.request("initialize", {
-      protocolVersion: PROTOCOL,
-      capabilities: {},
-      clientInfo: { name: "intranet", version: "1.0.0" },
-    })) as { serverInfo?: { name?: string; version?: string } } | undefined;
-    this.ready = true;
+    type Init = { protocolVersion?: string; serverInfo?: { name?: string; version?: string } } | undefined;
+    let init: Init;
+    let last: unknown = null;
+    for (const version of PROTOCOLS) {
+      try {
+        init = (await this.request("initialize", {
+          protocolVersion: version,
+          capabilities: {},
+          clientInfo: { name: "intranet", version: "1.0.0" },
+        })) as Init;
+        this.protocol = init?.protocolVersion && PROTOCOLS.includes(init.protocolVersion) ? init.protocolVersion : version;
+        last = null;
+        break;
+      } catch (e) {
+        last = e;
+        // Solo se reintenta si el servidor no entendió la versión (400 o error de RPC).
+        if (!(e instanceof McpError) || !/400|MCP:/.test(e.message)) break;
+        this.sessionId = null;
+      }
+    }
+    if (last) throw last;
     // La notificación no tiene respuesta (202); si falla, se sigue igual.
     await guardedFetch(this.url, {
       method: "POST",
@@ -107,7 +134,7 @@ class Session {
 function session(auth: McpAuth) {
   const url = safeUrl(auth.url);
   if (typeof url === "string") throw new McpError(url);
-  return new Session(url, auth.token);
+  return new Session(url, authHeader(auth));
 }
 
 // Para "Probar": nombre del servidor y sus herramientas (se guardan en la conexión).

@@ -2,8 +2,8 @@
 //
 // Un esbirro por cerebro (lib/brains.ts). Cada uno trabaja con el criterio de su
 // cerebro, la biblioteca de skills de su área, las herramientas de la intranet
-// que le tocan (INTRANET_TOOLS) y lo que se le conecte por cliente (WordPress,
-// servidores MCP: CONNECTION_KINDS).
+// que le tocan (INTRANET_TOOLS) y las conexiones del cliente que tiene marcadas
+// (WordPress, MCP personalizado: CONNECTION_TOOLS).
 import { BRAIN_AREAS } from "./brains";
 
 type Look = { nick: string; color: string };
@@ -80,34 +80,78 @@ export const INTRANET_SOURCES: Record<string, string> = {
 
 export const intranetSources = (esbirro: string) => [...new Set((INTRANET_TOOLS[esbirro] ?? []).map((t) => INTRANET_SOURCES[t] ?? t))];
 
+// ---------- Conexiones: siempre de un cliente ----------
+//
+// Una conexión es de un cliente (pedido 2026-12-18: "sí o sí por cliente") y la
+// usan los esbirros que se marquen (el WordPress del cliente, para Webo y Seoby).
+// Todas hablan MCP (Streamable HTTP): WordPress por su MCP Adapter y cualquier
+// otra herramienta con "MCP personalizado". Para sumar una herramienta con su
+// logo: agregarla acá, el logo en esbirrillos/conexiones/tool-logo.tsx y el valor
+// en el check de kind (SQL).
 export type ConnectionKind = "wordpress" | "mcp";
 
-export const CONNECTION_KINDS: { kind: ConnectionKind; label: string; detail: string }[] = [
+// Cómo se autentica contra el servidor MCP.
+export type ConnectionAuth = "none" | "token" | "basic";
+
+export type ConnectionTool = {
+  kind: ConnectionKind;
+  label: string;
+  // Una línea para el catálogo.
+  tagline: string;
+  // Color de marca (logo y fondo suave).
+  color: string;
+  // Esbirros que la usan al conectarla (se puede cambiar).
+  suggested: string[];
+  // Autenticaciones que admite; la primera es la que propone.
+  auths: ConnectionAuth[];
+};
+
+export const CONNECTION_TOOLS: ConnectionTool[] = [
   {
     kind: "wordpress",
     label: "WordPress",
-    detail: "El sitio del cliente por su API, con un usuario y una contraseña de aplicación. Lee páginas y entradas; los cambios se aprueban antes.",
+    tagline: "El sitio del cliente por su MCP: páginas, entradas y lo que exponga el plugin.",
+    color: "#21759B",
+    suggested: ["web", "seo"],
+    auths: ["basic", "token"],
   },
   {
     kind: "mcp",
-    label: "Servidor MCP",
-    detail: "Cualquier servidor MCP remoto (URL y token). Lo que solo lee corre solo; lo que escribe se aprueba antes.",
+    label: "MCP personalizado",
+    tagline: "Cualquier herramienta con un servidor MCP remoto: Notion, Shopify, HubSpot…",
+    color: "#252851",
+    suggested: [],
+    auths: ["none", "token", "basic"],
   },
 ];
 
-export const isConnectionKind = (v: unknown): v is ConnectionKind => v === "wordpress" || v === "mcp";
+export const connectionTool = (kind: string) => CONNECTION_TOOLS.find((t) => t.kind === kind) ?? CONNECTION_TOOLS[CONNECTION_TOOLS.length - 1];
+export const isConnectionKind = (v: unknown): v is ConnectionKind => CONNECTION_TOOLS.some((t) => t.kind === v);
+export const isConnectionAuth = (v: unknown): v is ConnectionAuth => v === "none" || v === "token" || v === "basic";
+
+// Endpoint del plugin oficial "MCP Adapter" de WordPress.
+export const WP_MCP_PATH = "/wp-json/mcp/mcp-adapter-default-server";
+
+// Con la dirección del sitio arma la del MCP; si ya es un endpoint, la deja.
+export function wordpressMcpUrl(raw: string) {
+  const v = raw.trim().replace(/\/+$/, "");
+  if (!v || /\/wp-json\/|[?&]rest_route=/.test(v)) return v;
+  return `${/^https?:\/\//i.test(v) ? v : `https://${v}`}${WP_MCP_PATH}`;
+}
 
 // Lo que el navegador ve de una conexión: nunca el secreto.
 export type EsbirroConnection = {
   id: string;
-  esbirro: string;
   clientId: string;
+  // Qué esbirros la usan.
+  esbirros: string[];
   kind: ConnectionKind;
   name: string;
   url: string;
+  auth: ConnectionAuth;
   username: string | null;
   hasSecret: boolean;
-  // Herramientas que ofrece (MCP) o el usuario con el que entra (WordPress).
+  // Herramientas que ofrece y nombre del servidor, de la última prueba.
   tools: { name: string; readOnly: boolean }[];
   account: string | null;
   checkedAt: string | null;

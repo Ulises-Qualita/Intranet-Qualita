@@ -45,6 +45,11 @@ export function SpendBento({ history, names }: { history: UsageHistory; names: R
   // Los esbirros tienen su tarjeta con los robots en vez de la de caso de uso.
   const esb = cur.byKind.esbirro ?? { costUsd: 0, usos: 0 };
   const esbUsers = cur.usersByKind.esbirro ?? [];
+  // Cada robot con lo que gastó en el mes, de más a menos.
+  const zero = { costUsd: 0, usos: 0 };
+  const esbRows = ESBIRROS.map((e) => ({ e, t: cur.byEsbirro?.[e.key] ?? zero })).sort((x, y) => y.t.costUsd - x.t.costUsd);
+  const esbMax = Math.max(0, ...esbRows.map((r) => r.t.costUsd));
+  const unknown = cur.byEsbirro?.[""] ?? zero;
 
   return (
     <div className="gx-bento">
@@ -132,16 +137,37 @@ export function SpendBento({ history, names }: { history: UsageHistory; names: R
           <h3>Esbirrillos</h3>
           <b className="gx-kind-v">{esb.usos ? usd(esb.costUsd) : "—"}</b>
         </div>
-        <div className="gx-esb-bots">
-          {ESBIRROS.map((e) => (
-            <div key={e.key} className="gx-esb-bot" title={`${e.nick} · ${e.agent}`} style={{ background: `${e.color}1f` }}>
-              <Robot esbirro={e} />
-            </div>
+        {history.sinEsbirro && esb.usos > 0 && (
+          <p className="gx-esb-warn">Para separar por esbirro falta correr docs/sql/2026-12-18-uso-por-esbirro.sql en Supabase.</p>
+        )}
+        <ul className="gx-esb-bots">
+          {esbRows.map(({ e, t }) => (
+            <li key={e.key} className={t.usos ? undefined : "off"} title={e.agent}>
+              <span className="gx-esb-bot" style={{ background: `${e.color}1f` }}>
+                <Robot esbirro={e} />
+              </span>
+              <span className="gx-esb-txt">
+                <span className="gx-esb-top">
+                  <b>{e.nick}</b>
+                  <strong>{t.usos ? usd(t.costUsd) : "—"}</strong>
+                </span>
+                <span className="gx-rank-bar">
+                  <i style={{ width: `${esbMax ? (t.costUsd / esbMax) * 100 : 0}%`, background: e.color }} />
+                </span>
+                <small>{t.usos ? `${unit("esbirro", t.usos)} · ${usd(t.costUsd / t.usos)} c/u` : "Sin pedidos"}</small>
+              </span>
+            </li>
           ))}
-        </div>
+        </ul>
         <p className="gx-esb-note">
           {esb.usos
-            ? `${unit("esbirro", esb.usos)} en ${monthName(cur.month)} · ${usd(esb.costUsd / esb.usos)} c/u${esbUsers.length ? ` · ${esbUsers.map((u) => names[u.userId] ?? "Sin nombre").join(", ")}` : ""}`
+            ? [
+                `${unit("esbirro", esb.usos)} en ${monthName(cur.month)}`,
+                unknown.usos ? `${usd(unknown.costUsd)} sin identificar (de antes de separar por esbirro)` : null,
+                esbUsers.length ? `Los usaron: ${esbUsers.map((u) => names[u.userId] ?? "Sin nombre").join(", ")}` : null,
+              ]
+                .filter(Boolean)
+                .join(" · ")
             : `Nadie le pidió nada a un esbirro en ${monthName(cur.month)}.`}
         </p>
       </div>

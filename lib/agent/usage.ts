@@ -85,10 +85,13 @@ export async function recordUsage(
   threadId: string | null,
   model: string,
   tokens: TokenCounts,
+  // Qué esbirro respondió (solo kind = "esbirro"), para el gasto por robot.
+  esbirro?: string,
 ) {
   const supabase = await createClient();
-  const row = {
+  const row: Record<string, unknown> = {
     kind,
+    ...(esbirro ? { esbirro } : {}),
     user_id: userId,
     thread_id: threadId,
     model,
@@ -99,11 +102,15 @@ export async function recordUsage(
     cost_usd: costOf(model, tokens),
   };
   let { error } = await supabase.from("intranet_agent_usage").insert(row);
-  // Mientras no se corra el SQL de kind, se guarda sin el tipo (cuenta como agente).
+  // Mientras no se corra el SQL de esbirro (2026-12-18-uso-por-esbirro.sql), sin él;
+  // y si tampoco está el de kind, sin el tipo (cuenta como agente).
+  if (missingColumn(error) && "esbirro" in row) {
+    delete row.esbirro;
+    ({ error } = await supabase.from("intranet_agent_usage").insert(row));
+  }
   if (missingColumn(error)) {
-    const rest: Record<string, unknown> = { ...row };
-    delete rest.kind;
-    ({ error } = await supabase.from("intranet_agent_usage").insert(rest));
+    delete row.kind;
+    ({ error } = await supabase.from("intranet_agent_usage").insert(row));
   }
   // El registro de consumo no puede tumbar una respuesta ya entregada.
   if (error && !isMissingTable(error)) console.error("[agente] recordUsage", error);
@@ -230,7 +237,7 @@ export function lastMonths(months: number, now = new Date()): string[] {
 
 // Agrupa filas de consumo por mes, tipo y usuario. Puro (lo prueba el unitario).
 export function groupUsageByMonth(
-  rows: { kind?: string | null; user_id: string; cost_usd: string | number; created_at: string }[],
+  rows: { kind?: string | null; esbirro?: string | null; user_id: string; cost_usd: string | number; created_at: string }[],
   months: string[],
 ): UsageHistory {
   const byMonth = new Map<string, Omit<UsageMonth, "usersByKind"> & { users: Map<string, UserTotals> }>(
@@ -240,6 +247,7 @@ export function groupUsageByMonth(
         month,
         total: zeroKind(),
         byKind: Object.fromEntries(USAGE_KINDS.map(({ kind }) => [kind, zeroKind()])) as Record<UsageKind, KindTotals>,
+        byEsbirro: {},
         users: new Map(),
       },
     ]),
@@ -253,6 +261,12 @@ export function groupUsageByMonth(
     for (const t of [total, m.total, m.byKind[kind]]) {
       t.costUsd += cost;
       t.usos += 1;
+    }
+    if (kind === "esbirro") {
+      // Sin esbirro: pedidos de antes de guardarlo.
+      const e = (m.byEsbirro[row.esbirro || ""] ??= zeroKind());
+      e.costUsd += cost;
+      e.usos += 1;
     }
     const key = `${kind}|${row.user_id}`;
     const user = m.users.get(key) ?? { userId: row.user_id, ...zeroKind() };
@@ -285,9 +299,13 @@ export async function getUsageHistory(months = 12): Promise<UsageHistory> {
   const list = lastMonths(months);
   const desde = new Date(`${list[0]}-01T00:00:00-03:00`).toISOString();
   const supabase = await createClient();
-  type Row = { kind?: string | null; user_id: string; cost_usd: string | number; created_at: string };
+  type Row = { kind?: string | null; esbirro?: string | null; user_id: string; cost_usd: string | number; created_at: string };
   const rows: Row[] = [];
-  let sinTipo = false;
+  // Columnas que se leen: se van sacando las que todavía no existen.
+  const FULL = "kind, esbirro, user_id, cost_usd, created_at";
+  const NO_ESB = "kind, user_id, cost_usd, created_at";
+  const NO_KIND = "user_id, cost_usd, created_at";
+  let columns = FULL;
   const PAGE = 1000;
   for (let page = 0; ; page++) {
     const read = (columns: string) =>
@@ -298,10 +316,10 @@ export async function getUsageHistory(months = 12): Promise<UsageHistory> {
         .order("created_at")
         .range(page * PAGE, page * PAGE + PAGE - 1)
         .returns<Row[]>();
-    let { data, error } = await read(sinTipo ? "user_id, cost_usd, created_at" : "kind, user_id, cost_usd, created_at");
-    if (missingColumn(error)) {
-      sinTipo = true;
-      ({ data, error } = await read("user_id, cost_usd, created_at"));
+    let { data, error } = await read(columns);
+    while (missingColumn(error) && columns !== NO_KIND) {
+      columns = columns === FULL ? NO_ESB : NO_KIND;
+      ({ data, error } = await read(columns));
     }
     if (error) {
       if (isMissingTable(error)) return { ...groupUsageByMonth([], list), sinTabla: true };
@@ -310,5 +328,5 @@ export async function getUsageHistory(months = 12): Promise<UsageHistory> {
     rows.push(...(data ?? []));
     if (!data || data.length < PAGE) break;
   }
-  return { ...groupUsageByMonth(rows, list), sinTipo };
+  return { ...groupUsageByMonth(rows, list), sinTipo: columns === NO_KIND, sinEsbirro: columns !== FULL };
 }

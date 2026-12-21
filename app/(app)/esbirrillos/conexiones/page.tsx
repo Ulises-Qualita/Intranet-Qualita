@@ -4,19 +4,29 @@ import { ESBIRROS } from "@/lib/esbirros-shared";
 import { esbirroSession } from "@/lib/esbirros/access";
 import { listConnections } from "@/lib/esbirros/connections";
 import { librarySkills } from "@/lib/esbirros/library";
-import { NoAccess } from "@/components/ui";
+import { EmptyState, NoAccess } from "@/components/ui";
 import { ConnectionsView } from "./connections-view";
 
-// Conexiones (pedido 2026-12-18): a qué está conectado cada esbirro —su cerebro,
-// su biblioteca, las herramientas de la intranet— y, por cliente, lo que se le
-// conecta (WordPress, servidores MCP). Solo los clientes que ve cada uno.
-export default async function ConexionesPage() {
+// Conexiones (pedido 2026-12-18): siempre de un cliente. Se elige el cliente
+// (?cliente=slug; sin nada, el primero) y se ve lo que tiene conectado, qué
+// esbirros lo usan y el catálogo de herramientas para sumar otra. Solo los
+// clientes que ve cada uno.
+export default async function ConexionesPage({ searchParams }: { searchParams: Promise<{ cliente?: string }> }) {
   const session = await esbirroSession();
   if (!session) return <NoAccess />;
 
-  const clients = await getClients();
+  const [clients, { cliente }] = await Promise.all([getClients(), searchParams]);
+  const client = clients.find((c) => c.slug === cliente) ?? clients[0];
+  if (!client) {
+    return (
+      <section className="view">
+        <EmptyState label="Sin clientes">Las conexiones son de un cliente: cuando tengas uno asignado, lo vas a ver acá.</EmptyState>
+      </section>
+    );
+  }
+
   const [connections, brains] = await Promise.all([
-    listConnections(clients.map((c) => c.id)).catch(() => null),
+    listConnections(client.id).catch(() => null),
     Promise.all(
       ESBIRROS.map(async (e) => {
         const [skill, library] = await Promise.all([getBrainSkill(e.key).catch(() => null), librarySkills(e.key)]);
@@ -27,7 +37,9 @@ export default async function ConexionesPage() {
 
   return (
     <ConnectionsView
-      clients={clients.map(({ id, name, initials, logoUrl }) => ({ id, name, initials, logoUrl }))}
+      key={client.id}
+      clients={clients.map(({ id, slug, name, initials, logoUrl }) => ({ id, slug, name, initials, logoUrl }))}
+      client={{ id: client.id, slug: client.slug, name: client.name, initials: client.initials, logoUrl: client.logoUrl }}
       connections={connections ?? []}
       missingTable={connections === null}
       brains={Object.fromEntries(brains)}

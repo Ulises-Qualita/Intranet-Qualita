@@ -211,4 +211,5 @@ paths:
   saca el de Drive. "Actualizar desde Drive" es manual; si cambió el PDF
   (`modifiedTime`), lo vuelve a leer. El PDF admite 200 MB. Sin Drive configurado
   queda la subida del PDF.
+- Aire de los logos (2026-12-21, Arteplac: el logo se veía "muy chiquito y abajo"): los de Drive suelen venir en una mesa de trabajo mucho más grande que el dibujo. `trimAir` (logo-tone.ts) recorta el borde transparente en el navegador, solo para mostrarlo (`LogoTone.trimmed`, un `blob:`); la descarga es el original. Para dibujar un logo usar `logoImage(url, tones)` de brand-board. Uno con fondo propio no se recorta.
 - Pendiente / ideas: logo vectorial (SVG) desde el PDF, miniaturas de las páginas del PDF, y que el agente o los reportes usen la marca.

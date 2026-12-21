@@ -13,18 +13,60 @@ export type LogoTone = {
   ownBackground: string | null;
   // Ancho / alto del dibujo (sin el fondo propio ni el aire transparente).
   aspect: number;
+  // El logo sin el aire transparente de alrededor (blob:), si el archivo trae mucho.
+  trimmed: string | null;
 };
 
 const cache = new Map<string, Promise<LogoTone | null>>();
 
 const hex = (r: number, g: number, b: number) => `#${[r, g, b].map((v) => v.toString(16).padStart(2, "0")).join("")}`.toUpperCase();
 
+// Muchos logos se exportan en una mesa de trabajo mucho más grande que el dibujo (en
+// Arteplac, 472×134 dentro de 800×800) y se veían chiquitos. Se recorta solo para
+// mostrarlo; la descarga sigue siendo el archivo original.
+const TRIM_SCAN = 800;
+const TRIM_SIDE = 1200;
+
+function trimAir(img: HTMLImageElement, w0: number, h0: number): Promise<string | null> {
+  const k = Math.min(1, TRIM_SCAN / Math.max(w0, h0));
+  const [w, h] = [Math.max(1, Math.round(w0 * k)), Math.max(1, Math.round(h0 * k))];
+  const scan = document.createElement("canvas");
+  scan.width = w;
+  scan.height = h;
+  const ctx = scan.getContext("2d", { willReadFrequently: true })!;
+  ctx.drawImage(img, 0, 0, w, h);
+  const d = ctx.getImageData(0, 0, w, h).data;
+  let [minX, minY, maxX, maxY] = [w, h, -1, -1];
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      if (d[(y * w + x) * 4 + 3] <= 8) continue;
+      if (x < minX) minX = x;
+      if (x > maxX) maxX = x;
+      if (y < minY) minY = y;
+      if (y > maxY) maxY = y;
+    }
+  }
+  if (maxX < 0) return Promise.resolve(null);
+  // Un píxel de más por lado, para no comerse el borde suavizado.
+  [minX, minY, maxX, maxY] = [Math.max(0, minX - 1), Math.max(0, minY - 1), Math.min(w - 1, maxX + 1), Math.min(h - 1, maxY + 1)];
+  const [bw, bh] = [maxX - minX + 1, maxY - minY + 1];
+  if (bw > w * 0.94 && bh > h * 0.94) return Promise.resolve(null);
+  const out = document.createElement("canvas");
+  const s = TRIM_SIDE / Math.max(bw, bh);
+  out.width = Math.max(1, Math.round(bw * s));
+  out.height = Math.max(1, Math.round(bh * s));
+  const o = out.getContext("2d")!;
+  o.imageSmoothingQuality = "high";
+  o.drawImage(img, (minX / w) * w0, (minY / h) * h0, (bw / w) * w0, (bh / h) * h0, 0, 0, out.width, out.height);
+  return new Promise((resolve) => out.toBlob((blob) => resolve(blob ? URL.createObjectURL(blob) : null), "image/png"));
+}
+
 function analyze(url: string): Promise<LogoTone | null> {
   return new Promise((resolve) => {
     const img = new Image();
     img.crossOrigin = "anonymous";
     img.onerror = () => resolve(null);
-    img.onload = () => {
+    img.onload = async () => {
       try {
         const w0 = img.naturalWidth || 300;
         const h0 = img.naturalHeight || 150;
@@ -68,7 +110,8 @@ function analyze(url: string): Promise<LogoTone | null> {
           colors.push(hex(r, g, b));
         }
         const aspect = (maxX >= minX ? (maxX - minX + 1) / (maxY - minY + 1) : w / h) || w / h;
-        resolve({ colors, ownBackground: own ? hex(own[0], own[1], own[2]) : null, aspect });
+        const trimmed = own ? null : await trimAir(img, w0, h0);
+        resolve({ colors, ownBackground: own ? hex(own[0], own[1], own[2]) : null, aspect, trimmed });
       } catch {
         // Sin CORS el canvas queda "manchado" y no se puede leer.
         resolve(null);

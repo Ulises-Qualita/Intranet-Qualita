@@ -26,6 +26,15 @@ export async function visibleClient(clientId: unknown): Promise<Client | null> {
 export const esbirrosPaused = () => featureEnabled("esbirrosWip");
 export const PAUSED = "Los esbirrillos están en desarrollo: un administrador los tiene pausados.";
 
+// Sesión + cliente válidos, o null (también con los esbirros pausados). Para las
+// conexiones, que son del cliente y no de un esbirro.
+export async function clientScope(clientId: unknown) {
+  const session = await esbirroSession();
+  if (!session || (await esbirrosPaused())) return null;
+  const client = await visibleClient(clientId);
+  return client ? { session, client } : null;
+}
+
 // Sesión + esbirro + cliente válidos, o null (también con los esbirros pausados).
 export async function esbirroScope(esbirro: unknown, clientId: unknown) {
   const session = await esbirroSession();

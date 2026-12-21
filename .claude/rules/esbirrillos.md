@@ -26,7 +26,7 @@ paths:
   y Conexiones / Memoria lo avisan.
 - Catálogo (client-safe): `lib/esbirros-shared.ts` (`ESBIRROS`: apodo, color y
   `DOES`, ahora tareas que sí puede hacer; `INTRANET_TOOLS` por área;
-  `CONNECTION_KINDS`; tipos y eventos del SSE). `app/(app)/esbirrillos/esbirros.ts`
+  `CONNECTION_TOOLS`: catálogo de herramientas para conectar; tipos y eventos del SSE). `app/(app)/esbirrillos/esbirros.ts`
   lo reexporta. `robot.tsx`: el robot en SVG con cosas de su área.
 - Server (`lib/esbirros/`):
   - `access.ts`: `esbirroScope(esbirro, clientId)` = perfil activo + esbirro válido
@@ -53,22 +53,37 @@ paths:
     tarea `esbirro` en `/admin/modelos`; consumo `kind = 'esbirro'` (sin thread_id:
     esa columna apunta a los hilos del agente).
 - Conexiones (`/esbirrillos/conexiones`, layout con solapas Esbirros / Conexiones
-  como Administración; las páginas no dibujan Topbar): una tarjeta por esbirro con
-  su base (skill del cerebro, cantidad de skills de la biblioteca, fuentes de la
-  intranet) y sus conexiones por cliente, con filtro de cliente, Probar / Editar /
-  Borrar y "Conectar". Tabla `intranet_esbirro_connections` (service_role, la
-  escribe cualquiera que vea el cliente). Secreto cifrado con `lib/secret-box.ts`
+  como Administración; las páginas no dibujan Topbar). **Siempre de un cliente**
+  (pedido 2026-12-18: "sí o sí por cliente", "elegir herramientas con sus logos,
+  empecemos con WordPress, que lo conecto por MCP, y MCP personalizado para
+  cualquier herramienta"): la pantalla arranca con el cliente (`?cliente=slug`,
+  sin nada el primero; no hay "todos"), después "Conectado en {cliente}" (una
+  tarjeta por conexión con su logo, estado, herramientas y los robots de los
+  esbirros que la usan como interruptores, `setConnectionEsbirros`), el catálogo
+  "Conectar una herramienta" y, plegado, lo que cada esbirro ya tiene (cerebro,
+  biblioteca, fuentes de la intranet). Una conexión la usan los esbirros que tiene
+  en `esbirros text[]` (al menos uno; WordPress propone Webo y Seoby).
+  Hace falta `docs/sql/2026-12-18-esbirros-conexiones-por-cliente.sql` (saca la
+  columna `esbirro`; sin eso la pantalla lo avisa: 42703). Tabla
+  `intranet_esbirro_connections` (service_role, la escribe cualquiera que vea el
+  cliente: `clientScope` de `access.ts`). Credencial cifrada con `lib/secret-box.ts`
   (AES-256-GCM; clave `ESBIRROS_SECRETS_KEY` o derivada de la service_role) y
-  nunca vuelve al navegador. URLs: solo https públicas (`safe-url.ts`, sin IPs
-  privadas ni redirecciones a otro host).
-  - **WordPress** (`wordpress.ts`): REST `wp-json` con usuario + contraseña de
-    aplicación, uno por esbirro y cliente. `wp_buscar`, `wp_leer` corren solos;
-    `wp_editar`, `wp_crear_borrador` (siempre borrador) piden aprobación.
-  - **MCP** (`mcp.ts`): cliente propio Streamable HTTP (initialize → tools/list /
-    tools/call, respuesta JSON o SSE), no el conector MCP de la API, para poder
-    frenar lo que escribe. "Probar" guarda la lista de herramientas en `info`; la
-    charla usa esa lista (sin abrir sesión por turno). Sin `readOnlyHint` = escribe
-    = aprobación. Nombres `mcp_<nombre>__<tool>`.
+  nunca vuelve al navegador. URLs: solo https públicas (`safe-url.ts`).
+  - Catálogo `CONNECTION_TOOLS` (`lib/esbirros-shared.ts`), logos en
+    `conexiones/tool-logo.tsx` (paths de simple-icons). Una herramienta nueva: sumarla
+    ahí, su logo y el valor en el check de `kind`.
+  - **Todas hablan MCP** (`mcp.ts`): cliente propio Streamable HTTP (initialize →
+    tools/list / tools/call, JSON o SSE), no el conector MCP de la API, para poder
+    frenar lo que escribe. Negocia la versión (`PROTOCOLS`, de la más nueva a la más
+    vieja: el MCP Adapter de WordPress acepta solo revisiones exactas). Auth: sin
+    nada, token (Bearer) o usuario + contraseña (Basic: con `username` guardado).
+    "Probar" guarda servidor y herramientas en `info`; la charla usa esa lista. Sin
+    `readOnlyHint` = escribe = aprobación. Nombres `wp_<nombre>__<tool>` (WordPress)
+    o `mcp_<nombre>__<tool>`.
+  - **WordPress**: plugin oficial MCP Adapter del sitio, con usuario + contraseña de
+    aplicación. Se carga la dirección del sitio y se arma el endpoint
+    (`wordpressMcpUrl`: `/wp-json/mcp/mcp-adapter-default-server`; si ya es un
+    endpoint, queda). La integración por REST (`wordpress.ts`, `wp_buscar`…) se sacó.
 - Aprobaciones (`actions.ts`, `intranet_esbirro_actions`): la tool que escribe no
   se ejecuta; queda `pendiente`, el chat muestra la tarjeta con Aprobar / Rechazar
   y `POST /api/esbirrillos/acciones` la corre (update condicionado a `pendiente`,
@@ -86,6 +101,9 @@ paths:
   Search Console", "Revisando su memoria"…, nunca el nombre de la tool), saludo
   armado por la interfaz con sus `DOES` como sugerencias, Memoria y Nueva charla en
   la cabecera. En `/admin/gastos`, la tarjeta Esbirrillos muestra el gasto del mes
-  (`byKind.esbirro`) y quién los usó.
+  **por robot** (pedido 2026-12-18): `intranet_agent_usage.esbirro`
+  (`docs/sql/2026-12-18-uso-por-esbirro.sql`; `recordUsage` lo manda como sexto
+  parámetro y, sin la columna, guarda sin él), agrupado en `byEsbirro` del mes
+  (`""` = pedidos de antes, "sin identificar"), y quién los usó.
 - Pendiente: cerebro por cliente; GA4 / GTM y Social Listening no tienen tools en
   el agente todavía, así que los esbirros tampoco.
