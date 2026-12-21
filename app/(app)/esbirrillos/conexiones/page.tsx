@@ -41,6 +41,7 @@ export default async function ConexionesPage({ searchParams }: { searchParams: P
       clients={clients.map(({ id, slug, name, initials, logoUrl }) => ({ id, slug, name, initials, logoUrl }))}
       client={{ id: client.id, slug: client.slug, name: client.name, initials: client.initials, logoUrl: client.logoUrl }}
       connections={connections ?? []}
+      isAdmin={session.profile?.role === "admin"}
       missingTable={connections === null}
       brains={Object.fromEntries(brains)}
     />

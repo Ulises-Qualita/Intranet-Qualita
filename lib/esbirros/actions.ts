@@ -23,7 +23,22 @@ type Row = {
 
 const COLUMNS = "id, thread_id, connection_id, esbirro, client_id, tool, input, summary, status, result, created_at";
 
-const toAction = (r: Row): EsbirroAction => ({ id: r.id, tool: r.tool, summary: r.summary, status: r.status, result: r.result, createdAt: r.created_at });
+// Lo que se manda, sin el dato interno de a qué herramienta va.
+export function actionInput(row: Pick<Row, "input">): Record<string, unknown> {
+  const input: Row["input"] = { ...row.input };
+  delete input.__target;
+  return input;
+}
+
+const toAction = (r: Row): EsbirroAction => ({
+  id: r.id,
+  tool: r.tool,
+  summary: r.summary,
+  input: actionInput(r),
+  status: r.status,
+  result: r.result,
+  createdAt: r.created_at,
+});
 
 export async function createAction(a: {
   threadId: string | null;
@@ -95,19 +110,18 @@ export async function decideAction(row: Row, approve: boolean, userId: string): 
     .maybeSingle<Row>();
   if (!claimed) throw new Error("Esta acción ya se resolvió.");
 
-  const { __target, ...input } = row.input ?? {};
   let status: ActionStatus = "hecha";
   let result: string;
   try {
     if (!row.connection_id) throw new Error("La conexión ya no existe.");
-    result = await runConnectionTool(row.connection_id, __target ?? row.tool, input);
+    result = await runConnectionTool(row.connection_id, row.input?.__target ?? row.tool, actionInput(row));
   } catch (e) {
     status = "fallida";
     result = e instanceof Error ? e.message : "No se pudo ejecutar.";
   }
   const { data } = await db
     .from(TABLE)
-    .update({ status, result: result.slice(0, 4000) })
+    .update({ status, result: result.length > 4000 ? `${result.slice(0, 4000)}\n[Resultado cortado: no está completo]` : result })
     .eq("id", row.id)
     .select(COLUMNS)
     .single<Row>();

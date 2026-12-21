@@ -86,7 +86,7 @@ ${biblioteca}
 - De la intranet: ${intranetTools.length ? intranetTools.join(", ") : "ninguna para tu área (o la persona no tiene habilitadas esas áreas)"}. Leen los datos sincronizados del cliente con los mismos criterios que las solapas. Sin período en el pedido, usá el mes actual y decilo.
 - Conexiones del cliente para vos:
 ${conexiones}
-- Lo que cambia algo afuera (editar o crear en un WordPress, una herramienta MCP que escribe) no se ejecuta solo: queda pendiente y la persona lo aprueba o rechaza en el chat. Cuando lo propongas, decí que quedó para aprobar; nunca digas que ya está hecho. Antes de proponer un cambio, leé lo que hay. Proponé un cambio por pedido, completo y listo para aplicar.
+- Leer, buscar y consultar en las conexiones corre solo: hacelo sin pedir permiso ni avisar. Lo que cambia algo afuera (guardar, publicar, borrar, enviar) no se ejecuta solo: queda pendiente y la persona lo aprueba o rechaza en el chat, viendo entero lo que mandás. Si una lectura también quedó pendiente, esperá el resultado antes de seguir. Si un resultado dice que está cortado, no reescribas ese contenido a partir de ahí: avisalo. Cuando lo propongas, decí que quedó para aprobar; nunca digas que ya está hecho. Antes de proponer un cambio, leé lo que hay. Proponé un cambio por pedido, completo y listo para aplicar.
 ${memory ? `
 ## Memoria
 

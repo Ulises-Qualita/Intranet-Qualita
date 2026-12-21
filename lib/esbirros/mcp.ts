@@ -14,7 +14,7 @@ export type McpAuth = { url: string; token: string | null; username?: string | n
 export type McpTool = {
   name: string;
   description: string;
-  readOnly: boolean;
+  readOnly: boolean | null;
   inputSchema: Record<string, unknown>;
 };
 
@@ -152,7 +152,8 @@ export async function checkMcp(auth: McpAuth): Promise<{ account: string | null;
       tools.push({
         name: t.name,
         description: (t.description ?? "").slice(0, 1000),
-        readOnly: t.annotations?.readOnlyHint === true,
+        // null = el servidor no lo declara.
+        readOnly: typeof t.annotations?.readOnlyHint === "boolean" ? t.annotations.readOnlyHint : null,
         inputSchema: t.inputSchema?.type === "object" ? t.inputSchema : { type: "object", properties: {} },
       });
     }

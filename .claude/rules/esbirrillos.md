@@ -77,26 +77,37 @@ paths:
     frenar lo que escribe. Negocia la versión (`PROTOCOLS`, de la más nueva a la más
     vieja: el MCP Adapter de WordPress acepta solo revisiones exactas). Auth: sin
     nada, token (Bearer) o usuario + contraseña (Basic: con `username` guardado).
-    "Probar" guarda servidor y herramientas en `info`; la charla usa esa lista. Sin
-    `readOnlyHint` = escribe = aprobación. Nombres `wp_<nombre>__<tool>` (WordPress)
+    "Probar" guarda servidor y herramientas en `info`; la charla usa esa lista. **Leer corre
+    solo; guardar, publicar o borrar se aprueba** (pedido 2026-12-21: "que sea
+    amigable, que no pida permiso para todo"; `lib/esbirros/review.ts`). Decide, en
+    orden: la regla de un admin (`info.rules`, `setToolRule`), el `readOnlyHint` del
+    servidor y, si no declara nada, el nombre (`looksReadOnly`: get, list, search…
+    sin ningún verbo que escriba). Ante la duda, pide. "Corre sola" se pierde si
+    cambia la URL o la herramienta (`keepRules`). `execute-ability` de WordPress lee
+    y escribe: en cada uso se le pregunta al sitio (`get-ability-info`) si esa
+    acción solo lee (`abilityReadsOnly`). Nombres `wp_<nombre>__<tool>` (WordPress)
     o `mcp_<nombre>__<tool>`.
   - **WordPress**: plugin oficial MCP Adapter del sitio, con usuario + contraseña de
     aplicación. Se carga la dirección del sitio y se arma el endpoint
     (`wordpressMcpUrl`: `/wp-json/mcp/mcp-adapter-default-server`; si ya es un
     endpoint, queda). La integración por REST (`wordpress.ts`, `wp_buscar`…) se sacó.
-- Aprobaciones (`actions.ts`, `intranet_esbirro_actions`): la tool que escribe no
+- Aprobaciones (`actions.ts`, `intranet_esbirro_actions`): la tool que pide aprobación no
   se ejecuta; queda `pendiente`, el chat muestra la tarjeta con Aprobar / Rechazar
   y `POST /api/esbirrillos/acciones` la corre (update condicionado a `pendiente`,
   así no corre dos veces) con la conexión guardada. Lo que pasó se guarda en la
   charla como turno del usuario para el próximo pedido. La puede decidir
-  cualquiera del equipo que vea el cliente.
+  cualquiera del equipo que vea el cliente. La tarjeta muestra **todo** lo que se
+  manda (`reviewFields` en `lib/esbirros/review.ts`; el HTML como texto, con "Ver
+  código"): nunca cortarlo. No muestra cómo estaba antes.
 - Cartel "en desarrollo" (pedido 2026-12-18: "en el administrador poneme un turn
   on/off"): función `esbirrosWip` de `lib/features.ts`, interruptor en
   Administración → Usuarios y accesos → Funciones en prueba (solo rol admin;
   sin guardar = apagado). Prendido, `esbirrillos/layout.tsx` tapa las dos solapas
   (velo `.esb-wip` sobre `.esb-wip-under`, atenuado e `inert`) y `esbirroScope`
   devuelve null: chat, memoria, aprobaciones y conexiones nuevas no atienden
-  (`PAUSED`, 503 en el chat y las aprobaciones).
+  (`PAUSED`, 503 en el chat y las aprobaciones). **No alcanza a los admins**
+  (2026-12-21): los usan normalmente para probarlos. Layout y rutas preguntan a
+  `esbirrosPaused()` (`access.ts`), nunca a `featureEnabled` directo.
 - UI: carrusel y ficha como antes. En el chat: respuesta con `RichText`, qué está haciendo ("Consultando
   Search Console", "Revisando su memoria"…, nunca el nombre de la tool), saludo
   armado por la interfaz con sus `DOES` como sugerencias, Memoria y Nueva charla en

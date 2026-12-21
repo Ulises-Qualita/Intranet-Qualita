@@ -80,7 +80,7 @@ export async function buildEsbirro({ session, esbirro: key, client }: { session:
     const tool = conn.tools.find((t) => t.definition.name === call.name);
     if (!tool) return { content: JSON.stringify({ error: `La herramienta "${call.name}" no está disponible.` }), isError: true };
 
-    if (tool.write) {
+    if (await tool.needsApproval(input)) {
       const action = await createAction({
         threadId: ctx.threadId,
         connectionId: tool.connectionId,
@@ -98,7 +98,7 @@ export async function buildEsbirro({ session, esbirro: key, client }: { session:
         content: JSON.stringify({
           estado: "pendiente_de_aprobacion",
           resumen: action.summary,
-          aviso: "No se aplicó: la persona lo ve en el chat y lo aprueba o rechaza. No digas que está hecho.",
+          aviso: "No se ejecutó: la persona lo revisa entero en el chat y lo aprueba o rechaza. No digas que está hecho. Si lo aprueba, el resultado te llega en el próximo mensaje.",
         }),
       };
     }

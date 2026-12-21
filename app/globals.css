@@ -4376,6 +4376,14 @@ body {
   .esb-action.rechazada, .esb-action.hecha { border-left-color: var(--line-strong); }
   .esb-action p { margin-top: 6px; font-size: 14px; line-height: 1.5; color: var(--ink); overflow-wrap: anywhere; }
   .esb-action-result { display: block; margin-top: 6px; font-size: 12.5px; color: var(--muted); overflow-wrap: anywhere; }
+  /* Lo que se va a mandar, entero (nunca cortado): los valores largos scrollean. */
+  .esb-review { display: flex; flex-direction: column; gap: 10px; margin-top: 10px; }
+  .esb-review dt { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 12px; font-weight: 600; color: var(--muted); overflow-wrap: anywhere; }
+  .esb-review dt button { flex-shrink: 0; padding: 2px 8px; border: 1px solid var(--line-strong); border-radius: 7px; background: none; font-size: 11.5px; font-weight: 600; color: var(--ink); cursor: pointer; }
+  .esb-review dd { max-height: 320px; margin: 4px 0 0; padding: 9px 11px; overflow: auto; border-radius: 10px; background: var(--bg); font-size: 13.5px; line-height: 1.55; color: var(--ink); white-space: pre-wrap; overflow-wrap: anywhere; }
+  .esb-review dd.code { font-family: ui-monospace, monospace; font-size: 12px; }
+  .esb-review-more { margin-top: 8px; font-size: 12.5px; color: var(--muted); }
+  .esb-review-more summary { cursor: pointer; font-weight: 600; }
   .esb-action-acts { display: flex; gap: 8px; margin-top: 12px; }
   .esb-mem { max-width: 640px; }
   .esb-mem > p { font-size: 13.5px; color: var(--muted); margin-bottom: 14px; }
@@ -4472,9 +4480,13 @@ body {
   .esb-conn-tools summary::-webkit-details-marker, .esb-conn-bases > summary::-webkit-details-marker { display: none; }
   .esb-conn-tools summary svg, .esb-conn-bases > summary svg { transition: transform .15s; }
   .esb-conn-tools[open] summary svg, .esb-conn-bases[open] > summary svg { transform: rotate(90deg); }
-  .esb-conn-tools ul { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
-  .esb-conn-tools li { padding: 3px 9px; border-radius: 8px; background: var(--bg); font-family: ui-monospace, monospace; font-size: 11.5px; color: var(--ink); }
-  .esb-conn-tools li.writes { background: rgba(254, 111, 97, .12); color: var(--coral); }
+  .esb-perm { display: flex; flex-direction: column; margin-top: 8px; }
+  .esb-perm li { display: flex; align-items: center; gap: 10px 14px; flex-wrap: wrap; padding: 10px 0; border-top: 1px solid var(--line); }
+  .esb-perm li > div { flex: 1; min-width: 200px; display: flex; flex-direction: column; gap: 3px; }
+  .esb-perm code { font-size: 12px; color: var(--ink); overflow-wrap: anywhere; }
+  .esb-perm small { font-size: 12px; line-height: 1.45; color: var(--muted); overflow-wrap: anywhere; }
+  .esb-perm-state { padding: 3px 9px; border-radius: 8px; background: var(--bg); font-size: 11.5px; font-weight: 600; color: var(--ok); }
+  .esb-perm-state.asks { background: rgba(254, 111, 97, .12); color: var(--coral); }
 
   .esb-conn-bases > summary { font-size: 13.5px; }
   .esb-base-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 12px; margin-top: 4px; }

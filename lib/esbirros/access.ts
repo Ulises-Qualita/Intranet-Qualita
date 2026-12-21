@@ -23,8 +23,12 @@ export async function visibleClient(clientId: unknown): Promise<Client | null> {
 
 // Con el cartel "en desarrollo" prendido (Administración → Funciones en prueba)
 // los esbirros no atienden: ni chat, ni memoria, ni aprobaciones, ni conexiones nuevas.
-export const esbirrosPaused = () => featureEnabled("esbirrosWip");
-export const PAUSED = "Los esbirrillos están en desarrollo: un administrador los tiene pausados.";
+// Los administradores no quedan pausados: los prueban mientras el resto ve el cartel.
+export async function esbirrosPaused() {
+  const [wip, session] = await Promise.all([featureEnabled("esbirrosWip"), esbirroSession()]);
+  return wip && session?.profile?.role !== "admin";
+}
+export const PAUSED = "Los esbirrillos están en desarrollo: por ahora solo los pueden usar los administradores.";
 
 // Sesión + cliente válidos, o null (también con los esbirros pausados). Para las
 // conexiones, que son del cliente y no de un esbirro.

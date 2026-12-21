@@ -2,8 +2,9 @@
 
 import { revalidatePath } from "next/cache";
 import { connectionTool, isConnectionAuth, isConnectionKind, wordpressMcpUrl } from "@/lib/esbirros-shared";
-import { clientScope, isEsbirro } from "@/lib/esbirros/access";
+import { clientScope, esbirroSession, isEsbirro } from "@/lib/esbirros/access";
 import { checkConnection, getConnectionRow, sealSecret, type ConnectionRow } from "@/lib/esbirros/connections";
+import { isExecutor } from "@/lib/esbirros/review";
 import { safeUrl } from "@/lib/esbirros/safe-url";
 import { createAdminClient, isMissingTable } from "@/lib/supabase/server";
 
@@ -107,6 +108,24 @@ export async function setConnectionEsbirros(id: string, list: string[]): Promise
   const esbirros = cleanEsbirros(list);
   if (!esbirros.length) return no("La tiene que usar al menos un esbirro: si no, borrala.");
   const { error } = await createAdminClient().from(TABLE).update({ esbirros, updated_at: new Date().toISOString() }).eq("id", row.id);
+  if (error) return no("No se pudo guardar.");
+  revalidatePath("/esbirrillos/conexiones");
+  return { ok: true, error: null };
+}
+
+// Qué herramientas corren sin pedir aprobación. Solo un admin: es lo que decide
+// qué puede hacer un esbirro afuera sin que nadie lo revise.
+export async function setToolRule(id: string, name: string, alone: boolean): Promise<{ ok: boolean; error: string | null }> {
+  const session = await esbirroSession();
+  if (session?.profile?.role !== "admin") return no("Solo un administrador puede cambiar qué corre sin aprobación.");
+  const row = await ownRow(id);
+  if (!row) return no("No se encontró la conexión.");
+  if (!row.info?.tools?.some((t) => t.name === name)) return no("No se encontró esa herramienta: probá la conexión de nuevo.");
+  if (isExecutor(name)) return no("Esa herramienta lee y escribe: se decide en cada uso.");
+  const { error } = await createAdminClient()
+    .from(TABLE)
+    .update({ info: { ...row.info, rules: { ...row.info.rules, [name]: alone === true } }, updated_at: new Date().toISOString() })
+    .eq("id", row.id);
   if (error) return no("No se pudo guardar.");
   revalidatePath("/esbirrillos/conexiones");
   return { ok: true, error: null };

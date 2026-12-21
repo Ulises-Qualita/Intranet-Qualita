@@ -21,12 +21,15 @@ export async function POST(request: NextRequest) {
   try {
     const action = await decideAction(row, body?.approve === true, scope.session.user.id);
     if (row.thread_id) {
+      // Para que el esbirro sepa en el próximo turno qué había propuesto.
+      const args = JSON.stringify(action.input);
+      const what = `${action.summary}${args === "{}" ? "" : ` ${args.length > 300 ? `${args.slice(0, 300)}…` : args}`}`;
       const note =
         action.status === "rechazada"
-          ? `[Rechacé el cambio: ${action.summary}]`
+          ? `[Rechacé el cambio: ${what}]`
           : action.status === "hecha"
-            ? `[Aprobé el cambio y se aplicó: ${action.summary}. Resultado: ${action.result ?? "ok"}]`
-            : `[Aprobé el cambio pero falló: ${action.summary}. Error: ${action.result ?? "sin detalle"}]`;
+            ? `[Aprobé el cambio y se aplicó: ${what}. Resultado: ${action.result ?? "ok"}]`
+            : `[Aprobé el cambio pero falló: ${what}. Error: ${action.result ?? "sin detalle"}]`;
       // Con la sesión: si la charla es de otra persona, la RLS no deja y no pasa nada.
       await saveMessage(row.thread_id, "user", note).catch(() => null);
     }

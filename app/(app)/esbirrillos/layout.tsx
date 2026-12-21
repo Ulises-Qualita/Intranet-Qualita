@@ -1,6 +1,6 @@
 import { Icon } from "@/components/icons";
 import { Topbar } from "@/components/topbar";
-import { featureEnabled } from "@/lib/features";
+import { esbirrosPaused } from "@/lib/esbirros/access";
 import { EsbTabs } from "./esb-tabs";
 
 // Esbirrillos en dos solapas (pedido 2026-12-18): los esbirros (chat) y sus
@@ -10,8 +10,9 @@ import { EsbTabs } from "./esb-tabs";
 // Cartel "en desarrollo": lo prende un admin en Administración → Funciones en
 // prueba (`esbirrosWip`). Tapa las dos solapas: el contenido queda atenuado e
 // `inert`, y las rutas de /api/esbirrillos tampoco atienden (lib/esbirros/access.ts).
+// A los administradores no se les muestra: los usan para probarlos.
 export default async function EsbirrillosLayout({ children }: { children: React.ReactNode }) {
-  const wip = await featureEnabled("esbirrosWip");
+  const wip = await esbirrosPaused();
   return (
     <div className="client-shell">
       <div className="client-head">

@@ -152,7 +152,9 @@ export type EsbirroConnection = {
   username: string | null;
   hasSecret: boolean;
   // Herramientas que ofrece y nombre del servidor, de la última prueba.
-  tools: { name: string; readOnly: boolean }[];
+  // readOnly: corre sola (solo lee). executor: lee y escribe según lo que se le
+  // pida; se decide en cada uso (lib/esbirros/review.ts).
+  tools: { name: string; description: string; readOnly: boolean; executor: boolean }[];
   account: string | null;
   checkedAt: string | null;
   checkError: string | null;
@@ -164,6 +166,8 @@ export type EsbirroAction = {
   id: string;
   tool: string;
   summary: string;
+  // Lo que se va a mandar, entero: es lo que revisa quien aprueba.
+  input: Record<string, unknown>;
   status: ActionStatus;
   result: string | null;
   createdAt: string;

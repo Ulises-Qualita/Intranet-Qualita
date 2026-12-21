@@ -21,7 +21,7 @@ import {
   type EsbirroConnection,
 } from "@/lib/esbirros-shared";
 import { Robot, tint } from "../robot";
-import { deleteConnection, saveConnection, setConnectionEsbirros, testConnection } from "./actions";
+import { deleteConnection, saveConnection, setConnectionEsbirros, setToolRule, testConnection } from "./actions";
 import { ToolLogo } from "./tool-logo";
 
 type Brain = { skill: string | null; library: number };
@@ -36,12 +36,14 @@ export function ConnectionsView({
   clients,
   client,
   connections,
+  isAdmin,
   missingTable,
   brains,
 }: {
   clients: ConnClient[];
   client: ConnClient;
   connections: EsbirroConnection[];
+  isAdmin: boolean;
   missingTable: boolean;
   brains: Record<string, Brain>;
 }) {
@@ -60,8 +62,8 @@ export function ConnectionsView({
           onPick={(slug) => startSwitch(() => router.push(`${pathname}?cliente=${encodeURIComponent(slug)}`))}
         />
         <p>
-          Cada conexión es de un cliente y la usan los esbirros que marques. Lo que solo lee corre solo; lo que cambia algo afuera siempre se aprueba en el
-          chat.
+          Cada conexión es de un cliente y la usan los esbirros que marques. Leer y consultar corre solo; guardar,
+          publicar o borrar se aprueba en el chat.
         </p>
       </div>
 
@@ -74,7 +76,7 @@ export function ConnectionsView({
         {connections.length ? (
           <ul className="esb-conn-list">
             {connections.map((c) => (
-              <ConnectionCard key={c.id} connection={c} onEdit={() => setEditing({ kind: c.kind, connection: c })} />
+              <ConnectionCard key={c.id} connection={c} isAdmin={isAdmin} onEdit={() => setEditing({ kind: c.kind, connection: c })} />
             ))}
           </ul>
         ) : (
@@ -305,7 +307,7 @@ function ClientSwitcher({
 
 // ---------- Una conexión del cliente ----------
 
-function ConnectionCard({ connection: c, onEdit }: { connection: EsbirroConnection; onEdit: () => void }) {
+function ConnectionCard({ connection: c, isAdmin, onEdit }: { connection: EsbirroConnection; isAdmin: boolean; onEdit: () => void }) {
   const router = useRouter();
   const [pending, start] = useTransition();
   const [deleting, setDeleting] = useState(false);
@@ -313,7 +315,7 @@ function ConnectionCard({ connection: c, onEdit }: { connection: EsbirroConnecti
   // Se marca al toque; si no se pudo guardar, vuelve solo a lo de la base.
   const [using, setUsing] = useOptimistic(c.esbirros);
   const tool = connectionTool(c.kind);
-  const writes = c.tools.filter((t) => !t.readOnly).length;
+  const writes = c.tools.filter((t) => !t.readOnly && !t.executor).length;
   const state = !c.checkedAt ? "idle" : c.checkError ? "down" : "up";
 
   function toggle(key: string) {
@@ -384,13 +386,7 @@ function ConnectionCard({ connection: c, onEdit }: { connection: EsbirroConnecti
             <Icon name="chevron" size={13} />
             Ver herramientas
           </summary>
-          <ul>
-            {c.tools.map((t) => (
-              <li key={t.name} className={t.readOnly ? undefined : "writes"} title={t.readOnly ? "Solo lee: corre sola" : "Escribe: se aprueba en el chat"}>
-                {t.name}
-              </li>
-            ))}
-          </ul>
+          <ToolPermissions connection={c} isAdmin={isAdmin} />
         </details>
       )}
 
@@ -411,6 +407,64 @@ function ConnectionCard({ connection: c, onEdit }: { connection: EsbirroConnecti
         </ConfirmDialog>
       )}
     </li>
+  );
+}
+
+// Qué corre solo y qué pide aprobación. Lo cambia un admin; el resto lo ve.
+function ToolPermissions({ connection: c, isAdmin }: { connection: EsbirroConnection; isAdmin: boolean }) {
+  const router = useRouter();
+  const [pending, start] = useTransition();
+  const [error, setError] = useState<string | null>(null);
+  const [confirming, setConfirming] = useState<string | null>(null);
+
+  function ask(name: string) {
+    setError(null);
+    start(async () => {
+      const r = await setToolRule(c.id, name, false);
+      if (!r.ok) setError(r.error);
+      router.refresh();
+    });
+  }
+
+  return (
+    <>
+      <ul className="esb-perm">
+        {c.tools.map((t) => (
+          <li key={t.name}>
+            <div>
+              <code>{t.name}</code>
+              {t.description && <small>{t.description}</small>}
+            </div>
+            <span className={`esb-perm-state${t.readOnly ? "" : " asks"}`}>
+              {t.executor ? "Pide aprobación si cambia algo" : t.readOnly ? "Corre sola" : "Pide aprobación"}
+            </span>
+            {isAdmin && !t.executor && (
+              <ActionButton icon={t.readOnly ? "shield" : "check"} disabled={pending} onClick={() => (t.readOnly ? ask(t.name) : setConfirming(t.name))}>
+                {t.readOnly ? "Pedir aprobación" : "Dejar que corra sola"}
+              </ActionButton>
+            )}
+          </li>
+        ))}
+      </ul>
+      {error && <p className="form-error">{error}</p>}
+      {confirming && (
+        <ConfirmDialog
+          title="Correr sin aprobación"
+          confirmLabel="Dejar que corra sola"
+          pendingLabel="Guardando"
+          icon="shield"
+          danger={false}
+          onClose={() => setConfirming(null)}
+          onConfirm={async () => {
+            const r = await setToolRule(c.id, confirming, true);
+            if (r.ok) router.refresh();
+            return r;
+          }}
+        >
+          Los esbirros van a poder usar <b>{confirming}</b> sin que nadie lo revise. Hacelo solo si estás seguro de que no cambia nada afuera.
+        </ConfirmDialog>
+      )}
+    </>
   );
 }
 
@@ -612,8 +666,8 @@ function ConnectionDialog({
           </div>
 
           <p className="esb-conn-help">
-            La credencial se guarda cifrada y no vuelve a mostrarse. Las herramientas del servidor que no están marcadas como de solo lectura piden aprobación en el
-            chat antes de correr.
+            La credencial se guarda cifrada y no vuelve a mostrarse. Los esbirros leen y consultan sin pedir permiso; lo que guarda,
+            publica o borra se aprueba en el chat.
           </p>
         </div>
 

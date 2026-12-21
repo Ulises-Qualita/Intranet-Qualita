@@ -22,7 +22,7 @@ export const FEATURES = [
     key: "esbirrosWip",
     label: "Cartel \"en desarrollo\" en Esbirrillos",
     detail:
-      "Prendido, Esbirrillos muestra el cartel de que todavía se está trabajando y los esbirros quedan atenuados y sin uso (también sus conexiones). Apagado, se usan normalmente.",
+      "Prendido, solo los administradores pueden usar Esbirrillos (chat y conexiones); el resto del equipo ve el cartel de que todavía se está trabajando. Apagado, los usa todo el equipo.",
   },
 ] as const;
 

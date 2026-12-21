@@ -8,6 +8,7 @@ import { ClientAvatar } from "@/components/client-avatar";
 import { Icon } from "@/components/icons";
 import { Busy, Loading } from "@/components/loader";
 import { INTRANET_SOURCES, type EsbirroAction, type EsbirroEvent, type EsbirroMessage, type MemoryFile } from "@/lib/esbirros-shared";
+import { htmlToText, reviewFields, type ReviewField } from "@/lib/esbirros/review";
 import { ESBIRROS, type Esbirro } from "./esbirros";
 import { Robot, tint } from "./robot";
 
@@ -602,6 +603,27 @@ function Room({
   );
 }
 
+// Un campo de lo que se va a mandar, entero. El HTML se lee como texto y se puede
+// ver el código, que es lo que sale.
+function ReviewValue({ field }: { field: ReviewField }) {
+  const [code, setCode] = useState(false);
+  return (
+    <div className="esb-review-field">
+      <dt>
+        {field.label}
+        {field.html && (
+          <button type="button" aria-pressed={code} onClick={() => setCode(!code)}>
+            {code ? "Ver texto" : "Ver código"}
+          </button>
+        )}
+      </dt>
+      <dd className={`q-scroll${code ? " code" : ""}`} tabIndex={0}>
+        {field.html && !code ? htmlToText(field.value) || "(sin texto: mirá el código)" : field.value}
+      </dd>
+    </div>
+  );
+}
+
 // Un cambio que el esbirro quiere hacer afuera: no pasa nada hasta que alguien lo aprueba.
 function ActionCard({ action, esb, onDecided }: { action: EsbirroAction; esb: Esbirro; onDecided: (a: EsbirroAction) => void }) {
   const [pending, setPending] = useState<"si" | "no" | null>(null);
@@ -627,6 +649,14 @@ function ActionCard({ action, esb, onDecided }: { action: EsbirroAction; esb: Es
   }
 
   const label = { pendiente: "Para aprobar", hecha: "Aplicado", rechazada: "Rechazado", fallida: "Falló" }[action.status];
+  const fields = reviewFields(action.input);
+  const review = (
+    <dl className="esb-review">
+      {fields.map((f, i) => (
+        <ReviewValue key={i} field={f} />
+      ))}
+    </dl>
+  );
   return (
     <div className={`esb-action ${action.status}`} style={{ "--esb-c": esb.color } as CSSProperties}>
       <div className="esb-action-head">
@@ -634,6 +664,15 @@ function ActionCard({ action, esb, onDecided }: { action: EsbirroAction; esb: Es
         <b>{label}</b>
       </div>
       <p>{action.summary}</p>
+      {fields.length > 0 &&
+        (action.status === "pendiente" ? (
+          review
+        ) : (
+          <details className="esb-review-more">
+            <summary>Ver lo que se {action.status === "rechazada" ? "propuso" : "mandó"}</summary>
+            {review}
+          </details>
+        ))}
       {action.status !== "pendiente" && action.result && action.status !== "rechazada" && <small className="esb-action-result">{action.result.slice(0, 400)}</small>}
       {error && <small className="form-error">{error}</small>}
       {action.status === "pendiente" && (
