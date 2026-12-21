@@ -191,6 +191,7 @@ export async function getOdooOpportunities(session: OdooSession): Promise<CrmLea
     owner: r.user_id ? r.user_id[1] : null,
     // El importe real de la venta es el ticket; el ingreso esperado queda de respaldo.
     amount: parseAmount(propertyOf(r.lead_properties, TICKET_PROPERTY)) ?? parseAmount(r.expected_revenue),
+    hasTicket: parseAmount(propertyOf(r.lead_properties, TICKET_PROPERTY)) !== null,
     ad: textOf(propertyOf(r.lead_properties, AD_PROPERTY)),
     tags: (r.tag_ids ?? []).map((id) => tagName.get(id)).filter((t): t is string => !!t),
     temperature: temperatureOf(r.priority, r.probability),

@@ -117,7 +117,7 @@ export default async function ConectarCrmPage({ params }: { params: Promise<{ id
                   clientId={client.id}
                   stages={secrets.stage_order}
                   selected={secrets.won_stages ?? []}
-                  amountLabel={secrets.provider === "kommo" ? "Presupuesto" : undefined}
+                  amountLabel={secrets.provider === "kommo" ? "Presupuesto" : "Ticket"}
                   byAmount={!!secrets.won_by_amount}
                 />
               </>

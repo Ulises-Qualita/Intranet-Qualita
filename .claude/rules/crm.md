@@ -317,6 +317,14 @@ paths:
   eventos `sale_field_changed`); si eso falla, la creación. Amarante (pedido del
   usuario, 2026-12-03): ganadas = "Logrado con éxito" + todo lead con Presupuesto,
   porque solo lo cargan con la venta confirmada.
+  **En Odoo** (2026-12-21, pedido para Disegno Milano: "todos los leads que tengan el
+  campo Ticket deben contar como ventas", aunque los dejen en una etapa no ganada)
+  cuenta solo la propiedad "Ticket" (`hasTicket`; el ingreso esperado no, y un "0"
+  tampoco); las archivadas siguen como perdidas. Odoo no registra cuándo se carga el
+  ticket: `ticketSaleDate` (crm-shared.ts) usa la fecha más vieja entre la entrada a
+  una etapa ganada y la ya guardada en `won_at`; sin ninguna, el día en que el sync
+  lo vio por primera vez o, si ya lo tenía, la creación. Así una venta contada no
+  cambia de mes cuando después la mueven de etapa. `won_overrides` sigue ganando.
 - Ventas solo de leads nuevos: `sales_since` en los secrets del CRM (YYYY-MM-DD,
   hora argentina; sin pantalla, se carga en la base). En `syncCrmClient`, después
   de que las ventas se salvan de las exclusiones, un lead ganado creado antes de

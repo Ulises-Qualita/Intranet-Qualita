@@ -5,7 +5,7 @@
 // Cada cliente puede usar un CRM distinto; el proveedor sale de los secrets.
 import { randomUUID } from "node:crypto";
 import { after } from "next/server";
-import { crmExclusions, crmStatusOf, type CrmLead, type CrmProvider } from "./crm-shared";
+import { crmExclusions, crmStatusOf, ticketSaleDate, wonByAmount, type CrmLead, type CrmProvider } from "./crm-shared";
 import { todayISO } from "./format";
 import { leadAdsFromSubmissions } from "./form-submissions";
 import { getFormSubmissions, getMetaAdsets } from "./form-submissions-db";
@@ -39,8 +39,8 @@ export type CrmSecrets = {
   // oportunidad como ganada.
   won_stages?: string[];
   // Además de las etapas ganadas, cuenta como venta todo lead abierto con monto
-  // (en Kommo, el Presupuesto nativo). Amarante solo lo carga con la venta
-  // confirmada. Si no pasó antes a una etapa ganada, la venta cuenta el día en
+  // (en Kommo, el Presupuesto nativo; en Odoo, el campo "Ticket"). Amarante y
+  // Disegno Milano solo lo cargan con la venta confirmada. Si no pasó antes a una etapa ganada, la venta cuenta el día en
   // que se cargó el monto. Sin efecto con sales_off o con planilla.
   won_by_amount?: boolean;
   // Los montos del CRM (Presupuesto / ticket) son en dólares: las vistas los
@@ -318,6 +318,9 @@ export function salesOutsideCrm(secrets: Pick<CrmSecrets, "sales_off" | "sales_s
   return !!secrets?.sales_off && !secrets.sales_sheet;
 }
 
+// Un lead como quedó en el sync anterior (monto y fecha, solo para ticketSaleDate).
+type StoredLead = { id: string; external_id: string | null; amount: number | null; won_at: string | null };
+
 export type CrmSyncResult ={ clientId: string; ok: boolean; leads: number; error?: string };
 
 export async function syncCrmClient(clientId: string): Promise<CrmSyncResult> {
@@ -350,9 +353,14 @@ export async function syncCrmClient(clientId: string): Promise<CrmSyncResult> {
       if (sale.confirmed_on < total.on) total.on = sale.confirmed_on;
       sold.set(sale.lead_external_id, total);
     }
+    // En Odoo la fecha de carga del ticket no existe: se deduce de lo ya guardado.
+    const ticketDates = !!secrets.won_by_amount && secrets.provider === "odoo";
+    const now = new Date().toISOString();
+    const stored = new Map<string | null, StoredLead>();
     const wonAt = (l: CrmLead) => {
       if (statuses.get(l.externalId) !== "won") return null;
       const fixed = secrets.won_overrides?.[l.externalId];
+      if (!sales && !fixed && ticketDates) return ticketSaleDate(l, stored.get(l.externalId), now, soldByAmount.has(l.externalId));
       if (!sales && !fixed) return l.wonAt ?? amountWonAt.get(l.externalId) ?? null;
       const on = sales ? sold.get(l.externalId)?.on : fixed;
       // Mediodía de Argentina: el día no se corre al pasarlo a UTC y volver.
@@ -366,9 +374,13 @@ export async function syncCrmClient(clientId: string): Promise<CrmSyncResult> {
     if (salesOff) for (const [id, status] of statuses) if (status === "won") statuses.set(id, "open");
     // Venta por monto cargado (won_by_amount), con la fecha de carga del monto.
     const amountWonAt = new Map<string, string>();
+    const soldByAmount = new Set<string>();
     if (secrets.won_by_amount && !sales && !salesOff) {
-      const byAmount = leads.filter((l) => l.amount && statuses.get(l.externalId) === "open");
-      for (const l of byAmount) statuses.set(l.externalId, "won");
+      const byAmount = leads.filter((l) => wonByAmount(l, statuses.get(l.externalId)));
+      for (const l of byAmount) {
+        statuses.set(l.externalId, "won");
+        soldByAmount.add(l.externalId);
+      }
       if (secrets.provider === "kommo" && secrets.kommo && byAmount.length) {
         // Si falla, la venta queda con la fecha de creación (saleDay en lib/data.ts).
         const dates = await readKommoAmountDates(secrets.kommo, byAmount.map((l) => l.externalId)).catch((e) => {
@@ -395,21 +407,22 @@ export async function syncCrmClient(clientId: string): Promise<CrmSyncResult> {
     // Se conserva el id de los leads que ya estaban (el CRM manda external_id).
     // PostgREST corta en 1000 filas sin avisar: se lee de a páginas, porque un lead
     // que quede afuera se tomaría como nuevo y chocaría con el que ya existe.
-    const existing: { id: string; external_id: string | null }[] = [];
+    const existing: StoredLead[] = [];
     for (let from = 0; ; from += PAGE_SIZE) {
       const { data, error: readError } = await db
         .from("intranet_leads")
-        .select("id, external_id")
+        .select(ticketDates ? "id, external_id, amount, won_at" : "id, external_id")
         .eq("client_id", clientId)
         .order("id")
         .range(from, from + PAGE_SIZE - 1)
-        .returns<{ id: string; external_id: string | null }[]>();
+        .returns<StoredLead[]>();
       if (readError) throw readError;
       existing.push(...(data ?? []));
       if ((data?.length ?? 0) < PAGE_SIZE) break;
     }
 
     const ids = new Map(existing.map((row) => [row.external_id, row.id]));
+    for (const row of existing) stored.set(row.external_id, { ...row, amount: row.amount ?? null, won_at: row.won_at ?? null });
 
     // Anuncio de cada lead según el conjunto del envío del formulario (n8n): Meta
     // manda el nombre que el anuncio tenía al duplicarse. Es un extra: si falla,

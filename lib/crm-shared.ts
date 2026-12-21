@@ -45,6 +45,9 @@ export type CrmLead = {
   // Etiquetas, con el nombre que se ve en el CRM.
   tags: string[];
   amount: number | null;
+  // Solo Odoo: el monto sale del campo "Ticket" (false = es el ingreso esperado, una
+  // estimación). Con won_by_amount, solo el ticket cuenta como venta.
+  hasTicket?: boolean;
   temperature: string;
   createdAt: string;
   // Último cambio de etapa, si el CRM lo informa (Odoo sí, Kommo no).
@@ -92,6 +95,29 @@ export function crmStatusOf(lead: CrmLead, wonStages: string[] | undefined): Crm
   if (lead.lost) return "lost";
   const won = wonStages?.length ? Boolean(lead.stage && wonStages.includes(lead.stage)) : lead.wonByCrm;
   return won ? "won" : "open";
+}
+
+// Ventas por monto (won_by_amount): un lead abierto con el monto cargado ya es una
+// venta, esté en la etapa que esté. Un ticket en 0 no es un monto (parseAmount).
+export const wonByAmount = (lead: Pick<CrmLead, "amount" | "hasTicket">, status: CrmStatus | undefined) =>
+  status === "open" && !!lead.amount && lead.hasTicket !== false;
+
+// Fecha de esa venta en Odoo, que no registra cuándo se carga el ticket. `stored` es
+// el lead como quedó en el sync anterior. Gana la fecha más vieja que se conozca, así
+// una venta ya contada no cambia de mes cuando después la pasan a una etapa ganada.
+// Sin fecha: el día en que se vio el ticket por primera vez o, si ya lo tenía, la
+// creación. `byTicket` = cuenta solo por el ticket; una de etapa ganada sin fecha queda
+// en null, como siempre (la vista usa la creación).
+export function ticketSaleDate(
+  lead: Pick<CrmLead, "wonAt" | "createdAt">,
+  stored: { amount: number | null; won_at: string | null } | undefined,
+  now: string,
+  byTicket: boolean,
+): string | null {
+  const known = [lead.wonAt, stored?.won_at ?? null].filter((d): d is string => !!d);
+  if (known.length) return known.reduce((a, b) => (Date.parse(b) < Date.parse(a) ? b : a));
+  if (!byTicket) return null;
+  return stored && !stored.amount ? now : lead.createdAt;
 }
 
 // ---------- Qué leads cuentan como oportunidad nueva ----------
