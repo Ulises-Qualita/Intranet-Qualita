@@ -328,6 +328,8 @@ paths:
   una etapa ganada y la ya guardada en `won_at`; sin ninguna, el día en que el sync
   lo vio por primera vez o, si ya lo tenía, la creación. Así una venta contada no
   cambia de mes cuando después la mueven de etapa. `won_overrides` sigue ganando.
+  Con esto activo, la card Ventas de Vista general dice "N con ticket cargado"
+  (`crm.tickets`, monto mayor a 0) en vez de "de N oportunidades" (pedido 2026-12-21).
 - Ventas solo de leads nuevos: `sales_since` en los secrets del CRM (YYYY-MM-DD,
   hora argentina; sin pantalla, se carga en la base). En `syncCrmClient`, después
   de que las ventas se salvan de las exclusiones, un lead ganado creado antes de

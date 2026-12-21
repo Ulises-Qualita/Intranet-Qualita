@@ -84,6 +84,9 @@ export async function OverviewView({
   const sheet = allSales && salesPeriod(allSales, leads, range);
   const sales = sheet ? sheet.sales.length : won;
   // Montos del CRM en dólares (amounts_usd): los tickets van como dólares.
+  // Ventas por el campo "Ticket" de Odoo (Disegno Milano): la card dice cuántas lo
+  // tienen cargado con un monto válido, en vez de las oportunidades.
+  const byTicket = !sheet && secrets?.provider === "odoo" && !!secrets.won_by_amount;
   const inUsd = !sheet && !!secrets?.amounts_usd;
   const billedArs = sheet ? sheet.ars.total : inUsd ? 0 : crm.ticketTotal;
   const billedUsd = sheet ? sheet.usd.total : inUsd ? crm.ticketTotal : 0;
@@ -281,7 +284,7 @@ export async function OverviewView({
                 label={sheet ? "Ventas confirmadas" : "Ventas"}
                 icon="check"
                 value={integer(sales)}
-                sub={`${sheet ? "según la planilla" : `de ${integer(opportunities)} oportunidades`}, ${periodo}`}
+                sub={byTicket ? `${integer(crm.tickets)} con ticket cargado` : `${sheet ? "según la planilla" : `de ${integer(opportunities)} oportunidades`}, ${periodo}`}
               />
             </>
           )}
