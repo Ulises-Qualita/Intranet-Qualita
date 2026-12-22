@@ -312,11 +312,10 @@ export async function OverviewView({
       <Card
         title="Cotizaciones"
         hint={periodo}
-        // Solo equipo: trae las notas de los vendedores.
         action={
-          internal && quotes.open.count + quotes.todo > 0 ? (
+          quotes.open.count + quotes.todo > 0 ? (
             <PendingQuotes
-              slug={c.slug}
+              endpoint={internal ? `/api/cotizaciones?cliente=${encodeURIComponent(c.slug)}` : `${base}/cotizaciones`}
               periodQuery={periodQuery(range)}
               periodLabel={periodo}
               kommoUrl={secrets?.provider === "kommo" && !secrets.demo ? (secrets.kommo?.url ?? null) : null}

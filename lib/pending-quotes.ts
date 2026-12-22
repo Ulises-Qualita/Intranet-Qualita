@@ -1,10 +1,10 @@
 // Cotizaciones pendientes de un período con su lead y su chat ("Ver pendientes" de
-// la Vista general). Solo server y solo equipo: lee con la sesión (RLS).
+// la Vista general). Solo server.
 import { getLeadConversations } from "./crm-conversations";
 import { getQuotes } from "./data";
 import type { Period } from "./period";
 import { isToDo, type PendingQuote, QUOTE_USD_MAX, quoteUsd } from "./quotes";
-import { createClient, isMissingTable } from "./supabase/server";
+import { createAdminClient, createClient, isMissingTable } from "./supabase/server";
 import { getUsdRate } from "./usd-rate";
 import { todayISO } from "./format";
 
@@ -18,11 +18,13 @@ const batches = <T>(list: T[]) => Array.from({ length: Math.ceil(list.length / B
 // "no-table" = falta docs/sql/2026-12-22-cotizaciones-pendientes.sql. "not-synced" = hay
 // pendientes pero ninguna con su detalle: el sync todavía no lo cargó (sin este aviso
 // se veían todas "Sin nombre" y "Sin lead encontrado", como si faltaran en la planilla).
-export async function getPendingQuotes(clientId: string, period: Period): Promise<PendingQuote[] | "no-table" | "not-synced"> {
+// `server`: leer con service_role. Solo para la cuenta del cliente, con el id de su
+// empresa ya validado (getClientZone): no tiene RLS sobre los detalles ni los chats.
+export async function getPendingQuotes(clientId: string, period: Period, server = false): Promise<PendingQuote[] | "no-table" | "not-synced"> {
   const open = ((await getQuotes(clientId)) ?? []).filter(
     (q) => q.status === "open" && q.quoted_on >= period.since && q.quoted_on <= period.until,
   );
-  const supabase = await createClient();
+  const supabase = server ? createAdminClient() : await createClient();
 
   const details = new Map<string, Detail>();
   // Con la lista vacía igual se consulta una vez: así se sabe si falta la tabla.
@@ -54,7 +56,7 @@ export async function getPendingQuotes(clientId: string, period: Period): Promis
           .eq("client_id", clientId)
           .in("external_id", ids)
           .returns<{ external_id: string; stage: string | null }[]>(),
-        getLeadConversations(clientId, ids),
+        getLeadConversations(clientId, ids, server),
       ]);
       if (leads.error) throw leads.error;
       for (const l of leads.data ?? []) stages.set(l.external_id, l.stage);

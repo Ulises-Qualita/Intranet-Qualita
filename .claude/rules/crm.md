@@ -88,12 +88,14 @@ paths:
 - Una fila sin número ni precio y sin definir es un "presupuesto por hacer"
   (`isToDo`; en la planilla, Estado Pendiente o En proceso): no cuenta en realizadas,
   total ni sin definir; se avisa en la nota y va al final de "Ver pendientes".
-- "Ver pendientes" en la card Cotizaciones (solo equipo, pedido 2026-12-22): las del
+- "Ver pendientes" en la card Cotizaciones (pedido 2026-12-22; también para la cuenta del cliente): las del
   período sin confirmar ni rechazar, de mayor a menor monto, con la nota del vendedor
   ("Respuesta del Cliente"), la etapa del lead, quién escribió último y "Abrir
-  conversación en Kommo" (va al lead en Kommo, no a la solapa Conversaciones; pedido). `GET /api/cotizaciones` → `lib/pending-quotes.ts`. Nombre, nota y
+  conversación en Kommo" (va al lead en Kommo, no a la solapa Conversaciones; pedido). `GET /api/cotizaciones`
+  (equipo) y `/mi-empresa/cotizaciones` (cliente, con service_role y el id de
+  `getClientZone`) → `lib/pending-quotes.ts`. Nombre, nota y
   lead van en `intranet_crm_quote_details` (`docs/sql/2026-12-22-cotizaciones-pendientes.sql`),
-  aparte de `intranet_crm_quotes` porque esa la lee la cuenta del cliente. El lead se
+  sin política para la cuenta del cliente (por eso service_role). El lead se
   busca en el sync con `matchSales`: por nombre encuentra ~40 % (medido: 20 de 20
   coinciden con el teléfono); si suman una columna Teléfono en Cotizaciones, se usa
   primero sola.

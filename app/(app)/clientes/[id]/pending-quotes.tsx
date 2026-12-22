@@ -9,15 +9,16 @@ import { NO_NUMBER, noteTone, type PendingQuote } from "@/lib/quotes";
 
 const daysSince = (day: string) => Math.round((Date.parse(todayISO()) - Date.parse(day)) / 86_400_000);
 
-// "Ver pendientes" (solo equipo): las cotizaciones del período sin confirmar ni
+// "Ver pendientes": las cotizaciones del período sin confirmar ni
 // rechazar, con el lead del CRM y su chat. Se piden al abrir.
 export function PendingQuotes({
-  slug,
+  endpoint,
   periodQuery,
   periodLabel,
   kommoUrl,
 }: {
-  slug: string;
+  // Ruta que las devuelve, sin el período: la del equipo o la de la cuenta del cliente.
+  endpoint: string;
   periodQuery: string;
   periodLabel: string;
   // Cuenta de Kommo del cliente; null con otro CRM.
@@ -31,7 +32,7 @@ export function PendingQuotes({
     setResult(null);
     const failed = { error: "No se pudieron leer las cotizaciones pendientes." };
     try {
-      const res = await fetch(`/api/cotizaciones?cliente=${encodeURIComponent(slug)}&${periodQuery}`);
+      const res = await fetch(`${endpoint}${endpoint.includes("?") ? "&" : "?"}${periodQuery}`);
       setResult((await res.json().catch(() => null)) ?? failed);
     } catch {
       setResult(failed);

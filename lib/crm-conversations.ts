@@ -106,10 +106,10 @@ export async function getConversations(clientId: string, period: Period, server 
 }
 
 // Las conversaciones de unos leads, con todo lo guardado y sin su etapa actual
-// (stage null). Para las cotizaciones pendientes.
-export async function getLeadConversations(clientId: string, leadIds: string[]): Promise<Conversation[] | null> {
+// (stage null). Para las cotizaciones pendientes. `server`: como en getConversations.
+export async function getLeadConversations(clientId: string, leadIds: string[], server = false): Promise<Conversation[] | null> {
   if (!leadIds.length) return [];
-  const rows = await readRows(clientId, leadIds, false);
+  const rows = await readRows(clientId, leadIds, server);
   return rows && group(rows, new Map());
 }
 
