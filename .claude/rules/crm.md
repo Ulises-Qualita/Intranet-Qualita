@@ -4,6 +4,8 @@ paths:
   - "lib/kommo.ts"
   - "lib/odoo.ts"
   - "lib/sales-sheet.ts"
+  - "lib/quotes.ts"
+  - "lib/pending-quotes.ts"
   - "**/crm/**"
   - "**/tiempos/**"
   - "**/ciclo/**"
@@ -66,6 +68,35 @@ paths:
   planilla; en anuncios, videos y Vista general las oportunidades van por fecha del
   lead y las ganadas por `won_at` (= confirmación). El agente
   (`ventas_planilla` en `crm_resumen`) y los reportes la usan también.
+- Facturación en el Recorrido de la inversión (Vista general, pedido 2026-12-22): pesos +
+  dólares pasados al blue del día de cada venta, el mismo total que el objetivo de
+  facturación, con el detalle por moneda debajo; el retorno usa ese total. En un rango
+  de más de 100 días van aparte. La solapa CRM sigue sin sumar monedas.
+- Cotizaciones de la misma planilla (Arteplac, pedido 2026-12-22): cada fila de la
+  pestaña Cotizaciones, confirmada o no, se guarda en `intranet_crm_quotes`
+  (`docs/sql/2026-12-22-cotizaciones-planilla.sql`, sin nombre del cliente) en el
+  mismo sync (`readQuotes`, `saveQuotes`; un fallo va a `secrets.quotes_error` y no
+  toca las ventas). Lógica en `lib/quotes.ts`, por **fecha de cotización**. En Vista
+  general: card "Cotizaciones" (realizadas, total estimado, sin definir, terminaron en
+  venta) y un paso en el Recorrido de la inversión; la ve también el cliente.
+  "Terminaron en venta" = cotizadas en el período y ya confirmadas, con su % debajo,
+  también con el mes en curso (pedido); no son las ventas del período (3 contra 7 en
+  diciembre), y la nota dice cuántas de esas se cotizaron en el período y cuántas antes. Los dólares
+  van al blue del día de cada cotización (solo mes calendario; si no, aparte). Un
+  monto de más de U$D 100.000 son pesos en la columna equivocada (`QUOTE_USD_MAX`):
+  la cotización cuenta, esos dólares no.
+- Una fila sin número ni precio y sin definir es un "presupuesto por hacer"
+  (`isToDo`; en la planilla, Estado Pendiente o En proceso): no cuenta en realizadas,
+  total ni sin definir; se avisa en la nota y va al final de "Ver pendientes".
+- "Ver pendientes" en la card Cotizaciones (solo equipo, pedido 2026-12-22): las del
+  período sin confirmar ni rechazar, de mayor a menor monto, con la nota del vendedor
+  ("Respuesta del Cliente"), la etapa del lead, quién escribió último y "Abrir
+  conversación en Kommo" (va al lead en Kommo, no a la solapa Conversaciones; pedido). `GET /api/cotizaciones` → `lib/pending-quotes.ts`. Nombre, nota y
+  lead van en `intranet_crm_quote_details` (`docs/sql/2026-12-22-cotizaciones-pendientes.sql`),
+  aparte de `intranet_crm_quotes` porque esa la lee la cuenta del cliente. El lead se
+  busca en el sync con `matchSales`: por nombre encuentra ~40 % (medido: 20 de 20
+  coinciden con el teléfono); si suman una columna Teléfono en Cotizaciones, se usa
+  primero sola.
 - Anuncio del lead vs. Meta: el CRM puede guardar un nombre corto (Kommo de Arteplac:
   `TESTIMONIAL_WEB02` por `ATP_COC_A01_D07_TESTIMONIAL_VID_V01_WEB02`).
   `withMetaAdNames` (`lib/data.ts`) pasa cada anuncio del CRM al nombre de Meta antes de

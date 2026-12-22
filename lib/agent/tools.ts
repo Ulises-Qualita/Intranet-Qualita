@@ -15,6 +15,7 @@ import {
   getClarityDaily,
   getClarityPages,
   getClients,
+  getInternalClient,
   getCrmSnapshot,
   getGadsCampaigns,
   getGadsDaily,
@@ -72,6 +73,13 @@ async function findClient(ref: unknown): Promise<Client> {
     clients.find((c) => c.slug === key) ??
     clients.find((c) => c.name.toLowerCase() === key) ??
     clients.find((c) => c.name.toLowerCase().includes(key) || c.slug.includes(key));
+
+  // El panel interno no está en la lista, pero un esbirro puede trabajar para
+  // Qualita (le pasa su slug): se lo acepta solo por slug o nombre exactos.
+  if (!match) {
+    const studio = await getInternalClient();
+    if (studio && (studio.slug === key || studio.name.toLowerCase() === key)) return studio;
+  }
 
   if (!match) {
     throw new ToolError(`No hay ningún cliente que se llame "${needle}". Los clientes activos son: ${clients.map((c) => c.name).join(", ")}.`);

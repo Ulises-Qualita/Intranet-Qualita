@@ -14,6 +14,7 @@ import { type Period, toPeriod } from "./period";
 import { EMPTY_PORTAL, parsePortal, type PortalSettings } from "./portal";
 import { type BillingGoals, parseBillingGoals } from "./billing-goals";
 import { EMPTY_NOTION_CONFIG, isNotionConfigured, normalizeId, type NotionConfig, type NotionProject } from "./notion-map";
+import type { Quote } from "./quotes";
 import { createAdminClient, createClient, isMissingTable } from "./supabase/server";
 import type { Task } from "./tasks";
 
@@ -150,6 +151,12 @@ async function readAll<T>(page: (from: number, to: number) => Page<T>): Promise<
 
 // Los clientes de verdad: activos y sin el panel interno de Qualita.
 export const getClients = cache(async () => (await getAllClients()).filter((c) => c.active && !c.internal));
+
+// Esbirrillos (pedido 2026-12-22): los clientes más Qualita, primero, para que los
+// esbirros también trabajen para el estudio.
+export const getClientsWithStudio = cache(async () =>
+  (await getAllClients()).filter((c) => c.active).sort((a, b) => Number(b.internal) - Number(a.internal)),
+);
 
 // El panel interno de Qualita, si existe y este usuario lo ve (RLS).
 export const getInternalClient = async () => (await getAllClients()).find((c) => c.internal && c.active) ?? null;
@@ -737,6 +744,32 @@ export const getSales = cache(async (clientId: string): Promise<Sale[] | null> =
       ...s,
       amount_ars: s.amount_ars === null ? null : Number(s.amount_ars),
       amount_usd: s.amount_usd === null ? null : Number(s.amount_usd),
+    }));
+  } catch (e) {
+    if (isMissingTable(e as { code?: string })) return null;
+    throw e;
+  }
+});
+
+// Las cotizaciones de la planilla (lib/quotes.ts), de la más vieja a la más nueva.
+// null si la tabla todavía no existe.
+export const getQuotes = cache(async (clientId: string): Promise<Quote[] | null> => {
+  const supabase = await createClient();
+  try {
+    const rows = await readAll<Quote>((from, to) =>
+      supabase
+        .from("intranet_crm_quotes")
+        .select("quote, quoted_on, status, amount_ars, amount_usd, project, kind, seller")
+        .eq("client_id", clientId)
+        .order("quoted_on")
+        .order("quote")
+        .range(from, to)
+        .returns<Quote[]>(),
+    );
+    return rows.map((q) => ({
+      ...q,
+      amount_ars: q.amount_ars === null ? null : Number(q.amount_ars),
+      amount_usd: q.amount_usd === null ? null : Number(q.amount_usd),
     }));
   } catch (e) {
     if (isMissingTable(e as { code?: string })) return null;

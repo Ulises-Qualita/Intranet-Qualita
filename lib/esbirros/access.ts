@@ -2,11 +2,12 @@
 //
 // Esbirrillos lo ve todo el equipo (perfil activo, sin área propia), pero cada
 // uno solo trabaja sobre los clientes que ve: getClients lee con su sesión y la
-// RLS deja los asignados (un admin, todos). Todo lo que después usa service_role
+// RLS deja los asignados (un admin, todos), más el panel interno de Qualita, que
+// lo ve todo el equipo. Todo lo que después usa service_role
 // (memoria, conexiones, acciones) pasa antes por acá.
 import { BRAIN_AREAS } from "../brains";
 import { getSession, type Session } from "../auth";
-import { getClients, type Client } from "../data";
+import { getClientsWithStudio, type Client } from "../data";
 import { featureEnabled } from "../features";
 
 export const isEsbirro = (key: unknown): key is string => typeof key === "string" && BRAIN_AREAS.some((a) => a.key === key);
@@ -18,7 +19,7 @@ export async function esbirroSession(): Promise<Session | null> {
 
 export async function visibleClient(clientId: unknown): Promise<Client | null> {
   if (typeof clientId !== "string" || !/^[0-9a-f-]{36}$/i.test(clientId)) return null;
-  return (await getClients().catch(() => [])).find((c) => c.id === clientId) ?? null;
+  return (await getClientsWithStudio().catch(() => [])).find((c) => c.id === clientId) ?? null;
 }
 
 // Con el cartel "en desarrollo" prendido (Administración → Funciones en prueba)

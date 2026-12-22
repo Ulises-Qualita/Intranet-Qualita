@@ -42,18 +42,20 @@ type Row = {
 const PAGE_SIZE = 1000;
 const PARALLEL = 8;
 
-// Mensajes del período (días de Argentina), en páginas de 1000 (tope de PostgREST).
-async function readRows(clientId: string, period: Period, server: boolean) {
+// Mensajes del período (días de Argentina) o de unos leads (todo lo guardado), en
+// páginas de 1000 (tope de PostgREST).
+async function readRows(clientId: string, scope: Period | string[], server: boolean) {
   const supabase = server ? createAdminClient() : await createClient();
-  const query = () =>
-    supabase
+  const query = () => {
+    const base = supabase
       .from("intranet_crm_chat_events")
       .select("talk_id, lead_id, lead_name, owner, origin, incoming, at", { count: "exact" })
-      .eq("client_id", clientId)
-      .gte("at", `${period.since}T00:00:00-03:00`)
-      .lte("at", `${period.until}T23:59:59.999-03:00`)
-      .order("at")
-      .order("event_id");
+      .eq("client_id", clientId);
+    const scoped = Array.isArray(scope)
+      ? base.in("lead_id", scope)
+      : base.gte("at", `${scope.since}T00:00:00-03:00`).lte("at", `${scope.until}T23:59:59.999-03:00`);
+    return scoped.order("at").order("event_id");
+  };
 
   const first = await query().range(0, PAGE_SIZE - 1).returns<Row[]>();
   if (first.error) {
@@ -100,8 +102,18 @@ async function readStages(clientId: string, server: boolean) {
 // las etapas (pedido 2026-12-14: las solapas de Tracking para el cliente).
 export async function getConversations(clientId: string, period: Period, server = false): Promise<Conversation[] | null> {
   const [rows, stages] = await Promise.all([readRows(clientId, period, server), readStages(clientId, server)]);
-  if (!rows) return null;
+  return rows && group(rows, stages);
+}
 
+// Las conversaciones de unos leads, con todo lo guardado y sin su etapa actual
+// (stage null). Para las cotizaciones pendientes.
+export async function getLeadConversations(clientId: string, leadIds: string[]): Promise<Conversation[] | null> {
+  if (!leadIds.length) return [];
+  const rows = await readRows(clientId, leadIds, false);
+  return rows && group(rows, new Map());
+}
+
+function group(rows: Row[], stages: Map<string, string | null>): Conversation[] {
   const byKey = new Map<string, Conversation>();
   for (const r of rows) {
     const key = r.lead_id ?? `talk:${r.talk_id}`;

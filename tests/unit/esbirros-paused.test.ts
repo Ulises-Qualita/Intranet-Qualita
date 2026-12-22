@@ -5,7 +5,7 @@ const CLIENT = "11111111-1111-4111-8111-111111111111";
 
 vi.mock("@/lib/features", () => ({ featureEnabled: async () => state.wip }));
 vi.mock("@/lib/auth", () => ({ getSession: async () => (state.profile ? { user: { id: "u" }, profile: state.profile } : null) }));
-vi.mock("@/lib/data", () => ({ getClients: async () => [{ id: CLIENT }] }));
+vi.mock("@/lib/data", () => ({ getClientsWithStudio: async () => [{ id: CLIENT }] }));
 
 import { clientScope, esbirroScope, esbirrosPaused } from "@/lib/esbirros/access";
 

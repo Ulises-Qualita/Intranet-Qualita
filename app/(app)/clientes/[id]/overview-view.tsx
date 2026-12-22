@@ -3,6 +3,7 @@ import { Topbar } from "@/components/topbar";
 import { Card, EmptyState, Kpi, KpiLocked, MissingIntegration } from "@/components/ui";
 import { getCrmSecrets, salesOutsideCrm } from "@/lib/crm-sync";
 import { goalFor } from "@/lib/billing-goals";
+import { compare } from "@/lib/compare";
 import {
   type Client,
   crmPeriod,
@@ -10,14 +11,17 @@ import {
   getGadsDaily,
   getLeads,
   getMetaDaily,
+  getQuotes,
   getSales,
   saleDay,
   salesPeriod,
 } from "@/lib/data";
 import { dollars, integer, money, orDash, percent, ratio, safeDiv, todayISO } from "@/lib/format";
-import { monthName, type Period } from "@/lib/period";
+import { monthName, type Period, periodQuery, previousPeriod, shiftDate, versusLabel } from "@/lib/period";
+import { quotesPeriod, quoteUsd, salesByQuoteDate } from "@/lib/quotes";
 import { convertUsdSales } from "@/lib/usd-rate";
 import { BillingGoalEditor } from "./billing-goal-editor";
+import { PendingQuotes } from "./pending-quotes";
 
 // Un paso del recorrido de la inversión. `value` null = falta la integración o el dato.
 type Step = { label: string; value: string | null; extra?: string | null; cost?: [figure: string, text: string] | null; missing?: string };
@@ -47,7 +51,8 @@ export async function OverviewView({
     getBillingGoals(c.id),
   ]);
   // Con planilla de ventas, las ventas y la facturación salen de ahí (por fecha de confirmación).
-  const allSales = secrets?.sales_sheet ? await getSales(c.id) : null;
+  // De la misma planilla, las cotizaciones (por fecha de cotización).
+  const [allSales, allQuotes] = secrets?.sales_sheet ? await Promise.all([getSales(c.id), getQuotes(c.id)]) : [null, null];
 
   // La inversión y los leads son Meta + Google Ads (los montos, los dos en pesos).
   const metaSpend = daily.reduce((total, d) => total + d.spend, 0);
@@ -90,6 +95,20 @@ export async function OverviewView({
   const inUsd = !sheet && !!secrets?.amounts_usd;
   const billedArs = sheet ? sheet.ars.total : inUsd ? 0 : crm.ticketTotal;
   const billedUsd = sheet ? sheet.usd.total : inUsd ? crm.ticketTotal : 0;
+  // Cada venta en dólares se pasa a pesos al dólar blue (venta) del día en que se cerró
+  // (confirmación en la planilla, fecha de venta en el CRM). Lo usan el recorrido y el
+  // objetivo. Es una cotización por día con ventas: en un rango largo no se convierte.
+  const usdSales = sheet
+    ? sheet.sales.map((s) => ({ date: s.confirmed_on, usd: s.amount_usd ?? 0 }))
+    : inUsd
+      ? crm.sold.map((l) => ({ date: saleDay(l), usd: l.amount ?? 0 }))
+      : [];
+  const usd = billedUsd > 0 && range.since >= shiftDate(range.until, 100) ? await convertUsdSales(usdSales, "blue") : null;
+  // Facturación del recorrido: pesos + dólares convertidos, como en el objetivo. Un
+  // CRM cargado en dólares (inUsd) la sigue mostrando en dólares.
+  const summed = !inUsd && !!usd?.converted;
+  const billedTotal = billedArs + (summed ? usd!.ars : 0);
+  const quotes = allQuotes?.length ? quotesPeriod(allQuotes, range) : null;
   const costPer = (n: number | null, unit: string) =>
     hasAds && n ? ([money(spend / n), `por ${unit}`] as [string, string]) : null;
   const adsMissing = adsConnected ? "Sin datos sincronizados" : "Meta y Google Ads no conectados";
@@ -118,6 +137,7 @@ export async function OverviewView({
       cost: costPer(opportunities, "oportunidad"),
       missing: "CRM no conectado",
     },
+    ...(quotes ? [{ label: "Cotizaciones", value: integer(quotes.count), cost: costPer(quotes.count, "cotización") }] : []),
     {
       label: sheet ? "Ventas confirmadas" : "Ventas",
       value: c.conn.crm && sales !== null ? integer(sales) : null,
@@ -126,23 +146,19 @@ export async function OverviewView({
     },
     {
       label: "Facturación",
-      value: c.conn.crm && sales !== null ? (inUsd ? dollars(billedUsd) : money(billedArs)) : null,
-      extra: billedUsd && !inUsd ? `+ ${dollars(billedUsd)}` : null,
-      cost: hasAds && spend && billedArs ? [ratio(billedArs / spend), "la inversión, en pesos"] : null,
+      value: c.conn.crm && sales !== null ? (inUsd ? dollars(billedUsd) : money(billedTotal)) : null,
+      extra: !billedUsd || inUsd
+        ? null
+        : summed
+          ? `${billedArs ? `${money(billedArs)} + ` : ""}${dollars(usd!.converted)}${usd!.missing ? ` · ${dollars(usd!.missing)} sin convertir` : ""}`
+          : `+ ${dollars(billedUsd)}`,
+      cost: hasAds && spend && billedTotal ? [ratio(billedTotal / spend), summed ? "la inversión" : "la inversión, en pesos"] : null,
       missing: crmMissing,
     },
   ];
 
-  // Objetivo de facturación: mensual, contra todo lo facturado en el período. Cada
-  // venta en dólares se pasa a pesos al dólar blue (venta) del día en que se cerró
-  // (confirmación en la planilla, fecha de venta en el CRM). Con un rango que no es
-  // un mes calendario no hay contra qué comparar.
-  const usdSales = sheet
-    ? sheet.sales.map((s) => ({ date: s.confirmed_on, usd: s.amount_usd ?? 0 }))
-    : inUsd
-      ? crm.sold.map((l) => ({ date: saleDay(l), usd: l.amount ?? 0 }))
-      : [];
-  const usd = billingGoals && range.month && billedUsd > 0 ? await convertUsdSales(usdSales, "blue") : null;
+  // Objetivo de facturación: mensual, contra todo lo facturado en el período. Con un
+  // rango que no es un mes calendario no hay contra qué comparar.
   const billed = c.conn.crm && sales !== null ? billedArs + (usd?.ars ?? 0) : null;
   // Dólares sin cotización: no se suman y se avisa.
   const usdMissing = billedUsd > 0 && (!usd || usd.missing > 0);
@@ -200,7 +216,7 @@ export async function OverviewView({
                     : usdMissing
                       ? `${dollars(usd?.missing || billedUsd)} sin convertir`
                       : usd
-                        ? `${billedArs ? `${money(billedArs)} en pesos + ` : ""}${dollars(billedUsd)} convertidos`
+                        ? `${billedArs ? `${money(billedArs)} + ` : ""}${dollars(billedUsd)}`
                         : sheet
                           ? "según la planilla"
                           : "según el CRM"}
@@ -237,6 +253,121 @@ export async function OverviewView({
             )}
           </div>
         )}
+      </Card>
+    );
+  }
+
+  // Cotizaciones de la planilla: solo clientes que la tienen. "Terminaron en venta"
+  // son las cotizadas en el período que ya se confirmaron, no las ventas del período
+  // (que incluyen cotizaciones anteriores): la nota de la card explica la diferencia.
+  let quotesCard: React.ReactNode = null;
+  if (secrets?.sales_sheet && !quotes) {
+    // La cuenta del cliente no ve una card a medio instalar.
+    quotesCard = internal ? (
+      <Card title="Cotizaciones" hint={periodo}>
+        <EmptyState label={allQuotes ? "Sin datos" : "Pendiente"}>
+          {allQuotes
+            ? (secrets.quotes_error ?? "Todavía no se leyeron las cotizaciones: se cargan en la próxima sincronización del CRM.")
+            : "Falta correr docs/sql/2026-12-22-cotizaciones-planilla.sql en Supabase y volver a sincronizar el CRM."}
+        </EmptyState>
+      </Card>
+    ) : null;
+  } else if (quotes && allQuotes) {
+    // Los dólares se pasan a pesos al blue del día de cada cotización, solo en un
+    // mes calendario (una cotización del dólar por día), como en el objetivo.
+    const inPesos = async (part: { ars: number; usd: number; list: typeof quotes.list }) => {
+      const separate = { value: part.ars || !part.usd ? money(part.ars) : dollars(part.usd), sub: part.ars && part.usd ? `+ ${dollars(part.usd)}` : null };
+      if (!range.month || !part.usd) return { ...separate, converted: false };
+      const fx = await convertUsdSales(part.list.map((q) => ({ date: q.quoted_on, usd: quoteUsd(q) })), "blue");
+      if (fx.missing > 0) return { ...separate, converted: false };
+      return {
+        value: money(part.ars + fx.ars),
+        sub: `${part.ars ? `${money(part.ars)} + ` : ""}${dollars(part.usd)}`,
+        converted: true,
+      };
+    };
+    const [total, open] = await Promise.all([inPesos(quotes), inPesos(quotes.open)]);
+
+    const previous = previousPeriod(range);
+    // Solo si lo cargado cubre entero el período anterior.
+    const before = allQuotes[0].quoted_on <= previous.since ? quotesPeriod(allQuotes, previous) : null;
+    const change = before && compare(quotes.count, before.count, { better: "up", format: integer, versus: `Antes (${previous.label})` });
+    const closed = range.until < todayISO();
+    const origin = sheet ? salesByQuoteDate(sheet.sales.map((s) => s.project), allQuotes, range) : null;
+    const plural = (n: number, one: string, many: string) => `${integer(n)} ${n === 1 ? one : many}`;
+    const notes = [
+      origin && origin.same + origin.earlier > 0 &&
+        `De las ventas confirmadas en el período, ${integer(origin.same)} se ${origin.same === 1 ? "cotizó" : "cotizaron"} en el mismo período y ${integer(origin.earlier)} antes.`,
+      (total.converted || open.converted) && "Los dólares se suman pasados a pesos al blue de venta del día de cada cotización.",
+      quotes.todo > 0 &&
+        `Hay ${plural(quotes.todo, "presupuesto", "presupuestos")} por hacer (sin número ni precio), que no se ${quotes.todo === 1 ? "cuenta" : "cuentan"} como cotización.`,
+      quotes.unpriced > 0 &&
+        `${plural(quotes.unpriced, "cotización no tiene", "cotizaciones no tienen")} precio cargado: cuentan en la cantidad, no en el total.`,
+      // Un error de carga de la planilla lo ve solo el equipo.
+      internal && quotes.suspicious > 0 &&
+        `${plural(quotes.suspicious, "cotización tiene", "cotizaciones tienen")} un monto en dólares que parece estar en pesos: no se suma.`,
+    ].filter(Boolean);
+
+    quotesCard = (
+      <Card
+        title="Cotizaciones"
+        hint={periodo}
+        // Solo equipo: trae las notas de los vendedores.
+        action={
+          internal && quotes.open.count + quotes.todo > 0 ? (
+            <PendingQuotes
+              slug={c.slug}
+              periodQuery={periodQuery(range)}
+              periodLabel={periodo}
+              kommoUrl={secrets?.provider === "kommo" && !secrets.demo ? (secrets.kommo?.url ?? null) : null}
+            />
+          ) : undefined
+        }
+      >
+        <div className="goal-figs four">
+          <div>
+            <div className="label">Realizadas</div>
+            <div className="val">{integer(quotes.count)}</div>
+            <small>
+              {change ? (
+                <span title={change.detail}>
+                  <span className={`delta ${change.tone}`}>
+                    <span className="arrow" aria-hidden>
+                      {change.dir === "up" ? "▲" : change.dir === "down" ? "▼" : "="}
+                    </span>{" "}
+                    <span className="sr-only">{change.dir === "up" ? "Subió " : change.dir === "down" ? "Bajó " : "Sin cambios, "}</span>
+                    {change.label}
+                  </span>{" "}
+                  {versusLabel(range)}
+                </span>
+              ) : (
+                "según la planilla"
+              )}
+            </small>
+          </div>
+          <div>
+            <div className="label">Total estimado</div>
+            <div className="val">{total.value}</div>
+            <small>{total.sub ?? "precio estimado inicial"}</small>
+          </div>
+          <div>
+            <div className="label">Sin definir</div>
+            <div className="val">{open.value}</div>
+            <small>
+              {open.sub && <>{open.sub} · </>}
+              {plural(quotes.open.count, "cotización", "cotizaciones")} sin confirmar ni rechazar
+            </small>
+          </div>
+          <div>
+            <div className="label">Terminaron en venta</div>
+            <div className="val">{integer(quotes.confirmed)}</div>
+            <small>
+              {orDash(safeDiv(quotes.confirmed * 100, quotes.count), (v) => percent(v))} de las {integer(quotes.count)} cotizadas en
+              el período{closed ? "" : ", hasta hoy"}
+            </small>
+          </div>
+        </div>
+        {notes.length > 0 && <p className="goal-note">{notes.join(" ")}</p>}
       </Card>
     );
   }
@@ -322,7 +453,7 @@ export async function OverviewView({
             <MissingIntegration kind="meta" client={c} internal={internal} />
           ) : (
             <Card title="Recorrido de la inversión" hint={periodo}>
-              <div className="journey">
+              <div className={`journey${steps.length > 5 ? " six" : ""}`}>
                 {steps.map((step) => (
                   <div key={step.label} className={`journey-step${step.value === null ? " off" : ""}`}>
                     <div className="label">{step.label}</div>
@@ -348,10 +479,12 @@ export async function OverviewView({
                 Los costos son la inversión {c.conn.google_ads ? "total (Meta + Google Ads)" : "en Meta"} dividida por cada
                 paso{c.conn.google_ads ? "; los leads de Google Ads son sus conversiones" : ""}. Las
                 oportunidades y las ventas incluyen todos los orígenes (orgánico, sin origen cargado), no solo la publicidad.
-                {sheet ? " Ventas y facturación según la planilla, por fecha de confirmación; pesos y dólares no se suman." : ""}
+                {sheet ? " Ventas y facturación según la planilla, por fecha de confirmación." : ""}
+                {summed ? " Las ventas en dólares se suman pasadas a pesos al dólar blue de venta del día en que se cerró cada una." : ""}
               </p>
             </Card>
           )}
+          {quotesCard}
           {goalCard}
         </div>
       </section>

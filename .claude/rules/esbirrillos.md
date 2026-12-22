@@ -52,6 +52,14 @@ paths:
     hasta 14 vueltas), `GET` la última charla con sus acciones. Modelo y esfuerzo:
     tarea `esbirro` en `/admin/modelos`; consumo `kind = 'esbirro'` (sin thread_id:
     esa columna apunta a los hilos del agente).
+- **Qualita también es un cliente** de los esbirros (pedido 2026-12-22: "que esté
+  Qualita, con el contexto de Qualita, y poder conectarle herramientas"): las
+  listas del chat y de Conexiones usan `getClientsWithStudio()` (`lib/data.ts`:
+  los activos con el panel interno primero), y también `visibleClient`. Lo ve todo
+  el equipo, como el panel interno. El prompt cambia con `client.internal`
+  (`studioBlock` en `prompt.ts`: trabajo para el estudio, sin datos de clientes).
+  `findClient` de `lib/agent/tools.ts` acepta el interno solo por slug o nombre
+  exactos (no figura en la lista de clientes del error).
 - Conexiones (`/esbirrillos/conexiones`, layout con solapas Esbirros / Conexiones
   como Administración; las páginas no dibujan Topbar). **Siempre de un cliente**
   (pedido 2026-12-18: "sí o sí por cliente", "elegir herramientas con sus logos,

@@ -87,6 +87,7 @@ export default async function ConectarCrmPage({ params }: { params: Promise<{ id
               </p>
             )}
             {secrets.sales_error && <p className="form-error">{secrets.sales_error}</p>}
+            {secrets.quotes_error && <p className="form-error">Cotizaciones: {secrets.quotes_error}</p>}
             <SalesSheet clientId={client.id} current={secrets.sales_sheet?.url ?? null} />
           </Card>
         ) : null}

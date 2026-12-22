@@ -15,7 +15,7 @@ import { syncKommoMessages } from "./crm-message-sync";
 import { syncKommoStages, syncOdooStages } from "./crm-stage-sync";
 import { readKommo, readKommoAmountDates, type KommoCredentials } from "./kommo";
 import { getOdooOpportunities, getOdooStages, getOdooWonDates, odooConnect, type OdooCredentials } from "./odoo";
-import { matchSales, readSalesSheet } from "./sales-sheet";
+import { matchSales, readSalesSheet, type SheetQuote } from "./sales-sheet";
 import { createAdminClient, isMissingTable } from "./supabase/server";
 
 // Antigüedad a partir de la cual abrir la vista dispara un sync.
@@ -110,6 +110,8 @@ export type CrmSecrets = {
   // usando las ventas que ya estaban guardadas.
   sales_error?: string | null;
   sales_stats?: SalesStats;
+  // Cotizaciones de la misma planilla: aparte, porque no invalidan las ventas.
+  quotes_error?: string | null;
   // Cliente de demostración (Cliente X): los datos se cargaron a mano (copia
   // anonimizada de otro cliente) y no hay CRM detrás, así que nunca se sincroniza.
   demo?: boolean;
@@ -184,37 +186,38 @@ type SaleRow = {
 
 type Db = ReturnType<typeof createAdminClient>;
 
-// Reemplaza las ventas guardadas del cliente por las de la planilla.
-async function saveSales(db: Db, clientId: string, rows: SaleRow[]) {
+// Reemplaza lo guardado del cliente en una tabla por lo que dice la planilla. `key`
+// es la columna que, con client_id, identifica la fila.
+async function replaceRows(db: Db, table: string, key: string, clientId: string, rows: Record<string, unknown>[]) {
   const existing: string[] = [];
   for (let from = 0; ; from += PAGE_SIZE) {
     const { data, error } = await db
-      .from("intranet_crm_sales")
-      .select("project")
+      .from(table)
+      .select(key)
       .eq("client_id", clientId)
-      .order("project")
+      .order(key)
       .range(from, from + PAGE_SIZE - 1)
-      .returns<{ project: string }[]>();
+      .returns<Record<string, string>[]>();
     if (error) throw error;
-    existing.push(...(data ?? []).map((r) => r.project));
+    existing.push(...(data ?? []).map((r) => r[key]));
     if ((data?.length ?? 0) < PAGE_SIZE) break;
   }
 
   for (let i = 0; i < rows.length; i += PAGE_SIZE) {
     const { error } = await db
-      .from("intranet_crm_sales")
-      .upsert(rows.slice(i, i + PAGE_SIZE), { onConflict: "client_id,project" });
+      .from(table)
+      .upsert(rows.slice(i, i + PAGE_SIZE), { onConflict: `client_id,${key}` });
     if (error) throw error;
   }
 
-  const current = new Set(rows.map((r) => r.project));
+  const current = new Set(rows.map((r) => r[key]));
   const gone = existing.filter((p) => !current.has(p));
   for (let i = 0; i < gone.length; i += DELETE_BATCH) {
     const { error } = await db
-      .from("intranet_crm_sales")
+      .from(table)
       .delete()
       .eq("client_id", clientId)
-      .in("project", gone.slice(i, i + DELETE_BATCH));
+      .in(key, gone.slice(i, i + DELETE_BATCH));
     if (error) throw error;
   }
 }
@@ -239,6 +242,62 @@ async function storedSales(db: Db, clientId: string) {
   return rows;
 }
 
+// Guarda las cotizaciones de la planilla. Devuelve el motivo si no se pudo; nunca
+// tira, y si no se leyeron quedan las que estaban.
+async function saveQuotes(
+  db: Db,
+  clientId: string,
+  quotes: SheetQuote[] | null,
+  leads: CrmLead[],
+  excluded: Map<string, unknown>,
+): Promise<string | null> {
+  if (!quotes) return "La pestaña Cotizaciones no tiene las columnas Fecha, Confirmado y Precio Estimado Inicial.";
+  let sql = "2026-12-22-cotizaciones-planilla.sql";
+  try {
+    const rows = quotes.map((q) => ({
+      client_id: clientId,
+      quote: q.quote,
+      quoted_on: q.quoted_on,
+      status: q.status,
+      amount_ars: q.amount_ars,
+      amount_usd: q.amount_usd,
+      project: q.project,
+      kind: q.kind,
+      seller: q.seller,
+      channel: q.channel,
+    }));
+    await replaceRows(db, "intranet_crm_quotes", "quote", clientId, rows);
+
+    // Pendientes: de quién son, la nota del vendedor y su lead, con el mismo cruce que
+    // las ventas (teléfono si la planilla lo tiene; si no, nombre) hasta el día en que
+    // se cotizó. Las anteriores al primer lead no tienen con qué cruzarse.
+    sql = "2026-12-22-cotizaciones-pendientes.sql";
+    const pending = quotes.filter((q) => q.status === "open");
+    const firstLead = leads.reduce((min, l) => (l.createdAt < min ? l.createdAt : min), "9999").slice(0, 10);
+    const { matches } = matchSales(
+      pending
+        .filter((q) => q.quoted_on >= firstLead)
+        .map((q) => ({ project: q.quote, customer: q.customer, phoneKey: q.phoneKey, confirmedOn: q.quoted_on })),
+      leads,
+      excluded,
+    );
+    await replaceRows(
+      db,
+      "intranet_crm_quote_details",
+      "quote",
+      clientId,
+      pending.map((q) => ({ client_id: clientId, quote: q.quote, customer: q.customer, note: q.note, lead_external_id: matches.get(q.quote) ?? null })),
+    );
+    return null;
+  } catch (e) {
+    const message = isMissingTable(e as { code?: string })
+      ? `Falta correr docs/sql/${sql} en Supabase.`
+      : ((e as { message?: string })?.message ?? "No se pudieron guardar las cotizaciones.");
+    console.error("[crm] cotizaciones", clientId, message);
+    return message;
+  }
+}
+
 // Lee la planilla, cruza cada venta con su lead y la guarda. Nunca tira: si la
 // planilla falla, devuelve las ventas que ya estaban guardadas y el motivo.
 async function syncSales(
@@ -248,9 +307,10 @@ async function syncSales(
   leads: CrmLead[],
   excluded: Map<string, unknown>,
   links: Record<string, string> = {},
-): Promise<{ rows: SaleRow[]; error: string | null; stats?: SalesStats }> {
+): Promise<{ rows: SaleRow[]; error: string | null; stats?: SalesStats; quotesError?: string | null }> {
   try {
-    const { sales, undated } = await readSalesSheet(sheetId);
+    const { sales, quotes, undated } = await readSalesSheet(sheetId);
+    const quotesError = await saveQuotes(db, clientId, quotes, leads, excluded);
     const { matches, byName } = matchSales(sales, leads, excluded);
     // Cruces a mano (sale_links): solo si la venta y el lead siguen existiendo.
     const known = new Set(leads.map((l) => l.externalId));
@@ -277,15 +337,15 @@ async function syncSales(
       undated,
     };
     try {
-      await saveSales(db, clientId, rows);
+      await replaceRows(db, "intranet_crm_sales", "project", clientId, rows);
     } catch (e) {
       // Lo leído se aplica igual a los leads; solo falta guardarlo.
       const message = isMissingTable(e as { code?: string })
         ? "Falta correr docs/sql/2026-10-06-ventas-planilla.sql en Supabase."
         : ((e as { message?: string })?.message ?? "No se pudieron guardar las ventas.");
-      return { rows, error: message, stats };
+      return { rows, error: message, stats, quotesError };
     }
-    return { rows, error: null, stats };
+    return { rows, error: null, stats, quotesError };
   } catch (e) {
     const message = e instanceof Error ? e.message : "No se pudo leer la planilla.";
     console.error("[crm] planilla", clientId, message);
@@ -548,6 +608,7 @@ export async function syncCrmClient(clientId: string): Promise<CrmSyncResult> {
       stage_error: stageHistory?.error ?? null,
       message_error: texts?.error ?? null,
       ...(sales ? { sales_error: sales.error, sales_stats: sales.stats ?? secrets.sales_stats } : {}),
+      ...(sales && sales.quotesError !== undefined ? { quotes_error: sales.quotesError } : {}),
     });
     return { clientId, ok: true, leads: counted.length };
   } catch (e) {

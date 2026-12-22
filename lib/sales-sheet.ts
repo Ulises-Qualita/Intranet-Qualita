@@ -11,9 +11,12 @@
 // La planilla tiene dos pestañas que se cruzan por número de proyecto:
 // - Proyectos: número de proyecto, cliente, teléfono, total en pesos y en dólares.
 // - Cotizaciones: número de proyecto, fecha de confirmación, vendedor y vía de contacto.
+//   Cada fila es una cotización, confirmada o no: de ahí salen también las
+//   cotizaciones de la Vista general (lib/quotes.ts).
 // Las columnas se buscan por el encabezado, no por la posición, así una columna
 // nueva en el medio no rompe la lectura.
 import { type CrmLead, parseAmount } from "./crm-shared";
+import { NO_NUMBER, type Quote, type QuoteStatus } from "./quotes";
 import { googleAccessToken, googleConfigured, GoogleAuthError } from "./google";
 
 const API = "https://sheets.googleapis.com/v4/spreadsheets";
@@ -43,9 +46,21 @@ export type SheetSale = {
   channel: string | null;
 };
 
+// Una fila de Cotizaciones, confirmada o no.
+export type SheetQuote = Quote & {
+  channel: string | null;
+  // Para encontrar el lead y para "Ver pendientes": van a otra tabla, solo del
+  // equipo, y el teléfono (si la pestaña tiene la columna) no se guarda.
+  customer: string | null;
+  note: string | null;
+  phoneKey: string | null;
+};
+
 export type SheetRead = {
   title: string;
   sales: SheetSale[];
+  // null si la pestaña no tiene las columnas de fecha y precio: no invalida las ventas.
+  quotes: SheetQuote[] | null;
   // Proyectos sin fecha de confirmación en Cotizaciones: no entran en ningún período.
   undated: number;
 };
@@ -156,6 +171,15 @@ export async function readSalesSheet(sheetId: string): Promise<SheetRead> {
     confirmed: column(qHeader, /^fecha (de )?confirmacion/),
     seller: column(qHeader, /^vendedor/),
     channel: column(qHeader, /^via de contacto/),
+    quote: column(qHeader, /^(nro|numero|n) (de )?cotizacion$/),
+    date: column(qHeader, /^fecha( de cotizacion)?$/),
+    status: column(qHeader, /^confirmado$/),
+    ars: column(qHeader, /^precio estimado( inicial)? (ar\$?|pesos)$/),
+    usd: column(qHeader, /^precio estimado( inicial)? (usd|u\$d|dolares)$/),
+    kind: column(qHeader, /^tipo de mueble/),
+    customer: column(qHeader, /^(nombre|cliente)$/),
+    note: column(qHeader, /^respuesta del cliente/),
+    phone: column(qHeader, /^telefono/),
   };
   const missing = [
     p.project === -1 && "número de proyecto (Proyectos)",
@@ -197,7 +221,48 @@ export async function readSalesSheet(sheetId: string): Promise<SheetRead> {
     });
   }
 
-  return { title: meta.properties.title, sales, undated };
+  return { title: meta.properties.title, sales, quotes: readQuotes(qRows, q), undated };
+}
+
+type QuoteColumns = Record<
+  "project" | "seller" | "channel" | "quote" | "date" | "status" | "ars" | "usd" | "kind" | "customer" | "note" | "phone",
+  number
+>;
+
+const quoteStatus = (value: Cell): QuoteStatus => {
+  const status = norm(value);
+  return status === "si" ? "confirmed" : status.startsWith("rechazad") ? "rejected" : "open";
+};
+
+// Las filas de abajo, con las fórmulas estiradas pero sin fecha, no son cotizaciones.
+export function readQuotes(rows: Cell[][], q: QuoteColumns): SheetQuote[] | null {
+  if (q.date === -1 || q.status === -1 || (q.ars === -1 && q.usd === -1)) return null;
+  const at = (row: Cell[], i: number) => (i === -1 ? null : text(row[i]));
+  const quotes: SheetQuote[] = [];
+  const seen = new Set<string>();
+  rows.forEach((row, i) => {
+    const quotedOn = dateOf(row[q.date]);
+    if (!quotedOn) return;
+    // Sin número, o con uno repetido, la clave es la fila (la 1 es el encabezado).
+    const number = at(row, q.quote);
+    const quote = number && !seen.has(number) ? number : `${NO_NUMBER}${i + 2}`;
+    seen.add(quote);
+    quotes.push({
+      quote,
+      quoted_on: quotedOn,
+      status: quoteStatus(row[q.status]),
+      amount_ars: q.ars === -1 ? null : parseAmount(row[q.ars]),
+      amount_usd: q.usd === -1 ? null : parseAmount(row[q.usd]),
+      project: at(row, q.project),
+      kind: at(row, q.kind),
+      seller: at(row, q.seller),
+      channel: at(row, q.channel),
+      customer: at(row, q.customer),
+      note: at(row, q.note),
+      phoneKey: q.phone === -1 ? null : phoneKeyOf(row[q.phone]),
+    });
+  });
+  return quotes;
 }
 
 // Palabras de un nombre para cruzarlo: sin tildes, signos ni títulos ("Dra.
@@ -224,7 +289,7 @@ function sameName(a: string[], b: string[]) {
 // posterior es el cliente que volvió a escribir, no el origen). Entre varios, el
 // que cuenta como oportunidad nueva y, si no, el más viejo. Por nombre, si
 // coinciden personas distintas (otro teléfono), no se cruza.
-export function matchSales(sales: SheetSale[], leads: CrmLead[], excluded: Map<string, unknown>) {
+export function matchSales(sales: Pick<SheetSale, "project" | "customer" | "phoneKey" | "confirmedOn">[], leads: CrmLead[], excluded: Map<string, unknown>) {
   const byPhone = new Map<string, CrmLead[]>();
   for (const lead of leads) {
     if (!lead.phoneKey) continue;

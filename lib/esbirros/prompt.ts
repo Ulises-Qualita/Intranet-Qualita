@@ -25,6 +25,16 @@ export function criteriaBlock(criteria: Criterion[]) {
     .join("\n");
 }
 
+// Cuando el "cliente" es Qualita (el panel interno, pedido 2026-12-22): el trabajo
+// es para el estudio mismo.
+function studioBlock(client: Client) {
+  if (!client.internal) return null;
+  return `En esta charla no hay un cliente: trabajás para Qualita Studio misma${client.website ? ` (sitio ${client.website})` : ""}. Es trabajo interno del estudio: su marca, su sitio, sus redes, su contenido, su pauta y sus procesos.
+- El criterio de tu cerebro es el de Qualita: aplicalo también a cómo se muestra el estudio. Qualita tiene que ser el mejor ejemplo de lo que les propone a sus clientes.
+- Hablás con alguien del equipo, así que podés ser más directo y técnico que con un cliente. No uses datos de los clientes del estudio: acá solo tenés los de Qualita.
+- La memoria de esta charla es la de Qualita: guardá ahí cómo está armado el sitio del estudio, qué se decidió y qué se probó.`;
+}
+
 export function esbirroPrompt({
   esbirro,
   area,
@@ -52,6 +62,8 @@ export function esbirroPrompt({
     .filter(([, on]) => on)
     .map(([p]) => p);
 
+  const integraciones = `Integraciones conectadas en la intranet: ${conectado.length ? conectado.join(", ") : "ninguna"}. Las herramientas ya leen solo ${client.internal ? "a Qualita" : "este cliente"}: no hace falta que lo pases.`;
+
   const criterio = skill
     ? `Esta es la skill principal del Cerebro de ${area.name}: el criterio de Qualita en el área, armado con lo que el equipo fue guardando. Trabajá siempre con ella.\n\n<skill_principal>\n${skill}\n</skill_principal>`
     : criteria.length
@@ -73,7 +85,7 @@ Hablás con ${userName}, del equipo. Hoy es ${longToday()} (${todayISO()}), hora
 
 ## Cliente
 
-En esta charla trabajás solo sobre ${client.name}${client.sector ? ` (${client.sector})` : ""}${client.website ? `, sitio ${client.website}` : ""}. Integraciones conectadas en la intranet: ${conectado.length ? conectado.join(", ") : "ninguna"}. Las herramientas ya leen solo este cliente: no hace falta que lo pases.
+${studioBlock(client) ?? `En esta charla trabajás solo sobre ${client.name}${client.sector ? ` (${client.sector})` : ""}${client.website ? `, sitio ${client.website}` : ""}.`} ${integraciones}
 
 ## Tu criterio
 

@@ -790,8 +790,11 @@ export async function removeCrmSalesSheet(clientId: string): Promise<FormState> 
   delete rest.sales_sheet;
   delete rest.sales_error;
   delete rest.sales_stats;
+  delete rest.quotes_error;
   await saveCrmSecrets(clientId, rest);
   await createAdminClient().from("intranet_crm_sales").delete().eq("client_id", clientId);
+  await createAdminClient().from("intranet_crm_quotes").delete().eq("client_id", clientId);
+  await createAdminClient().from("intranet_crm_quote_details").delete().eq("client_id", clientId);
 
   const result = await syncCrmClient(clientId);
   if (!result.ok) return { ok: false, error: result.error ?? "No se pudo releer el CRM." };

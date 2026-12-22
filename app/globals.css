@@ -2733,11 +2733,56 @@ body {
   .journey-step .cost { margin-top: 10px; font-size: 12.5px; color: var(--muted); }
   .journey-step .cost b { color: var(--magenta); font-weight: 600; }
   .journey-step.off .val { color: var(--muted-2); }
+  /* Con el paso Cotizaciones son seis: en una fila solo si entran los montos; si no, 3 y 3. */
+  @media (min-width: 1151px) {
+    .journey.six { grid-template-columns: repeat(3, minmax(0, 1fr)); row-gap: 24px; }
+    .journey.six .journey-step:nth-child(4) { padding-left: 0; border-left: 0; }
+    .journey.six .journey-step:nth-child(4)::before { display: none; }
+  }
+  @media (min-width: 1600px) {
+    .journey.six { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+    .journey.six .journey-step:nth-child(4) { padding-left: 22px; border-left: 1px solid var(--line); }
+    .journey.six .journey-step:nth-child(4)::before { display: block; }
+  }
   .journey-note { margin: 16px 0 0; font-size: 12px; line-height: 1.45; color: var(--muted-2); }
   @media (max-width: 1150px) {
     .journey { grid-template-columns: 1fr; gap: 14px; }
     .journey-step, .journey-step + .journey-step { padding: 0 0 0 14px; border-left: 2px solid var(--line); }
     .journey-step + .journey-step::before { display: none; }
+  }
+
+  /* Cotizaciones pendientes (clientes/[id]/pending-quotes.tsx). */
+  .modal-card.pq { max-width: 1080px; max-height: calc(100dvh - 48px); overflow-y: auto; text-align: left; }
+  .pq-head, .pq-list li { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) 150px 250px; column-gap: 24px; }
+  .pq-head { padding: 10px 14px; border-radius: 11px; background: var(--surface-2); font-size: 12px; font-weight: 600; color: var(--muted); }
+  .pq-head span:nth-child(3), .pq-amount { text-align: right; }
+  .pq-list { list-style: none; margin: 0; padding: 0; }
+  .pq-list li { align-items: center; padding: 16px 14px; border-bottom: 1px solid var(--line); transition: background .12s; }
+  .pq-list li:last-child { border-bottom: 0; }
+  .pq-list li:hover { background: var(--surface-2); }
+  .pq-list small { display: block; margin-top: 3px; font-size: 12.5px; line-height: 1.4; color: var(--muted); }
+  .pq-who b { font-size: 14.5px; font-weight: 600; color: var(--navy); overflow-wrap: anywhere; }
+  .pq-amount b { font-family: var(--font-display); font-size: 15px; font-weight: 600; letter-spacing: -.2px; color: var(--navy); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .modal-card .pq-note p { margin: 0; font-size: 13px; line-height: 1.45; color: var(--ink); overflow-wrap: anywhere; }
+  .pq-lead { display: flex; flex-direction: column; align-items: flex-start; }
+  .pq-lead small { margin-top: 6px; }
+  .pq-lead small.waiting { color: var(--coral); font-weight: 600; }
+  .pq-lead .act-btn { margin-top: 9px; }
+  .pq-pill { display: inline-block; max-width: 100%; padding: 5px 12px; border: 1px solid transparent; border-radius: 20px; font-size: 12px; font-weight: 600; line-height: 1.35; overflow-wrap: anywhere; }
+  .pq-pill::first-letter { text-transform: uppercase; }
+  .pq-pill.present { background: rgba(181, 12, 197, .13); color: var(--magenta); }
+  .dark .pq-pill.present { background: rgba(214, 70, 228, .22); color: #f09bf8; }
+  .dark .pq-pill.later { background: rgba(110, 140, 255, .2); color: #a9bbff; }
+  .pq-pill.fix { background: var(--warn-soft); color: var(--warn); }
+  .pq-pill.later { background: rgba(88, 120, 235, .16); color: #5878eb; }
+  .pq-pill.plain { background: var(--surface-2); border-color: var(--line-strong); color: var(--ink); }
+  .pq-pill.empty { border: 1px dashed var(--line-strong); color: var(--muted); font-weight: 500; }
+  .pq-list li:hover .pq-pill.plain { background: var(--surface); }
+  @media (max-width: 900px) {
+    .pq-head { display: none; }
+    .pq-list li { grid-template-columns: 1fr; row-gap: 10px; padding: 16px 0; }
+    .pq-amount { text-align: left; }
+    .pq-note:empty { display: none; }
   }
 
   /* Solapa SEO (app/(app)/clientes/[id]/seo). */
@@ -2786,6 +2831,7 @@ body {
 
   /* Objetivo de facturación (Vista general, solo equipo): objetivo, facturado, lo que falta y la barra de avance. */
   .goal-figs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .goal-figs.four { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .goal-figs > div { padding: 4px 18px 4px 0; }
   .goal-figs > div + div { padding-left: 22px; border-left: 1px solid var(--line); }
   .goal-figs .label { font-size: 12.5px; color: var(--muted); font-weight: 500; }
@@ -2797,6 +2843,10 @@ body {
   .goal-note { margin: 14px 0 0; font-size: 12px; line-height: 1.45; color: var(--muted-2); }
   .goal-note b { color: var(--navy); font-weight: 600; }
   .goal-progress b { font-family: var(--font-display); font-size: 15px; font-weight: 700; color: var(--magenta); font-variant-numeric: tabular-nums; }
+  @media (max-width: 1150px) {
+    .goal-figs.four { grid-template-columns: 1fr; gap: 14px; }
+    .goal-figs.four > div, .goal-figs.four > div + div { padding: 0 0 0 14px; border-left: 2px solid var(--line); }
+  }
   @media (max-width: 720px) {
     .goal-figs { grid-template-columns: 1fr; gap: 14px; }
     .goal-figs > div, .goal-figs > div + div { padding: 0 0 0 14px; border-left: 2px solid var(--line); }
