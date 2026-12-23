@@ -1,18 +1,18 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { getAdminSession } from "@/lib/auth";
+import { getSession } from "@/lib/auth";
 import { type PlanStep, isPlanStatus, parsePlanFields, setStep } from "@/lib/it-plan";
 import { createClient, isMissingTable } from "@/lib/supabase/server";
 
-// Plan de acción de IT. Solo administradores: se valida acá y lo vuelve a validar
-// la RLS, porque todo se escribe con la sesión de la persona.
+// Plan de acción de IT. Lo usa todo el equipo (perfil activo): se valida acá y
+// lo vuelve a validar la RLS, porque todo se escribe con la sesión de la persona.
 
 export type PlanResult = { ok: true; error: null } | { ok: false; error: string };
 
 const TABLE = "intranet_it_plan";
 const no = (error: string): PlanResult => ({ ok: false, error });
-const NO_ADMIN = no("Solo un administrador puede cambiar el plan de acción.");
+const NO_ACCESS = no("No tenés acceso al plan de acción.");
 const GONE = no("Esa tarjeta ya no existe: actualizá la pantalla.");
 const CHANGED = no("Alguien cambió esta tarjeta mientras tanto. Actualizá la pantalla y probá de nuevo.");
 
@@ -27,14 +27,19 @@ function done(): PlanResult {
   return { ok: true, error: null };
 }
 
+async function teamSession() {
+  const session = await getSession();
+  return session?.profile?.active ? session : null;
+}
+
 const now = () => new Date().toISOString();
 
 // Crea la tarjeta o, con `target`, guarda los cambios de una que ya existe.
 // updatedAt es el de cuando se abrió el formulario: si otra persona la tocó en el
 // medio (tildó un paso, la movió), no se pisa.
 export async function savePlanCard(target: { id: string; updatedAt: string } | null, input: unknown): Promise<PlanResult> {
-  const session = await getAdminSession();
-  if (!session) return NO_ADMIN;
+  const session = await teamSession();
+  if (!session) return NO_ACCESS;
   const parsed = parsePlanFields(input);
   if ("error" in parsed) return no(parsed.error);
   const { fields } = parsed;
@@ -56,7 +61,7 @@ export async function savePlanCard(target: { id: string; updatedAt: string } | n
 }
 
 export async function movePlanCard(id: string, status: string): Promise<PlanResult> {
-  if (!(await getAdminSession())) return NO_ADMIN;
+  if (!(await teamSession())) return NO_ACCESS;
   if (!isPlanStatus(status)) return no("Esa columna no existe.");
   const { data, error } = await (await createClient())
     .from(TABLE)
@@ -70,7 +75,7 @@ export async function movePlanCard(id: string, status: string): Promise<PlanResu
 // Los pasos viven en una sola columna: se leen, se cambia uno y se guardan solo si
 // nadie tocó la tarjeta en el medio.
 export async function togglePlanStep(id: string, stepId: string, checked: boolean): Promise<PlanResult> {
-  if (!(await getAdminSession())) return NO_ADMIN;
+  if (!(await teamSession())) return NO_ACCESS;
   const supabase = await createClient();
   const { data: row, error: readError } = await supabase
     .from(TABLE)
@@ -92,7 +97,7 @@ export async function togglePlanStep(id: string, stepId: string, checked: boolea
 }
 
 export async function deletePlanCard(id: string): Promise<PlanResult> {
-  if (!(await getAdminSession())) return NO_ADMIN;
+  if (!(await teamSession())) return NO_ACCESS;
   // Si otra persona ya la borró, el resultado es el mismo: no hace falta avisar.
   const { error } = await (await createClient()).from(TABLE).delete().eq("id", String(id));
   return error ? fail(error, "No se pudo borrar la tarjeta.") : done();

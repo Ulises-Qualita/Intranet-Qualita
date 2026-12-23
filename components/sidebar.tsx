@@ -14,12 +14,12 @@ import { UserAvatar } from "./user-avatar";
 
 // area null = no pertenece a un área: el agente consulta las que el usuario
 // tenga, así que aparece con cualquiera habilitada.
-// adminOnly = solo el rol admin (el área "admin" no alcanza).
-const STUDIO_NAV: { href: string; label: string; icon: IconName; area: AreaKey | null; adminOnly?: boolean }[] = [
+// everyone = la ve todo el equipo, también quien no tiene ninguna área habilitada.
+const STUDIO_NAV: { href: string; label: string; icon: IconName; area: AreaKey | null; everyone?: boolean }[] = [
   { href: "/", label: "Inicio", icon: "home", area: "inicio" },
   { href: "/clientes", label: "Clientes", icon: "briefcase", area: "clientes" },
   // Desarrollo de la intranet: plan de acción y monitor n8n.
-  { href: "/it", label: "IT", icon: "bolt", area: null, adminOnly: true },
+  { href: "/it", label: "IT", icon: "bolt", area: null, everyone: true },
   { href: "/equipo", label: "Equipo", icon: "team", area: "equipo" },
   // Las reuniones con clientes de quien entra, de su propio calendario.
   { href: "/reuniones", label: "Reuniones", icon: "calendar", area: null },
@@ -50,7 +50,6 @@ export function Sidebar({
   clients,
   studio = null,
   hidden = [],
-  isAdmin = false,
 }: {
   user: SessionUser;
   access: Record<AreaKey, boolean>;
@@ -60,7 +59,6 @@ export function Sidebar({
   studio?: Client | null;
   // Items apagados en Administración → Funciones en prueba (p. ej. "/foro").
   hidden?: string[];
-  isAdmin?: boolean;
 }) {
   const pathname = usePathname();
 
@@ -81,9 +79,8 @@ export function Sidebar({
           // Con el panel interno de Qualita a la vista, el equipo está en su solapa Equipo.
           (item) =>
             !hidden.includes(item.href) &&
-            (!item.adminOnly || isAdmin) &&
             !(item.href === "/equipo" && studio) &&
-            (item.area ? access[item.area] : Object.values(access).some(Boolean)),
+            (item.everyone || (item.area ? access[item.area] : Object.values(access).some(Boolean))),
         ).flatMap((item) => [
           // Las que tienen solapas con ruta propia (/admin/cuentas…) siguen marcadas en todas.
           <NavLink

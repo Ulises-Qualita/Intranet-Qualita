@@ -1,12 +1,14 @@
 import { ClientAvatar } from "@/components/client-avatar";
 import { Card, EmptyState, NoAccess, Pill } from "@/components/ui";
-import { getAdminSession } from "@/lib/auth";
+import { getSession } from "@/lib/auth";
 import { getClients } from "@/lib/data";
 
 // Monitor n8n: por ahora solo la interfaz (pedido 2026-12-23: "por ahora no lo
-// conectemos"). Lista los clientes activos; no llama a n8n ni inventa datos.
+// conectemos"). Lista los clientes activos que ve cada uno (RLS: un miembro,
+// los asignados); no llama a n8n ni inventa datos.
 export default async function ItN8nPage() {
-  if (!(await getAdminSession())) return <NoAccess />;
+  const session = await getSession();
+  if (!session?.profile?.active) return <NoAccess />;
   const clients = await getClients();
 
   return (
@@ -30,7 +32,7 @@ export default async function ItN8nPage() {
 
       <Card title="Clientes" hint={`${clients.length} ${clients.length === 1 ? "activo" : "activos"}`} className="mt-4">
         {clients.length === 0 ? (
-          <EmptyState label="Sin clientes">Todavía no hay clientes activos.</EmptyState>
+          <EmptyState label="Sin clientes">No tenés clientes activos asignados.</EmptyState>
         ) : (
           <table className="ctable">
             <thead>

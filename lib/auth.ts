@@ -70,13 +70,6 @@ export async function getAreaSession(area: AreaKey) {
   return session && canAccess(session.profile, area) ? session : null;
 }
 
-// Para lo que es solo de administradores (rol admin y perfil activo; el área
-// "admin" sola no alcanza): la sesión, o null.
-export async function getAdminSession() {
-  const session = await getSession();
-  return session?.profile?.role === "admin" && session.profile.active ? session : null;
-}
-
 // ---------- Cuentas de clientes (/mi-empresa) ----------
 
 export type ClientSession = { userId: string; email: string; clientId: string; active: boolean };

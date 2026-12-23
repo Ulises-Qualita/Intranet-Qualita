@@ -5,11 +5,14 @@
 -- [{ "id": "…", "text": "…", "done": false }]. Los valores de status y priority
 -- son los de lib/tasks.ts (todo | doing | blocked | done).
 --
--- RLS: leen y escriben solo los administradores activos. La intranet usa la sesión
--- de la persona, no service_role. intranet_is_active() viene de 2026-09-18-foro.sql.
+-- RLS: lee y escribe todo el equipo (perfil activo). Las cuentas de clientes no
+-- tienen perfil (2026-09-25-cuentas-clientes.sql), así que quedan afuera, igual que
+-- los perfiles inactivos. La intranet usa la sesión de la persona, no service_role.
+-- intranet_is_active() viene de 2026-09-18-foro.sql.
 --
 -- Correr en Supabase → SQL Editor, el archivo entero (proyecto compartido: solo
--- crea objetos con el prefijo intranet_).
+-- crea objetos con el prefijo intranet_). Se puede volver a correr: no borra tarjetas y
+-- reemplaza la política de la primera versión, que era solo para administradores.
 
 create table if not exists public.intranet_it_plan (
   id           uuid primary key default gen_random_uuid(),
@@ -28,9 +31,10 @@ create table if not exists public.intranet_it_plan (
 alter table public.intranet_it_plan enable row level security;
 
 drop policy if exists "intranet_it_plan_admin" on public.intranet_it_plan;
-create policy "intranet_it_plan_admin"
+drop policy if exists "intranet_it_plan_team" on public.intranet_it_plan;
+create policy "intranet_it_plan_team"
   on public.intranet_it_plan for all to authenticated
-  using ((select public.intranet_is_admin()) and (select public.intranet_is_active()))
-  with check ((select public.intranet_is_admin()) and (select public.intranet_is_active()));
+  using ((select public.intranet_is_active()))
+  with check ((select public.intranet_is_active()));
 
 notify pgrst, 'reload schema';

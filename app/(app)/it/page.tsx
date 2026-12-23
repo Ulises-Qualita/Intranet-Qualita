@@ -1,5 +1,5 @@
 import { Card, EmptyState, NoAccess } from "@/components/ui";
-import { getAdminSession } from "@/lib/auth";
+import { getSession } from "@/lib/auth";
 import { getTeam } from "@/lib/data";
 import { todayISO } from "@/lib/format";
 import type { PlanCard } from "@/lib/it-plan";
@@ -7,9 +7,10 @@ import { createClient, isMissingTable } from "@/lib/supabase/server";
 import { PlanBoard } from "./plan-board";
 
 // Plan de acción: el tablero manual del desarrollo de la intranet. Se lee con la
-// sesión de la persona (la RLS solo deja a los administradores).
+// sesión de la persona (la RLS deja a cualquier perfil activo del equipo).
 export default async function ItPlanPage() {
-  if (!(await getAdminSession())) return <NoAccess />;
+  const session = await getSession();
+  if (!session?.profile?.active) return <NoAccess />;
 
   const supabase = await createClient();
   const [{ data, error }, team] = await Promise.all([
