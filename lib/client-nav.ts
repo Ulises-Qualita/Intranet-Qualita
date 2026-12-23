@@ -4,13 +4,15 @@
 // primera solapa que haya.
 import { type AreaKey, type Profile, canAccess } from "./auth-shared";
 import { type HiddenTabs, type TabKey, isTabHidden } from "./client-tabs";
+import { SELLERS_CLIENT } from "./sellers";
 import { SHOW_TASKS } from "./tasks";
 
 // Solo las vistas de consulta del cliente. Editar se entra desde la tabla de
 // /clientes: es una acción de gestión, no una solapa que se mire a diario.
 // tab: la clave con que se desactiva en "Editar cliente" (lib/client-tabs.ts);
 // Vista general no tiene, siempre se ve.
-export type ClientNavItem = { suffix: string; label: string; area: AreaKey; tab?: TabKey };
+// only: slug del único cliente que la tiene (no va en CLIENT_TABS: no se apaga).
+export type ClientNavItem = { suffix: string; label: string; area: AreaKey; tab?: TabKey; only?: string };
 
 const CLIENT_NAV = (
   [
@@ -19,6 +21,8 @@ const CLIENT_NAV = (
     // Google Ads: misma área que META (publicidad). Solo en el panel del equipo.
     { suffix: "/gads", label: "GADS", area: "meta", tab: "gads" },
     { suffix: "/crm", label: "CRM", area: "crm", tab: "crm" },
+    // Quién recibe las consultas nuevas (n8n). Solo Disegno Milano, solo equipo.
+    { suffix: "/vendedores", label: "Vendedores", area: "clientes", only: SELLERS_CLIENT },
     // Etiquetas del sitio. Solo en el panel del equipo.
     { suffix: "/gtm", label: "GTM", area: "clientes", tab: "gtm" },
     // Sacadas del CRM (2026-12-04): cuánto tardan en contestar (solo Kommo), cuánto
@@ -57,7 +61,7 @@ const CLIENT_NAV = (
 // como esa solapa, sin padre. Lo que no está en un grupo va suelto (Vista general,
 // Manual de marca, Redes, Cerebros).
 export const TAB_GROUPS: { key: string; label: string; suffixes: string[] }[] = [
-  { key: "tracking", label: "Tracking", suffixes: ["/meta", "/gads", "/crm", "/gtm", "/tiempos", "/ciclo", "/conversaciones", "/social-listening", "/reportes"] },
+  { key: "tracking", label: "Tracking", suffixes: ["/meta", "/gads", "/crm", "/vendedores", "/gtm", "/tiempos", "/ciclo", "/conversaciones", "/social-listening", "/reportes"] },
   { key: "web", label: "Web", suffixes: ["/web", "/seo", "/ga4"] },
   { key: "archivos", label: "Archivos", suffixes: ["/drive", "/guias"] },
   { key: "proyecto", label: "Proyecto", suffixes: ["/reuniones", "/portal", "/tareas", "/equipo"] },
@@ -87,16 +91,16 @@ const INTERNAL_EXTRA: ClientNavItem[] = [
 
 // Primero el grupo Web y después GTM (pedido 2026-12-21); el resto, como en CLIENT_NAV.
 const INTERNAL_FIRST = TAB_GROUPS.find((g) => g.key === "web")?.suffixes ?? [];
-const INTERNAL_ON: ClientNavItem[] = CLIENT_NAV.filter((item) => item.suffix !== "" && !(item.tab && INTERNAL_OFF.includes(item.tab)));
+const INTERNAL_ON: ClientNavItem[] = CLIENT_NAV.filter((item) => item.suffix !== "" && !item.only && !(item.tab && INTERNAL_OFF.includes(item.tab)));
 const INTERNAL_NAV = [
   ...INTERNAL_ON.filter((item) => INTERNAL_FIRST.includes(item.suffix)),
   ...INTERNAL_ON.filter((item) => !INTERNAL_FIRST.includes(item.suffix)),
 ];
 
 // Las solapas que ve este usuario en el panel de este cliente, en orden.
-export function teamNav(client: { internal: boolean; hiddenTabs: HiddenTabs }, profile: Profile | null): ClientNavItem[] {
+export function teamNav(client: { slug?: string; internal: boolean; hiddenTabs: HiddenTabs }, profile: Profile | null): ClientNavItem[] {
   const list = client.internal
     ? [...INTERNAL_NAV, ...INTERNAL_EXTRA]
-    : CLIENT_NAV;
+    : CLIENT_NAV.filter((item) => !item.only || item.only === client.slug);
   return list.filter((item) => canAccess(profile, item.area) && !(item.tab && isTabHidden(client.hiddenTabs, "team", item.tab)));
 }

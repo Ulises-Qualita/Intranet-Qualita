@@ -64,6 +64,13 @@ describe("client-nav", () => {
     expect(suffixes).not.toContain("/gads");
     expect(suffixes).toContain("/crm");
   });
+  it("Vendedores solo está en Disegno Milano", () => {
+    const has = (slug: string, internal = false) =>
+      teamNav({ slug, internal, hiddenTabs: NO_HIDDEN_TABS }, admin).some((i) => i.suffix === "/vendedores");
+    expect(has("disegno-milano")).toBe(true);
+    expect(has("arteplac")).toBe(false);
+    expect(has("qualita", true)).toBe(false);
+  });
   it("sin perfil no ve nada", () => {
     expect(teamNav({ internal: false, hiddenTabs: NO_HIDDEN_TABS }, null)).toEqual([]);
   });

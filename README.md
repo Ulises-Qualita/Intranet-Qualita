@@ -34,3 +34,10 @@ You can check out [the Next.js GitHub repository](https://github.com/vercel/next
 The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
 
 Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+
+## Variables de entorno
+
+La lista completa está en `.env.example`. Para la solapa Vendedores de Disegno Milano:
+
+- `N8N_PANEL_URL`: webhook de n8n que lee y cambia los vendedores.
+- `N8N_PANEL_TOKEN`: token que se manda en `X-Panel-Token`. Es secreto: solo se usa en el server, nunca en una variable `NEXT_PUBLIC_*`.
