@@ -51,7 +51,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       {/* Presencia en el layout: cualquier pantalla abierta cuenta como en línea. */}
       <PresenceProvider userId={user.id}>
         <div className="shell">
-          <Sidebar user={user} access={access} clients={clients} studio={studio} hidden={forum ? [] : ["/foro"]} />
+          <Sidebar user={user} access={access} clients={clients} studio={studio} hidden={forum ? [] : ["/foro"]} isAdmin={profile.role === "admin"} />
           <div className="main">{children}</div>
           {/* El agente solo consulta áreas habilitadas; sin ninguna no tendría nada
               que responder, así que directamente no aparece. */}

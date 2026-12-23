@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 
 // Sin sesión: nada del equipo ni de los clientes se ve, todo lleva al login.
 test.describe("Sin sesión", () => {
-  for (const path of ["/", "/clientes", "/admin", "/admin/cuentas", "/equipo", "/agente", "/foro", "/mi-empresa", "/mi-empresa/portal", "/clientes/qualita/meta?mes=2026-10"]) {
+  for (const path of ["/", "/clientes", "/admin", "/admin/cuentas", "/equipo", "/it", "/it/n8n", "/agente", "/foro", "/mi-empresa", "/mi-empresa/portal", "/clientes/qualita/meta?mes=2026-10"]) {
     test(`${path} → /login`, async ({ page }) => {
       await page.goto(path);
       await expect(page).toHaveURL(/\/login$/);
