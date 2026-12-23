@@ -1,17 +1,22 @@
 ---
 paths:
   - "**/vendedores/**"
-  - "lib/sellers.ts"
+  - "lib/sellers*.ts"
 ---
 
-# Vendedores (solo Disegno Milano)
+# Automatización: vendedores (solo Disegno Milano)
 
-- Solapa de Tracking `/clientes/disegno-milano/vendedores` (pedido 2026-12-23): qué
-  vendedores reciben las consultas de particulares y de profesionales. Solo equipo,
-  área `clientes`. No está en `CLIENT_TABS`: es de un solo cliente (`only` en
-  `lib/client-nav.ts`, slug en `SELLERS_CLIENT`), así no aparece en "Editar cliente"
-  de los demás.
-- Los datos viven en n8n, sin tabla propia. `app/api/vendedores` reenvía GET y POST
+- Solapa **Automatización**, la última de Tracking, después de Reportes (se llamaba
+  Vendedores; la ruta sigue siendo `/clientes/disegno-milano/vendedores`). Pedido 2026-12-23: qué
+  vendedores reciben las consultas de particulares y de profesionales. Área
+  `clientes`. Clave `vendedores` en `CLIENT_TABS`, pero de un solo cliente (`TAB_ONLY`
+  / `tabForClient`, slug en `SELLERS_CLIENT`): en los demás no existe ni aparece en
+  "Editar cliente".
+- Cuenta del cliente: `/mi-empresa/vendedores`, apagada hasta prenderla en "Editar
+  cliente" → Solapas (`CLIENT_DEFAULT_OFF`). Puede **ver y cambiar** (decisión del
+  usuario, 2026-12-23). Usa su propia ruta (`/mi-empresa/vendedores/datos`, que valida
+  la empresa y la solapa) y no recibe los errores técnicos.
+- Los datos viven en n8n, sin tabla propia. `lib/sellers-api.ts` reenvía GET y POST
   a `N8N_PANEL_URL` con `X-Panel-Token` (`N8N_PANEL_TOKEN`, solo server) y devuelve
   el mismo estado y JSON. Un 403 es el token mal puesto; la falta de sesión o de
   acceso al cliente responde 401 para no confundirse con eso.

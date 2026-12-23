@@ -2,8 +2,9 @@
 
 import { useEffect, useState } from "react";
 import { ActionButton } from "@/components/actions";
-import { Loading } from "@/components/loader";
+import { Loading, Spinner } from "@/components/loader";
 import { Card, EmptyState, Pill } from "@/components/ui";
+import { initialsOf } from "@/lib/auth-shared";
 import { relativeTime } from "@/lib/format";
 import { type Seller, type SellerChange, type SellerGroup, type SellersResponse, formatWhatsapp, receivers, sortByTeam } from "@/lib/sellers";
 
@@ -13,10 +14,10 @@ const GROUPS: { key: SellerGroup; title: string; label: string }[] = [
 ];
 
 // Sin `change`, la lista; con `change`, guarda y devuelve la lista actualizada.
-async function callSellers(change?: SellerChange): Promise<SellersResponse> {
+async function callSellers(endpoint: string, change?: SellerChange): Promise<SellersResponse> {
   try {
     const res = await fetch(
-      "/api/vendedores",
+      endpoint,
       change
         ? { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(change) }
         : { cache: "no-store" },
@@ -37,7 +38,8 @@ async function callSellers(change?: SellerChange): Promise<SellersResponse> {
   }
 }
 
-export function SellersPanel() {
+// endpoint: la ruta del equipo o la de la cuenta del cliente.
+export function SellersPanel({ endpoint }: { endpoint: string }) {
   const [sellers, setSellers] = useState<Seller[] | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [saving, setSaving] = useState<{ id: number; group: SellerGroup } | null>(null);
@@ -50,23 +52,23 @@ export function SellersPanel() {
 
   useEffect(() => {
     let alive = true;
-    callSellers().then((result) => {
+    callSellers(endpoint).then((result) => {
       if (alive) showList(result);
     });
     return () => {
       alive = false;
     };
-  }, []);
+  }, [endpoint]);
 
   function retry() {
     setLoadError(null);
-    callSellers().then(showList);
+    callSellers(endpoint).then(showList);
   }
 
   async function toggle(seller: Seller, group: SellerGroup) {
     setSaveError(null);
     setSaving({ id: seller.id, group });
-    const result = await callSellers({ id: seller.id, [group]: !seller[group] });
+    const result = await callSellers(endpoint, { id: seller.id, [group]: !seller[group] });
     // Si falló, la lista no cambió y el interruptor vuelve solo a como estaba.
     if (result.ok) setSellers(result.vendedores);
     else setSaveError({ id: seller.id, message: result.error });
@@ -74,7 +76,7 @@ export function SellersPanel() {
   }
 
   return (
-    <Card title="Vendedores" hint="Quién recibe las consultas de la web y de Meta">
+    <Card title="Vendedores" hint="Quién recibe las consultas de la web y de Meta" className="sellers-card">
       {loadError ? (
         <div role="alert">
           <p className="form-error">{loadError}</p>
@@ -85,28 +87,41 @@ export function SellersPanel() {
       ) : !sellers ? (
         <Loading rows={4}>Buscando los vendedores</Loading>
       ) : !sellers.length ? (
-        <EmptyState label="Sin datos">No hay vendedores cargados en n8n.</EmptyState>
+        <EmptyState label="Sin datos">Todavía no hay vendedores cargados.</EmptyState>
       ) : (
         <>
-          <p className="sellers-summary" aria-live="polite">
+          <div className="sellers-summary" aria-live="polite">
+            {GROUPS.map((g) => {
+              const count = sellers.filter((s) => s[g.key]).length;
+              return (
+                <div key={g.key}>
+                  <span>{g.title}</span>
+                  <b>{receivers(sellers, g.key) || "Nadie"}</b>
+                  <small>{count === 1 ? "Recibe todas las consultas" : `Se reparten por turnos entre ${count}`}</small>
+                </div>
+              );
+            })}
+          </div>
+          <div className="sellers-head" aria-hidden>
+            <span>Vendedor</span>
+            <span>WhatsApp</span>
             {GROUPS.map((g) => (
-              <span key={g.key}>
-                <b>{g.title}:</b> {receivers(sellers, g.key) || "nadie"}
-              </span>
+              <span key={g.key}>{g.title}</span>
             ))}
-          </p>
+            <span>Actualizado</span>
+          </div>
           <ul className="sellers">
             {sortByTeam(sellers).map((s) => (
-              <li key={s.id}>
+              <li key={s.id} className={s.particular || s.profesional ? undefined : "off"}>
                 <div className="sellers-who">
-                  <div className="sellers-name">
-                    <b>{s.nombre}</b>
-                    {s.equipo && <Pill variant="neg">{s.equipo}</Pill>}
-                    {!s.particular && !s.profesional && <Pill variant="pendiente">No recibe leads</Pill>}
-                  </div>
-                  <span>{formatWhatsapp(s.whatsapp)}</span>
-                  <small>Actualizado {relativeTime(s.actualizado)}</small>
+                  <span className="sellers-av" aria-hidden>
+                    {initialsOf(s.nombre)}
+                  </span>
+                  <b>{s.nombre}</b>
+                  {s.equipo && <span className="sellers-team">{s.equipo}</span>}
+                  {!s.particular && !s.profesional && <Pill variant="warm">No recibe leads</Pill>}
                 </div>
+                <span className="sellers-wa">{formatWhatsapp(s.whatsapp)}</span>
                 {GROUPS.map((g) => {
                   const busy = saving?.id === s.id && saving.group === g.key;
                   // Mientras se guarda ya se ve en la posición nueva.
@@ -126,9 +141,14 @@ export function SellersPanel() {
                         disabled={saving !== null}
                         onClick={() => toggle(s, g.key)}
                       />
+                      {busy && <Spinner size={13} brand />}
                     </div>
                   );
                 })}
+                <small className="sellers-when">
+                  <span>Actualizado </span>
+                  {relativeTime(s.actualizado)}
+                </small>
                 {saveError?.id === s.id && (
                   <p className="form-error" role="alert">
                     {saveError.message}

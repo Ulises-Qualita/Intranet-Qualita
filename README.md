@@ -37,7 +37,7 @@ Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/bui
 
 ## Variables de entorno
 
-La lista completa está en `.env.example`. Para la solapa Vendedores de Disegno Milano:
+La lista completa está en `.env.example`. Para la solapa Automatización (vendedores) de Disegno Milano:
 
 - `N8N_PANEL_URL`: webhook de n8n que lee y cambia los vendedores.
 - `N8N_PANEL_TOKEN`: token que se manda en `X-Panel-Token`. Es secreto: solo se usa en el server, nunca en una variable `NEXT_PUBLIC_*`.

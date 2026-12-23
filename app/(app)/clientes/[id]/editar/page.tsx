@@ -37,7 +37,7 @@ export default async function EditarClientePage({ params }: { params: Promise<{ 
           </div>
           <div className="grid">
             <LogoUploader client={client} />
-            <TabsPicker clientId={client.id} hiddenTabs={client.hiddenTabs} />
+            <TabsPicker clientId={client.id} slug={client.slug} hiddenTabs={client.hiddenTabs} />
           </div>
         </div>
       </section>

@@ -5,7 +5,7 @@ import { getClient } from "@/lib/data";
 import { SELLERS_CLIENT } from "@/lib/sellers";
 import { SellersPanel } from "./sellers-panel";
 
-// Solo de Disegno Milano (`only` en lib/client-nav.ts). Los datos se piden a n8n
+// Solo de Disegno Milano (tabForClient en lib/client-tabs.ts). Los datos se piden a n8n
 // desde el navegador, por app/api/vendedores.
 export default async function VendedoresPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -14,7 +14,7 @@ export default async function VendedoresPage({ params }: { params: Promise<{ id:
   if (client?.slug !== SELLERS_CLIENT) notFound();
   return (
     <section className="view">
-      <SellersPanel />
+      <SellersPanel endpoint="/api/vendedores" />
     </section>
   );
 }

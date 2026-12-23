@@ -23,6 +23,7 @@ const TAB_ICONS: Record<string, IconName> = {
   Reuniones: "calendar",
   Repositorio: "folder",
   Equipo: "team",
+  Automatización: "users",
 };
 
 // Sidebar de la cuenta de un cliente (/mi-empresa): su empresa y sus pestañas,

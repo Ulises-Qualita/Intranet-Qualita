@@ -7,6 +7,8 @@
 // CLIENT_DEFAULT_OFF, que para la cuenta del cliente arrancan apagadas).
 // "Vista general" no está acá: es la entrada al cliente y siempre se ve.
 
+import { SELLERS_CLIENT } from "./sellers";
+
 export const CLIENT_TABS = [
   { key: "meta", team: "META", client: "META" },
   { key: "gads", team: "GADS", client: "GADS" },
@@ -33,6 +35,8 @@ export const CLIENT_TABS = [
   { key: "reportes", team: "Reportes", client: null },
   // Arranca apagada para la cuenta del cliente (CLIENT_DEFAULT_OFF).
   { key: "marca", team: "Manual de marca", client: "Manual de marca" },
+  // Solo de Disegno Milano (TAB_ONLY). Para la cuenta del cliente arranca apagada.
+  { key: "vendedores", team: "Automatización", client: "Automatización" },
 ] as const;
 
 export type TabKey = (typeof CLIENT_TABS)[number]["key"];
@@ -40,6 +44,10 @@ export type TabZone = "team" | "client";
 export type HiddenTabs = Record<TabZone, TabKey[]>;
 
 export const NO_HIDDEN_TABS: HiddenTabs = { team: [], client: [] };
+
+// Solapas de un solo cliente (su slug): en los demás no existen ni aparecen para prender.
+const TAB_ONLY: Partial<Record<TabKey, string>> = { vendedores: SELLERS_CLIENT };
+export const tabForClient = (key: TabKey, slug?: string) => !TAB_ONLY[key] || TAB_ONLY[key] === slug;
 
 export const isTabKey = (value: unknown): value is TabKey => CLIENT_TABS.some((t) => t.key === value);
 
@@ -51,7 +59,7 @@ export const isTabHidden = (hidden: HiddenTabs, zone: TabZone, key: TabKey) => h
 // Solapas que arrancan APAGADAS para la cuenta del cliente (las del equipo
 // siempre arrancan prendidas). Como se guardan las ocultas, para estas se guarda
 // además `clientShown`: los clientes en los que alguien la prendió a mano.
-export const CLIENT_DEFAULT_OFF: readonly TabKey[] = ["marca", "tiempos", "ciclo", "conversaciones", "seo"];
+export const CLIENT_DEFAULT_OFF: readonly TabKey[] = ["marca", "tiempos", "ciclo", "conversaciones", "seo", "vendedores"];
 
 // Lo que venga de la base, normalizado: claves desconocidas afuera, sin repetidos.
 export function parseHiddenTabs(raw: unknown): HiddenTabs {

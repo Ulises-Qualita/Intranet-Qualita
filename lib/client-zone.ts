@@ -3,7 +3,7 @@ import { cache } from "react";
 import { type ClientSession, getClientSession } from "./auth";
 import { calendarConfigured } from "./calendar";
 import { driveConfigured } from "./drive";
-import { isTabHidden, type TabKey } from "./client-tabs";
+import { isTabHidden, tabForClient, type TabKey } from "./client-tabs";
 import { type Client, getAllClients } from "./data";
 
 export type ClientZone = { session: ClientSession; client: Client };
@@ -57,6 +57,8 @@ export function clientTabs(client: Client): ClientNavTab[] {
     { href: `${CLIENT_BASE}/equipo`, label: "Equipo", show: true, tab: "equipo" },
     // Arranca apagada (CLIENT_DEFAULT_OFF): el equipo la prende por cliente.
     { href: `${CLIENT_BASE}/marca`, label: "Manual de marca", show: true, tab: "marca" },
+    // Solo Disegno Milano, y también arranca apagada.
+    { href: `${CLIENT_BASE}/vendedores`, label: "Automatización", show: tabForClient("vendedores", client.slug), tab: "vendedores" },
   ];
   const visible = tabs.filter((t) => t.show && !(t.tab && isTabHidden(client.hiddenTabs, "client", t.tab)));
   const crm = visible.some((t) => t.tab === "crm");

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Profile } from "@/lib/auth-shared";
-import { CLIENT_TABS, NO_HIDDEN_TABS, applyTabChange, parseHiddenTabs, tabInZone, CLIENT_DEFAULT_OFF } from "@/lib/client-tabs";
+import { CLIENT_TABS, NO_HIDDEN_TABS, applyTabChange, parseHiddenTabs, tabForClient, tabInZone, CLIENT_DEFAULT_OFF } from "@/lib/client-tabs";
 import { INTERNAL_OFF, TAB_GROUPS, teamNav } from "@/lib/client-nav";
 import { adStatusFromMeta, isAdStatus, mainAdStatus } from "@/lib/ad-status";
 import { isClientStatus, statusMeta } from "@/lib/client-status";
@@ -10,7 +10,7 @@ const admin: Profile = { id: "1", email: null, full_name: null, role: "admin", a
 describe("client-tabs", () => {
   it("Manual de marca y las de Tracking/SEO arrancan apagadas para el cliente", () => {
     expect(parseHiddenTabs(null)).toEqual({ team: [], client: [...CLIENT_DEFAULT_OFF] });
-    expect(CLIENT_DEFAULT_OFF).toEqual(["marca", "tiempos", "ciclo", "conversaciones", "seo"]);
+    expect(CLIENT_DEFAULT_OFF).toEqual(["marca", "tiempos", "ciclo", "conversaciones", "seo", "vendedores"]);
   });
   it("normaliza: claves desconocidas, repetidas y de otra zona afuera", () => {
     expect(parseHiddenTabs({ team: ["meta", "meta", "nope"], client: ["tareas", "crm"] })).toEqual({ team: ["meta"], client: ["crm", ...CLIENT_DEFAULT_OFF] });
@@ -64,12 +64,14 @@ describe("client-nav", () => {
     expect(suffixes).not.toContain("/gads");
     expect(suffixes).toContain("/crm");
   });
-  it("Vendedores solo está en Disegno Milano", () => {
+  it("Automatización (vendedores) solo está en Disegno Milano", () => {
     const has = (slug: string, internal = false) =>
       teamNav({ slug, internal, hiddenTabs: NO_HIDDEN_TABS }, admin).some((i) => i.suffix === "/vendedores");
     expect(has("disegno-milano")).toBe(true);
     expect(has("arteplac")).toBe(false);
     expect(has("qualita", true)).toBe(false);
+    expect(tabForClient("vendedores", "arteplac")).toBe(false);
+    expect(tabForClient("crm", "arteplac")).toBe(true);
   });
   it("sin perfil no ve nada", () => {
     expect(teamNav({ internal: false, hiddenTabs: NO_HIDDEN_TABS }, null)).toEqual([]);
