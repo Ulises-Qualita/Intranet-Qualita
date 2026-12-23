@@ -150,7 +150,7 @@ export async function CicloView({ c, range, internal }: { c: Client; range: Peri
         ) : (
           <>
             <div className="table-wrap">
-              <table className="ctable cycle-table">
+              <table className="ctable stacked cycle-table">
                 <thead>
                   <tr>
                     <th>Etapa</th>
@@ -166,7 +166,7 @@ export async function CicloView({ c, range, internal }: { c: Client; range: Peri
                         <td>
                           <b title={r.stage}>{r.stage}</b>
                         </td>
-                        <td className="num">{time(r.all)}</td>
+                        <td data-label="Promedio" className="num">{time(r.all)}</td>
                         <td className="bar-cell">
                           <div className="track">
                             <div className="bar" style={{ width: `${width}%`, backgroundSize: `${10000 / width}% 100%` }} />

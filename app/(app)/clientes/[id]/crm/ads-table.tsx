@@ -38,7 +38,7 @@ export function AdsTable({
   return (
     <>
       <div className="table-wrap">
-        <table className="ctable">
+        <table className="ctable stacked">
           <thead>
             <tr>
               <th>Anuncio</th>
@@ -63,12 +63,12 @@ export function AdsTable({
                       <b>{ad.name}</b>
                     </Link>
                   </td>
-                  {statuses && <td>{Object.hasOwn(statuses, ad.name) ? <AdStatusPill status={statuses[ad.name]} /> : "—"}</td>}
-                  <td className="num">{integer(ad.leads)}</td>
+                  {statuses && <td data-label="Estado">{Object.hasOwn(statuses, ad.name) ? <AdStatusPill status={statuses[ad.name]} /> : "—"}</td>}
+                  <td data-label="Leads" className="num">{integer(ad.leads)}</td>
                   {showWon && (
                     <>
-                      <td className="num">{integer(ad.won)}</td>
-                      <td className="num">
+                      <td data-label="Ganadas" className="num">{integer(ad.won)}</td>
+                      <td data-label="Facturado" className="num">
                         {ad.ticketTotal || ad.usdTotal
                           ? [ad.ticketTotal ? money(ad.ticketTotal) : null, ad.usdTotal ? dollars(ad.usdTotal) : null]
                               .filter(Boolean)

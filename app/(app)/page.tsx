@@ -235,7 +235,7 @@ export default async function InicioPage({
             <EmptyState label="Sin clientes">Creá el primero desde la solapa Clientes.</EmptyState>
           ) : (
             <div className="table-wrap">
-              <table className="ctable ptl-table">
+              <table className="ctable stacked ptl-table">
                 <thead>
                   <tr>
                     <th>Cliente</th>
@@ -259,7 +259,7 @@ export default async function InicioPage({
                             <b>{c.name}</b>
                           </Link>
                         </td>
-                        <td className="ptl-cell">
+                        <td data-label="Etapas del proyecto" className="ptl-cell wide">
                           {project ? (
                             <PillarTimeline
                               steps={steps.filter((s) => pillarColumns.includes(s.name as (typeof PILLARS)[number]))}

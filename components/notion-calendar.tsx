@@ -18,6 +18,8 @@ const fullDay = (iso: string) => {
 // deslizando. Los meses llegan armados desde el server; acá solo se elige cuál ver.
 // Cada evento (fila de Notion o reunión) abre su detalle en un diálogo.
 // `twoLines`: la database tiene Entregable y cada evento lo muestra debajo del título.
+// En el celular los eventos no entran en la grilla: quedan como marcas de color y el
+// mes se lee en la lista de abajo (.nd-agenda, oculta en pantallas grandes).
 // `today` (ISO, del server): los días y eventos anteriores se dibujan apagados.
 export function NotionCalendar({
   months,
@@ -181,6 +183,8 @@ export function NotionCalendar({
               </div>
             ))}
           </div>
+
+          <Agenda month={month} today={today} onOpen={show} />
         </div>
       )}
 
@@ -196,6 +200,60 @@ export function NotionCalendar({
         {open && <EventDetail event={open.event} start={open.start} end={open.end} onClose={close} />}
       </dialog>
     </div>
+  );
+}
+
+const agendaDay = new Intl.DateTimeFormat("es-AR", { weekday: "short", timeZone: "UTC" });
+const agendaMonth = new Intl.DateTimeFormat("es-AR", { month: "short", timeZone: "UTC" });
+const agendaShort = new Intl.DateTimeFormat("es-AR", { day: "numeric", month: "short", timeZone: "UTC" });
+const at = (iso: string) => new Date(`${iso.slice(0, 10)}T12:00:00Z`);
+
+// El mes en lista, para el celular: cada evento una sola vez (un rango que cruza de
+// semana son varias barras), por fecha de inicio, con su título entero.
+function Agenda({ month, today, onOpen }: { month: CalMonth; today: string; onOpen: (bar: CalBar) => void }) {
+  const inMonth = (iso: string) => iso.slice(0, 7) === month.weeks.flatMap((w) => w.days).find((d) => d.inMonth)?.iso.slice(0, 7);
+  const seen = new Set<string>();
+  const bars = month.weeks
+    .flatMap((w) => w.bars.filter((b) => w.days.slice(b.col, b.col + b.span).some((d) => d.inMonth)))
+    .filter((b) => !seen.has(b.event.id) && seen.add(b.event.id))
+    .sort((a, b) => a.start.localeCompare(b.start) || (a.event.time ?? "").localeCompare(b.event.time ?? ""));
+  if (!bars.length) return null;
+
+  return (
+    <ul className="nd-agenda">
+      {bars.map((bar) => {
+        const e = bar.event;
+        const past = bar.end.slice(0, 10) < today || e.done;
+        return (
+          <li key={e.id}>
+            <button type="button" className={past ? "past" : undefined} onClick={() => onOpen(bar)}>
+              <span className="nd-agenda-day">
+                <small>{agendaDay.format(at(bar.start))}</small>
+                <b>{at(bar.start).getUTCDate()}</b>
+                {!inMonth(bar.start) && <small>{agendaMonth.format(at(bar.start))}</small>}
+              </span>
+              <span className={`nd-agenda-main ${e.kind === "meeting" ? "nd-meet" : `nd-task acc-${e.color}`}`}>
+                <span className="nd-agenda-title">
+                  {e.time && <b>{e.time} </b>}
+                  {e.title}
+                </span>
+                {(bar.end.slice(0, 10) > bar.start.slice(0, 10) || !!e.badges?.length || e.subtitle) && (
+                  <span className="nd-agenda-sub">
+                    {bar.end.slice(0, 10) > bar.start.slice(0, 10) && <span>hasta el {agendaShort.format(at(bar.end))}</span>}
+                    {e.badges?.map((b) => (
+                      <span key={b.name} className={`nd-badge c-${b.color}`}>
+                        {b.name}
+                      </span>
+                    ))}
+                    {!e.badges?.length && e.subtitle && <span>{e.subtitle}</span>}
+                  </span>
+                )}
+              </span>
+            </button>
+          </li>
+        );
+      })}
+    </ul>
   );
 }
 

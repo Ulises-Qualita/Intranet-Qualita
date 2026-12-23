@@ -167,7 +167,7 @@ export function DriveBrowser({
         </>
       ) : (
         <div className="table-wrap">
-          <table className="dv-table">
+          <table className="dv-table stacked">
             <thead>
               <tr>
                 <SortTh label="Nombre" by="name" sort={sort} onSort={toggleSort} />
@@ -185,8 +185,8 @@ export function DriveBrowser({
                       <span>{f.name}</span>
                     </ItemLink>
                   </td>
-                  <td className="dv-muted">{f.modifiedLabel}</td>
-                  <td className="dv-muted">{f.sizeLabel}</td>
+                  <td data-label="Última modificación" className="dv-muted">{f.modifiedLabel}</td>
+                  <td data-label="Tamaño" className="dv-muted">{f.sizeLabel}</td>
                   <td className="dv-acts">
                     <Actions item={f} />
                   </td>

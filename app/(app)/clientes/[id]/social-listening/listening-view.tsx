@@ -21,9 +21,9 @@ function AdRow({ row }: { row: ConfusionRow }) {
       <td>
         <b title={row.name}>{row.name}</b>
       </td>
-      <td className="num">{integer(row.total)}</td>
-      <td className="num">{integer(row.confused)}</td>
-      <td className="num">{percent(row.rate)}</td>
+      <td data-label="Consultas" className="num">{integer(row.total)}</td>
+      <td data-label="Confundidos" className="num">{integer(row.confused)}</td>
+      <td data-label="Tasa" className="num">{percent(row.rate)}</td>
     </tr>
   );
 }
@@ -150,7 +150,7 @@ export async function ListeningView({ c, range, seesMeta }: { c: Client; range: 
 
           <Card title="Confusión por anuncio" hint={`consultas creadas en el período · ${range.label}`} className="mb-4">
             <div className="table-wrap">
-              <table className="ctable sl-table">
+              <table className="ctable stacked short sl-table">
                 <thead>
                   <tr>
                     <th>Anuncio</th>
@@ -177,7 +177,7 @@ export async function ListeningView({ c, range, seesMeta }: { c: Client; range: 
           <Card title="Quiénes se confundieron" hint={plural(stats.cases.length, "lead", "leads")}>
             {stats.cases.length ? (
               <div className="table-wrap">
-                <table className="ctable">
+                <table className="ctable stacked">
                   <thead>
                     <tr>
                       <th>Lead</th>
@@ -198,9 +198,9 @@ export async function ListeningView({ c, range, seesMeta }: { c: Client; range: 
                             </div>
                           </div>
                         </td>
-                        <td>{k.requested}</td>
-                        <td>{k.evidence ? `“${k.evidence}”` : "—"}</td>
-                        <td className="sl-ad">{k.ad ?? "Sin anuncio"}</td>
+                        <td data-label="Pidió">{k.requested}</td>
+                        <td data-label="Lo que escribió">{k.evidence ? `“${k.evidence}”` : "—"}</td>
+                        <td data-label="Anuncio" className="sl-ad">{k.ad ?? "Sin anuncio"}</td>
                         <td>
                           <ActionLink icon="chat" href={`${kommoUrl}/leads/detail/${k.leadId}`} external>
                             Ver en Kommo

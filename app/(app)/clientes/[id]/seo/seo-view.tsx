@@ -448,7 +448,7 @@ export async function SeoView({ client, period, internal }: { client: Client; pe
           </EmptyState>
         ) : (
           <div className="table-wrap">
-            <table className="ctable">
+            <table className="ctable stacked">
               <thead>
                 <tr>
                   <th>Sitemap</th>
@@ -466,7 +466,7 @@ export async function SeoView({ client, period, internal }: { client: Client; pe
                       </a>
                       {s.index && <span className="seo-map">Índice</span>}
                     </td>
-                    <td>
+                    <td data-label="Estado">
                       {s.errors > 0 ? (
                         <Pill variant="atencion">
                           {integer(s.errors)} {s.errors === 1 ? "error" : "errores"}
@@ -481,8 +481,8 @@ export async function SeoView({ client, period, internal }: { client: Client; pe
                         <Pill variant="activo">Correcto</Pill>
                       )}
                     </td>
-                    <td className="num">{s.submitted !== null ? integer(s.submitted) : <span className="muted">—</span>}</td>
-                    <td>{s.lastDownloaded ? localDate(s.lastDownloaded) : <span className="muted">Nunca</span>}</td>
+                    <td data-label="URLs" className="num">{s.submitted !== null ? integer(s.submitted) : <span className="muted">—</span>}</td>
+                    <td data-label="Última lectura de Google">{s.lastDownloaded ? localDate(s.lastDownloaded) : <span className="muted">Nunca</span>}</td>
                   </tr>
                 ))}
               </tbody>

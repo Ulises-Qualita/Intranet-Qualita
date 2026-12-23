@@ -15,7 +15,7 @@ export function PagesTable({ rows }: { rows: PageRow[] }) {
   return (
     <>
       <div className="table-wrap">
-        <table className="ctable">
+        <table className="ctable stacked short">
           <thead>
             <tr>
               <th>Página</th>
@@ -27,8 +27,8 @@ export function PagesTable({ rows }: { rows: PageRow[] }) {
             {visible.map((p) => (
               <tr key={p.url}>
                 <td title={p.url}>{p.path}</td>
-                <td>{p.visits}</td>
-                <td>{p.share}</td>
+                <td data-label="Visitas">{p.visits}</td>
+                <td data-label="Share">{p.share}</td>
               </tr>
             ))}
           </tbody>

@@ -2,6 +2,7 @@
 
 import { usePathname } from "next/navigation";
 import { NavLink } from "@/components/nav-link";
+import { ScrollTabs } from "@/components/scroll-tabs";
 
 export type AdminTab = { href: string; label: string };
 
@@ -12,7 +13,7 @@ export function AdminTabs({ tabs }: { tabs: AdminTab[] }) {
 
   return (
     <div className="client-tabbar">
-      <nav className="client-tabs" aria-label="Secciones de Administración">
+      <ScrollTabs className="client-tabs" label="Secciones de Administración">
         {tabs.map((t) => {
           const on = pathname === t.href;
           return (
@@ -21,7 +22,7 @@ export function AdminTabs({ tabs }: { tabs: AdminTab[] }) {
             </NavLink>
           );
         })}
-      </nav>
+      </ScrollTabs>
     </div>
   );
 }

@@ -578,7 +578,7 @@ export function ClientAccounts({ clients, accounts }: { clients: Client[]; accou
           )}
 
           <div className="table-wrap">
-            <table className="ctable accounts-table">
+            <table className="ctable stacked accounts-table">
               <thead>
                 <tr>
                   <th>Cliente</th>
@@ -604,7 +604,7 @@ export function ClientAccounts({ clients, accounts }: { clients: Client[]; accou
                           <b>{c.name}</b>
                         </div>
                       </td>
-                      <td>
+                      <td data-label="Usuarios">
                         {list.length ? (
                           <div className="acc-mail">
                             <span>{usersLabel(list.length)}</span>
@@ -623,7 +623,7 @@ export function ClientAccounts({ clients, accounts }: { clients: Client[]; accou
                           <span className="muted">Sin usuarios todavía</span>
                         )}
                       </td>
-                      <td>
+                      <td data-label="Último ingreso">
                         {list.length > 0 &&
                           (last ? (
                             <span suppressHydrationWarning>{relativeTime(last)}</span>

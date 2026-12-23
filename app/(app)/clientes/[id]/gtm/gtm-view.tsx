@@ -184,7 +184,7 @@ export async function GtmView({ client }: { client: Client }) {
 
           <Card title="Qué mide y a dónde llega" hint="etiquetas activas" className="mb-4">
             <div className="table-wrap">
-              <table className="ctable gtm-matrix">
+              <table className="ctable stacked gtm-matrix">
                 <thead>
                   <tr>
                     <th>Acción</th>
@@ -200,7 +200,7 @@ export async function GtmView({ client }: { client: Client }) {
                       <small>la etiqueta base de cada plataforma</small>
                     </td>
                     {CONVERSION_PLATFORMS.map((p) => (
-                      <td key={p}>
+                      <td data-label={PLATFORM_LABEL[p]} key={p}>
                         {platforms[p] ? (
                           <>
                             <Pill variant="activo">Instalado</Pill>
@@ -219,7 +219,7 @@ export async function GtmView({ client }: { client: Client }) {
                         {conditions.get(c.trigger) && <small>{conditions.get(c.trigger)}</small>}
                       </td>
                       {CONVERSION_PLATFORMS.map((p) => (
-                        <td key={p}>
+                        <td data-label={PLATFORM_LABEL[p]} key={p}>
                           {c[p].length ? (
                             <>
                               <Pill variant="activo">Llega</Pill>
@@ -303,7 +303,7 @@ export async function GtmView({ client }: { client: Client }) {
         {report.tags.length ? (
           <>
             <div className="table-wrap">
-              <table className="ctable">
+              <table className="ctable stacked">
                 <thead>
                   <tr>
                     <th>Etiqueta</th>
@@ -319,13 +319,13 @@ export async function GtmView({ client }: { client: Client }) {
                       <td className="seo-page" title={t.name}>
                         {t.name}
                       </td>
-                      <td>{t.platform === "otra" ? <span className="muted">—</span> : PLATFORM_LABEL[t.platform]}</td>
-                      <td>{gtmTypeName(GTM_TAG_TYPES, t.type)}</td>
-                      <td>
+                      <td data-label="Plataforma">{t.platform === "otra" ? <span className="muted">—</span> : PLATFORM_LABEL[t.platform]}</td>
+                      <td data-label="Tipo">{gtmTypeName(GTM_TAG_TYPES, t.type)}</td>
+                      <td data-label="Se activa con">
                         {t.firing.length ? t.firing.join(", ") : <span className="muted">Ninguno</span>}
                         {t.blocking.length > 0 && <span className="muted"> · bloquea: {t.blocking.join(", ")}</span>}
                       </td>
-                      <td>
+                      <td data-label="Estado">
                         {t.paused ? (
                           <Pill variant="pendiente">Pausada</Pill>
                         ) : t.firing.length ? (
@@ -349,7 +349,7 @@ export async function GtmView({ client }: { client: Client }) {
         <Card title="Activadores" hint={`${integer(report.triggers.length)} ${report.triggers.length === 1 ? "propio" : "propios"}`}>
           {report.triggers.length ? (
             <div className="table-wrap">
-              <table className="ctable">
+              <table className="ctable stacked">
                 <thead>
                   <tr>
                     <th>Activador</th>
@@ -363,8 +363,8 @@ export async function GtmView({ client }: { client: Client }) {
                       <td className="seo-page" title={t.name}>
                         {t.name}
                       </td>
-                      <td>{t.condition || gtmTypeName(GTM_TRIGGER_TYPES, t.type)}</td>
-                      <td className="num">{t.tags ? integer(t.tags) : <span className="muted">0</span>}</td>
+                      <td data-label="Condición">{t.condition || gtmTypeName(GTM_TRIGGER_TYPES, t.type)}</td>
+                      <td data-label="Etiquetas" className="num">{t.tags ? integer(t.tags) : <span className="muted">0</span>}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -377,7 +377,7 @@ export async function GtmView({ client }: { client: Client }) {
         <Card title="Variables" hint={`${integer(report.variables.length)} ${report.variables.length === 1 ? "propia" : "propias"}`}>
           {report.variables.length ? (
             <div className="table-wrap">
-              <table className="ctable">
+              <table className="ctable stacked">
                 <thead>
                   <tr>
                     <th>Variable</th>
@@ -390,7 +390,7 @@ export async function GtmView({ client }: { client: Client }) {
                       <td className="seo-page" title={v.name}>
                         {v.name}
                       </td>
-                      <td>{gtmTypeName(GTM_VARIABLE_TYPES, v.type)}</td>
+                      <td data-label="Tipo">{gtmTypeName(GTM_VARIABLE_TYPES, v.type)}</td>
                     </tr>
                   ))}
                 </tbody>

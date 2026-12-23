@@ -15,11 +15,11 @@ const StatusPill = ({ status }: { status: string }) =>
 function Numbers({ row }: { row: MetaAd }) {
   return (
     <>
-      <td className="num">{money(row.spend)}</td>
-      <td className="num">{integer(row.leads)}</td>
-      <td className="num">{orDash(safeDiv(row.spend, row.leads), (v) => money(v, 2))}</td>
-      <td>{orDash(safeDiv(row.clicks * 100, row.impressions), (v) => percent(v))}</td>
-      <td>{compact(row.impressions)}</td>
+      <td data-label="Gasto" className="num">{money(row.spend)}</td>
+      <td data-label="Leads" className="num">{integer(row.leads)}</td>
+      <td data-label="CPL" className="num">{orDash(safeDiv(row.spend, row.leads), (v) => money(v, 2))}</td>
+      <td data-label="CTR">{orDash(safeDiv(row.clicks * 100, row.impressions), (v) => percent(v))}</td>
+      <td data-label="Impresiones">{compact(row.impressions)}</td>
     </>
   );
 }
@@ -45,7 +45,7 @@ export function CampaignTable({
 
   return (
     <div className="table-wrap">
-      <table className="ctable">
+      <table className="ctable stacked short">
         <thead>
           <tr>
             <th>Campaña</th>
@@ -72,7 +72,7 @@ export function CampaignTable({
                     </span>
                   </button>
                 </td>
-                <td>
+                <td data-label="Estado">
                   <StatusPill status={campaign.status} />
                 </td>
                 <Numbers row={campaign} />
@@ -86,7 +86,7 @@ export function CampaignTable({
                           <b>{ad.name}</b>
                         </div>
                       </td>
-                      <td>
+                      <td data-label="Estado">
                         <AdStatusPill status={ad.delivery} />
                       </td>
                       <Numbers row={ad} />

@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { DM_Sans, Lexend } from "next/font/google";
 import "./globals.css";
 
@@ -18,6 +18,11 @@ export const metadata: Metadata = {
   description: "Intranet del equipo de Qualita Studio",
   icons: { icon: "/favicon.png" },
 };
+
+// cover: la página llega a los bordes y globals.css deja libres el notch y la barra
+// de inicio con env(safe-area-inset-*). resizes-content: con el teclado abierto (Android)
+// se achica el alto disponible, así los modales y el chat quedan arriba del teclado.
+export const viewport: Viewport = { viewportFit: "cover", interactiveWidget: "resizes-content" };
 
 // Aplica el tema guardado antes del primer paint (evita el flash claro→oscuro),
 // y los clientes ocultos de la sidebar (el ojito de "Clientes"), así no se ven ni un instante.

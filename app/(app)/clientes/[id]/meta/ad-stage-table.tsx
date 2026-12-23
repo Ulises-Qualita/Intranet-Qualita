@@ -17,9 +17,9 @@ function detail(stats: BucketStats) {
 }
 
 function Cell({ stats, total, bucket, details }: { stats: BucketStats; total: number; bucket: StageBucket; details: boolean }) {
-  if (!stats.count) return <td className="as-cell as-empty">—</td>;
+  if (!stats.count) return <td data-label={TITLES[bucket]} className="as-cell as-empty">—</td>;
   return (
-    <td className={`as-cell as-${bucket}`}>
+    <td data-label={TITLES[bucket]} className={`as-cell as-${bucket}`}>
       <span className="as-fig">
         <b>{integer(stats.count)}</b> {Math.round((stats.count * 100) / total)}%
       </span>
@@ -35,7 +35,7 @@ function Row({ row, unsent }: { row: AdStageRow; unsent: boolean }) {
         <b>{row.name}</b>
         <span className={row.inMeta ? "as-meta" : "as-off"}>{row.inMeta ? "Meta Ads" : "Sin entrega en Meta en el período"}</span>
       </td>
-      <td className="num as-total">{integer(row.leads)}</td>
+      <td data-label="Leads en el CRM" className="num as-total">{integer(row.leads)}</td>
       {STAGE_BUCKETS.map((b) => (
         // En No contesta y Filtrados el detalle va solo si hay más de una etapa.
         <Cell
@@ -47,7 +47,7 @@ function Row({ row, unsent }: { row: AdStageRow; unsent: boolean }) {
         />
       ))}
       {unsent && (
-        <td className={row.unsent ? "num as-unsent" : "as-cell as-empty"}>{row.unsent ? integer(row.unsent) : "—"}</td>
+        <td data-label="No envió WhatsApp" className={row.unsent ? "num as-unsent" : "as-cell as-empty"}>{row.unsent ? integer(row.unsent) : "—"}</td>
       )}
     </tr>
   );
@@ -66,7 +66,7 @@ export function AdStageTable({
 }) {
   return (
     <div className="table-wrap">
-      <table className="ctable as-table">
+      <table className="ctable stacked as-table">
         <thead>
           <tr>
             <th>Anuncio</th>

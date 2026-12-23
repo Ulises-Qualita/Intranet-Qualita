@@ -326,6 +326,34 @@ export function WeekSchedule({
 
         {strip("Después de las 18", late, "late")}
       </div>
+
+      {/* En el celular siete columnas no se leen: la misma semana en lista
+          (globals.css muestra una u otra). */}
+      <div className="ws-agenda">
+        {byDay.every((list) => !list.length) && <p className="muted">No hay reuniones esta semana.</p>}
+        {byDay.map(
+          (list, i) =>
+            list.length > 0 && (
+              <section key={days[i]} className={days[i] < today ? "past" : undefined}>
+                <h4 className={`ws-day${days[i] === today ? " today" : ""}`}>
+                  <small>{WEEKDAYS[i]}</small>
+                  <span className="nd-cal-num">{utc(days[i]).getUTCDate()}</span>
+                </h4>
+                {[...list]
+                  .sort((a, b) => (a.startLabel ?? "").localeCompare(b.startLabel ?? ""))
+                  .map((m) => (
+                    <button key={m.key} type="button" className={evClass(m)} onClick={() => onOpen(m.key)}>
+                      <span>
+                        <b>{m.startLabel ? `${m.startLabel}${m.endLabel ? ` – ${m.endLabel}` : ""}` : "Todo el día"}</b>
+                        {m.client ?? m.title}
+                      </span>
+                      {m.client && <span className="ws-sub">{m.title}</span>}
+                    </button>
+                  ))}
+              </section>
+            ),
+        )}
+      </div>
     </div>
   );
 }

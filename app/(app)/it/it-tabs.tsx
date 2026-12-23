@@ -2,6 +2,7 @@
 
 import { usePathname } from "next/navigation";
 import { NavLink } from "@/components/nav-link";
+import { ScrollTabs } from "@/components/scroll-tabs";
 
 const TABS = [
   { href: "/it", label: "Plan de acción" },
@@ -12,7 +13,7 @@ export function ItTabs() {
   const pathname = usePathname();
   return (
     <div className="client-tabbar">
-      <nav className="client-tabs" aria-label="Secciones de IT">
+      <ScrollTabs className="client-tabs" label="Secciones de IT">
         {TABS.map((t) => {
           const on = pathname === t.href;
           return (
@@ -21,7 +22,7 @@ export function ItTabs() {
             </NavLink>
           );
         })}
-      </nav>
+      </ScrollTabs>
     </div>
   );
 }

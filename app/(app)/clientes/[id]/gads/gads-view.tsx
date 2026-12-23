@@ -191,7 +191,7 @@ export async function GadsView({ c, range, base, internal }: { c: Client; range:
 function CampaignTable({ campaigns }: { campaigns: GadsCampaign[] }) {
   return (
     <div className="table-wrap">
-      <table className="ctable">
+      <table className="ctable stacked short">
         <thead>
           <tr>
             <th>Campaña</th>
@@ -211,15 +211,15 @@ function CampaignTable({ campaigns }: { campaigns: GadsCampaign[] }) {
                 <b>{row.name}</b>
                 {row.channel && <span className="camp-count gads-channel">{CHANNELS[row.channel] ?? row.channel}</span>}
               </td>
-              <td>
+              <td data-label="Estado">
                 <StatusPill status={row.status} />
               </td>
-              <td className="num">{money(row.cost)}</td>
-              <td className="num">{conv(row.conversions)}</td>
-              <td className="num">{orDash(safeDiv(row.cost, row.conversions), (v) => money(v, 2))}</td>
-              <td className="num">{compact(row.clicks)}</td>
-              <td>{orDash(safeDiv(row.clicks * 100, row.impressions), (v) => percent(v))}</td>
-              <td className="num">{orDash(safeDiv(row.cost, row.clicks), (v) => money(v, 2))}</td>
+              <td data-label="Gasto" className="num">{money(row.cost)}</td>
+              <td data-label="Conversiones" className="num">{conv(row.conversions)}</td>
+              <td data-label="Costo / conv." className="num">{orDash(safeDiv(row.cost, row.conversions), (v) => money(v, 2))}</td>
+              <td data-label="Clics" className="num">{compact(row.clicks)}</td>
+              <td data-label="CTR">{orDash(safeDiv(row.clicks * 100, row.impressions), (v) => percent(v))}</td>
+              <td data-label="CPC" className="num">{orDash(safeDiv(row.cost, row.clicks), (v) => money(v, 2))}</td>
             </tr>
           ))}
         </tbody>

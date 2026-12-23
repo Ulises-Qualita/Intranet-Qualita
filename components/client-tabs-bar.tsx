@@ -8,6 +8,7 @@ import { monthShortcuts, readPeriod } from "@/lib/period";
 import { CustomRange, MonthLabel } from "./custom-range";
 import { Icon } from "./icons";
 import { NavLink } from "./nav-link";
+import { ScrollTabs } from "./scroll-tabs";
 
 // config: acción de ajustes de la solapa (p. ej. las etapas del CRM), como un
 // engranaje junto al período para no ocupar lugar arriba de las cards.
@@ -69,7 +70,7 @@ export function ClientTabsBar({ base, tabs }: { base: string; tabs: ClientTab[] 
 
   return (
     <div className="client-tabbar">
-      <nav className="client-tabs" aria-label="Solapas del cliente">
+      <ScrollTabs className="client-tabs" label="Solapas del cliente">
         {entries.map((e) => {
           if (e.kind === "tab") {
             const t = e.tab;
@@ -94,9 +95,9 @@ export function ClientTabsBar({ base, tabs }: { base: string; tabs: ClientTab[] 
             </NavLink>
           );
         })}
-      </nav>
+      </ScrollTabs>
       {open && (
-        <nav className="client-subtabs" aria-label={open.label}>
+        <ScrollTabs key={open.key} className="client-subtabs" label={open.label}>
           {open.tabs.map((t) => (
             <NavLink
               key={t.suffix}
@@ -108,7 +109,7 @@ export function ClientTabsBar({ base, tabs }: { base: string; tabs: ClientTab[] 
               {!!t.badge && <span className="tab-badge">{t.badge}</span>}
             </NavLink>
           ))}
-        </nav>
+        </ScrollTabs>
       )}
     </div>
   );

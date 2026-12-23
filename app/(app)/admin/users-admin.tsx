@@ -201,7 +201,7 @@ export function UsersAdmin({
       >
         {error && <p className="form-error">{error}</p>}
         <div className="table-wrap">
-          <table className="ctable">
+          <table className="ctable stacked">
             <thead>
               <tr>
                 <th>Usuario</th>
@@ -234,7 +234,7 @@ export function UsersAdmin({
                       </div>
                       {canEdit && m.externalLogin === "password" && <NewPasswordAction member={m} />}
                     </td>
-                    <td>
+                    <td data-label="Puesto">
                       {/* key: si el guardado falla y el optimista vuelve atrás, el input se resetea. */}
                       <input
                         key={m.jobTitle ?? ""}
@@ -251,7 +251,7 @@ export function UsersAdmin({
                         }}
                       />
                     </td>
-                    <td>
+                    <td data-label="Rol">
                       <select
                         className="role-sel"
                         value={m.role}
@@ -264,7 +264,7 @@ export function UsersAdmin({
                         <option value="admin">Admin</option>
                       </select>
                     </td>
-                    <td>
+                    <td data-label="Estado">
                       <div className="status-cell">
                         {!m.active ? (
                           <Pill variant="pausado">Inactivo</Pill>
@@ -280,7 +280,7 @@ export function UsersAdmin({
                         )}
                       </div>
                     </td>
-                    <td>
+                    <td data-label="Acceso a áreas" className="wide">
                       <div className="chips">
                         {AREAS.map(([key, label]) => (
                           <button

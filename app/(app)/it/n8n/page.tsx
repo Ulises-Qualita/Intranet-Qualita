@@ -34,7 +34,8 @@ export default async function ItN8nPage() {
         {clients.length === 0 ? (
           <EmptyState label="Sin clientes">No tenés clientes activos asignados.</EmptyState>
         ) : (
-          <table className="ctable">
+          <div className="table-wrap">
+          <table className="ctable stacked">
             <thead>
               <tr>
                 <th>Cliente</th>
@@ -50,13 +51,14 @@ export default async function ItN8nPage() {
                       <b>{c.name}</b>
                     </div>
                   </td>
-                  <td>
+                  <td data-label="n8n">
                     <Pill variant="pendiente">No conectado</Pill>
                   </td>
                 </tr>
               ))}
             </tbody>
           </table>
+          </div>
         )}
       </Card>
     </section>

@@ -83,7 +83,7 @@ export function GscTable({ rows, kind, ai = false }: { rows: GscTableRow[]; kind
         <p className="muted seo-none">Nada en este grupo.</p>
       ) : (
         <div className="table-wrap">
-          <table className="ctable seo-table">
+          <table className="ctable stacked short seo-table">
             <thead>
               <tr>
                 <th>{kind === "query" ? "Búsqueda" : "Página"}</th>
@@ -108,11 +108,11 @@ export function GscTable({ rows, kind, ai = false }: { rows: GscTableRow[]; kind
                       <b>{r.label}</b>
                     </td>
                   )}
-                  <td className="num">{fmt(r.clicks)}</td>
-                  <td className="num">{fmt(r.impressions)}</td>
-                  <td className="num">{r.ctr !== null ? `${dec(r.ctr)}%` : <span className="muted">—</span>}</td>
+                  <td data-label="Clics" className="num">{fmt(r.clicks)}</td>
+                  <td data-label="Impresiones" className="num">{fmt(r.impressions)}</td>
+                  <td data-label="CTR" className="num">{r.ctr !== null ? `${dec(r.ctr)}%` : <span className="muted">—</span>}</td>
                   {!ai && (
-                    <td className="num">
+                    <td data-label="Posición" className="num">
                       {r.position !== null ? (
                         <b className={r.position <= 10.5 ? "seo-top" : undefined}>{dec(r.position)}</b>
                       ) : (
@@ -121,7 +121,7 @@ export function GscTable({ rows, kind, ai = false }: { rows: GscTableRow[]; kind
                     </td>
                   )}
                   {!ai && (
-                    <td className="num">
+                    <td data-label="Cambio" className="num">
                       {r.change === null ? (
                         <span className="muted" title="No apareció en el período anterior">
                           Nueva

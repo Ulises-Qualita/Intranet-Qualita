@@ -1,4 +1,5 @@
 // Interactivo (hover y teclado): componente de cliente aparte.
+import type { CSSProperties } from "react";
 export { LineChart } from "./line-chart";
 
 // Etapas del pipeline como columnas: la altura es proporcional a la etapa más
@@ -39,6 +40,7 @@ export function StageBars({ stages }: { stages: { name: string; value: number }[
   // pero las chicas arrancan desde este piso en vez de desde cero.
   const floor = 8;
 
+  // --bar es el alto de la columna; en el celular, el ancho de la fila (globals.css).
   return (
     <div className="stage-bars" tabIndex={0} role="group" aria-label="Oportunidades por etapa">
       {stages.map((s) => {
@@ -48,7 +50,7 @@ export function StageBars({ stages }: { stages: { name: string; value: number }[
         return (
           <div className="col" key={s.name} title={`${s.name}: ${s.value} (${pct})`}>
             <div className="bar-wrap">
-              <div className="bar" style={{ height: `${floor + (s.value / top) * (100 - floor)}%` }} />
+              <div className="bar" style={{ "--bar": `${floor + (s.value / top) * (100 - floor)}%` } as CSSProperties} />
             </div>
             <span className="lbl">{s.name}</span>
             <span className="share">{pct}</span>

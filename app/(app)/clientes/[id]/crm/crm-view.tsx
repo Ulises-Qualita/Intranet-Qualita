@@ -332,7 +332,7 @@ export async function CrmView({
                   <EmptyState label="Sin datos">Ninguna venta confirmada en el período.</EmptyState>
                 ) : (
                   <div className="table-wrap">
-                    <table className="ctable">
+                    <table className="ctable stacked">
                       <thead>
                         <tr>
                           <th>Vendedor</th>
@@ -349,11 +349,11 @@ export async function CrmView({
                             <td>
                               <b>{s.name}</b>
                             </td>
-                            <td className="num">{integer(s.sales)}</td>
-                            <td className="num">{s.ars.avg === null ? "—" : money(s.ars.avg)}</td>
-                            <td className="num">{s.usd.avg === null ? "—" : dollars(s.usd.avg)}</td>
-                            <td className="num">{s.ars.total ? money(s.ars.total) : "—"}</td>
-                            <td className="num">{s.usd.total ? dollars(s.usd.total) : "—"}</td>
+                            <td data-label="Ventas" className="num">{integer(s.sales)}</td>
+                            <td data-label="Ticket en pesos" className="num">{s.ars.avg === null ? "—" : money(s.ars.avg)}</td>
+                            <td data-label="Ticket en dólares" className="num">{s.usd.avg === null ? "—" : dollars(s.usd.avg)}</td>
+                            <td data-label="Facturado en pesos" className="num">{s.ars.total ? money(s.ars.total) : "—"}</td>
+                            <td data-label="Facturado en dólares" className="num">{s.usd.total ? dollars(s.usd.total) : "—"}</td>
                           </tr>
                         ))}
                       </tbody>
@@ -364,7 +364,7 @@ export async function CrmView({
                 <EmptyState label="Sin datos">Sin oportunidades en el período.</EmptyState>
               ) : (
                 <div className="table-wrap">
-                  <table className="ctable">
+                  <table className="ctable stacked">
                     <thead>
                       <tr>
                         <th>Vendedor</th>
@@ -384,12 +384,12 @@ export async function CrmView({
                           <td>
                             <b>{s.name}</b>
                           </td>
-                          <td className="num">{integer(s.leads)}</td>
+                          <td data-label="Oportunidades" className="num">{integer(s.leads)}</td>
                           {!salesOff && (
                             <>
-                              <td className="num">{integer(s.won)}</td>
-                              <td className="num">{s.ticketAvg === null ? "—" : cash(s.ticketAvg)}</td>
-                              <td className="num">{s.ticketTotal ? cash(s.ticketTotal) : "—"}</td>
+                              <td data-label="Ganadas" className="num">{integer(s.won)}</td>
+                              <td data-label="Ticket promedio" className="num">{s.ticketAvg === null ? "—" : cash(s.ticketAvg)}</td>
+                              <td data-label="Facturado" className="num">{s.ticketTotal ? cash(s.ticketTotal) : "—"}</td>
                             </>
                           )}
                         </tr>

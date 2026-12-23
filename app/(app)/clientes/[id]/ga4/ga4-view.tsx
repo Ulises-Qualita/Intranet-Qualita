@@ -74,7 +74,7 @@ function Share({ rows, name, contacts }: { rows: Ga4Row[]; name: (key: string) =
 function RowsTable({ rows, first, name = (k) => k, contacts }: { rows: Ga4Row[]; first: string; name?: (key: string) => string; contacts: boolean }) {
   return (
     <div className="table-wrap">
-      <table className="ctable">
+      <table className="ctable stacked short">
         <thead>
           <tr>
             <th>{first}</th>
@@ -90,10 +90,10 @@ function RowsTable({ rows, first, name = (k) => k, contacts }: { rows: Ga4Row[];
               <td className="seo-page" title={r.key}>
                 {name(r.key) || "(sin dato)"}
               </td>
-              <td className="num">{integer(r.sessions)}</td>
-              <td className="num">{orDash(r.engagementRate, (v) => percent(v, 0))}</td>
-              {contacts && <td className="num">{r.contacts ? integer(r.contacts) : <span className="muted">—</span>}</td>}
-              {contacts && <td className="num">{r.contacts ? orDash(rateOf(r), percent) : <span className="muted">—</span>}</td>}
+              <td data-label="Sesiones" className="num">{integer(r.sessions)}</td>
+              <td data-label="Interacción" className="num">{orDash(r.engagementRate, (v) => percent(v, 0))}</td>
+              {contacts && <td data-label="Contactos" className="num">{r.contacts ? integer(r.contacts) : <span className="muted">—</span>}</td>}
+              {contacts && <td data-label="Tasa de contacto" className="num">{r.contacts ? orDash(rateOf(r), percent) : <span className="muted">—</span>}</td>}
             </tr>
           ))}
         </tbody>
@@ -365,7 +365,7 @@ export async function Ga4View({ client, period }: { client: Client; period: Peri
       <div className="grid g2 mb-4">
         <Card title="Páginas más vistas" hint="y cuánto tiempo les dedican">
           <div className="table-wrap">
-            <table className="ctable">
+            <table className="ctable stacked short">
               <thead>
                 <tr>
                   <th>Página</th>
@@ -379,8 +379,8 @@ export async function Ga4View({ client, period }: { client: Client; period: Peri
                     <td className="seo-page" title={p.path}>
                       {p.path}
                     </td>
-                    <td className="num">{integer(p.views)}</td>
-                    <td className="num">{orDash(p.seconds, duration)}</td>
+                    <td data-label="Vistas" className="num">{integer(p.views)}</td>
+                    <td data-label="Tiempo por usuario" className="num">{orDash(p.seconds, duration)}</td>
                   </tr>
                 ))}
               </tbody>
@@ -389,7 +389,7 @@ export async function Ga4View({ client, period }: { client: Client; period: Peri
         </Card>
         <Card title="Eventos" hint="todo lo que el sitio manda a GA4">
           <div className="table-wrap">
-            <table className="ctable">
+            <table className="ctable stacked short">
               <thead>
                 <tr>
                   <th>Evento</th>
@@ -407,9 +407,9 @@ export async function Ga4View({ client, period }: { client: Client; period: Peri
                         {report.contacts.names.includes(e.name) && <Pill variant="activo">Contacto</Pill>}
                       </span>
                     </td>
-                    <td className="num">{integer(e.count)}</td>
-                    {before && <td className="num">{integer(e.previous)}</td>}
-                    <td className="num">{integer(e.sessions)}</td>
+                    <td data-label="Veces" className="num">{integer(e.count)}</td>
+                    {before && <td data-label="Antes" className="num">{integer(e.previous)}</td>}
+                    <td data-label="Sesiones" className="num">{integer(e.sessions)}</td>
                   </tr>
                 ))}
               </tbody>
