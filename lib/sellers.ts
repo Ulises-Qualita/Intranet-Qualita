@@ -12,6 +12,9 @@ export type Seller = {
   nombre: string;
   email: string;
   whatsapp: string;
+  // Informativo ("Particulares", "Venta online"…), puede venir vacío. No define qué
+  // recibe: eso son los dos interruptores, y cualquiera puede prender los dos.
+  equipo: string;
   particular: boolean;
   profesional: boolean;
   orden: number;
@@ -47,6 +50,14 @@ export function formatWhatsapp(raw: string) {
   const ar = digits.match(/^549(\d{10})$/);
   if (ar) return `+54 9 ${ar[1]}`;
   return digits ? `+${digits}` : raw;
+}
+
+// Por equipo (en el orden de su primer vendedor; sin equipo, al final) y, adentro, por `orden`.
+export function sortByTeam(sellers: Seller[]) {
+  const sorted = [...sellers].sort((a, b) => a.orden - b.orden);
+  const teams = [...new Set(sorted.map((s) => s.equipo))].filter(Boolean);
+  const rank = (s: Seller) => (s.equipo ? teams.indexOf(s.equipo) : teams.length);
+  return sorted.sort((a, b) => rank(a) - rank(b));
 }
 
 // Quién recibe un grupo, por nombre de pila; el completo si hay dos que se llaman igual.

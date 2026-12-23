@@ -2537,7 +2537,8 @@ body {
   .sellers li:first-child { border-top: 0; }
   .sellers-who { flex: 1 1 220px; display: grid; gap: 2px; min-width: 0; }
   .sellers-who b { font-size: 14px; font-weight: 600; color: var(--ink); }
-  .sellers-who span { font-size: 13px; color: var(--ink); }
+  .sellers-name { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+  .sellers-who > span { font-size: 13px; color: var(--ink); }
   .sellers-who small { font-size: 12px; color: var(--muted); }
   .sellers-switch { display: flex; align-items: center; gap: 10px; font-size: 13px; color: var(--muted); }
   .sellers li > .form-error { flex-basis: 100%; margin: 0; }

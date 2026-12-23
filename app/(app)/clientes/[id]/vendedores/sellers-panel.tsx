@@ -3,9 +3,9 @@
 import { useEffect, useState } from "react";
 import { ActionButton } from "@/components/actions";
 import { Loading } from "@/components/loader";
-import { Card, EmptyState } from "@/components/ui";
+import { Card, EmptyState, Pill } from "@/components/ui";
 import { relativeTime } from "@/lib/format";
-import { type Seller, type SellerChange, type SellerGroup, type SellersResponse, formatWhatsapp, receivers } from "@/lib/sellers";
+import { type Seller, type SellerChange, type SellerGroup, type SellersResponse, formatWhatsapp, receivers, sortByTeam } from "@/lib/sellers";
 
 const GROUPS: { key: SellerGroup; title: string; label: string }[] = [
   { key: "particular", title: "Particulares", label: "Recibe particulares" },
@@ -96,10 +96,14 @@ export function SellersPanel() {
             ))}
           </p>
           <ul className="sellers">
-            {sellers.map((s) => (
+            {sortByTeam(sellers).map((s) => (
               <li key={s.id}>
                 <div className="sellers-who">
-                  <b>{s.nombre}</b>
+                  <div className="sellers-name">
+                    <b>{s.nombre}</b>
+                    {s.equipo && <Pill variant="neg">{s.equipo}</Pill>}
+                    {!s.particular && !s.profesional && <Pill variant="pendiente">No recibe leads</Pill>}
+                  </div>
                   <span>{formatWhatsapp(s.whatsapp)}</span>
                   <small>Actualizado {relativeTime(s.actualizado)}</small>
                 </div>

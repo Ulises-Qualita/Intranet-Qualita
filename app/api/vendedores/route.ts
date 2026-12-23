@@ -30,6 +30,8 @@ async function callN8n(change?: SellerChange) {
       cache: "no-store",
       signal: AbortSignal.timeout(TIMEOUT_MS),
     });
+    // Con el token mal, n8n contesta 403 en texto plano, no en JSON.
+    if (res.status === 403) return fail("n8n rechazó el token del panel.", 403);
     return NextResponse.json(await res.json(), { status: res.status, headers: { "Cache-Control": "no-store" } });
   } catch (e) {
     // Sin respuesta, timeout o algo que no es JSON.
