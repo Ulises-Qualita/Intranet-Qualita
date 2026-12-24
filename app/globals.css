@@ -4755,9 +4755,9 @@ body {
     .client-tab { min-height: 46px; padding: 10px 11px; font-size: 14px; }
     .client-subtabs { padding-top: 6px; padding-bottom: 6px; }
     .client-subtab { min-height: 40px; padding: 6px 14px; font-size: 13.5px; }
-    .client-tabs, .client-subtabs { --fade-l: 0px; --fade-r: 0px; -webkit-mask-image: linear-gradient(90deg, transparent, #000 var(--fade-l), #000 calc(100% - var(--fade-r)), transparent); mask-image: linear-gradient(90deg, transparent, #000 var(--fade-l), #000 calc(100% - var(--fade-r)), transparent); }
-    .client-tabs[data-prev], .client-subtabs[data-prev] { --fade-l: 44px; }
-    .client-tabs[data-next], .client-subtabs[data-next] { --fade-r: 44px; }
+    .client-tabs, .client-subtabs, .bb-sheet-tabs { --fade-l: 0px; --fade-r: 0px; -webkit-mask-image: linear-gradient(90deg, transparent, #000 var(--fade-l), #000 calc(100% - var(--fade-r)), transparent); mask-image: linear-gradient(90deg, transparent, #000 var(--fade-l), #000 calc(100% - var(--fade-r)), transparent); }
+    .client-tabs[data-prev], .client-subtabs[data-prev], .bb-sheet-tabs[data-prev] { --fade-l: 44px; }
+    .client-tabs[data-next], .client-subtabs[data-next], .bb-sheet-tabs[data-next] { --fade-r: 44px; }
 
     /* Lo que se toca, de unos 44 px. */
     .connect-btn, .btn-secondary, .btn-sm, .modal-actions button { min-height: 44px; }
@@ -4801,15 +4801,15 @@ body {
     /* Tablas con muchas columnas: `stacked` pasa cada fila a una ficha con el nombre
        de cada dato arriba (data-label en el td). Se decide por el ancho de la tabla. */
     .table-wrap { container-type: inline-size; }
-    @container (max-width: 620px) {
+    @container (max-width: 690px) {
       .stacked, .stacked > tbody, .stacked > tbody > tr > td { display: block; width: auto; max-width: none; min-width: 0; }
       .stacked > thead { display: none; }
-      .stacked > tbody > tr { position: relative; display: grid; grid-template-columns: repeat(auto-fill, minmax(var(--cell, 118px), 1fr)); gap: 12px 14px; padding: 16px 0; border-top: 1px solid var(--line); }
+      .stacked > tbody > tr { position: relative; display: grid; grid-template-columns: repeat(auto-fill, minmax(var(--cell, 104px), 1fr)); gap: 12px 14px; padding: 16px 0; border-top: 1px solid var(--line); }
       .stacked > tbody > tr:first-child { padding-top: 4px; border-top: none; }
       .stacked > tbody > tr:last-child { padding-bottom: 4px; }
       .stacked > tbody > tr > td.wide { grid-column: 1 / -1; }
       /* Con números cortos entran tres por fila. */
-      .stacked.short { --cell: 88px; }
+      .stacked.short { --cell: 78px; }
       .stacked > tbody > tr > td { padding: 0; border: none; text-align: left; white-space: normal; overflow-wrap: anywhere; }
       .stacked > tbody > tr > td:first-child, .stacked > tbody > tr > td:not([data-label]) { grid-column: 1 / -1; width: auto; max-width: none; }
       .stacked > tbody > tr > td[data-label]::before { content: attr(data-label); display: block; margin-bottom: 3px; font-family: var(--font-sans); font-size: 12px; font-weight: 500; letter-spacing: 0; color: var(--muted); }
@@ -4837,7 +4837,7 @@ body {
       .camp-toggle .chev { margin-top: 3px; }
       .camp-toggle b { flex: 1 1 0; min-width: 0; overflow-wrap: anywhere; }
       .camp-toggle .camp-count { flex-basis: 100%; padding-left: 24px; }
-      .ctable.stacked tbody tr.camp-child { margin: 0 -10px; padding: 14px 10px; border-radius: 12px; }
+      .ctable.stacked tbody tr.camp-child { margin: 0; padding: 14px 10px; border-radius: 12px; }
       .ctable.stacked tbody tr.camp-child td:first-child { padding-left: 0; }
       .stacked .as-name { min-width: 0; }
       .stacked td.as-cell, .stacked th.as-right, .stacked td.as-total, .stacked td.as-unsent { text-align: left; }
@@ -4845,7 +4845,7 @@ body {
       .ctable.stacked tr.as-section td { padding: 0; }
       .cycle-table .bar-cell { width: auto; }
       .accounts-table.stacked tr.acc-empty td { background: none; }
-      .ctable.stacked .acc-empty { background: color-mix(in srgb, var(--magenta) 3%, transparent); margin: 0 -10px; padding-left: 10px; padding-right: 10px; }
+      .ctable.stacked .acc-empty { background: color-mix(in srgb, var(--magenta) 3%, transparent); padding-left: 10px; padding-right: 10px; }
       .job-input { width: 100%; }
     }
 
@@ -4854,6 +4854,63 @@ body {
     .modal-card h2 { overflow-wrap: anywhere; }
     .modal-head { gap: 12px; }
     .modal-head > :first-child { min-width: 0; }
+  }
+
+  @media (max-width: 820px), (max-width: 1000px) and (max-height: 500px) {
+    .conv > *, .conv-list, .conv-item { min-width: 0; grid-template-columns: minmax(0, 1fr); }
+    .conv-item-top b { white-space: normal; overflow-wrap: anywhere; }
+    .conv-item-sub > span { white-space: normal; }
+    .conv-tools { grid-template-columns: minmax(0, 1fr); }
+    .conv-filters { flex-wrap: wrap; }
+    .conv-select { flex: 1 1 205px; width: 0; }
+    .topbar-title h1 { white-space: normal; }
+    .gv-name { display: block; }
+    .bb-logo-cell figcaption { right: 54px; flex-wrap: wrap; gap: 3px 8px; line-height: 1.25; }
+    .gv-modal { grid-template-columns: minmax(0, 1fr); }
+    .gv-player-head h2 { white-space: normal; overflow-wrap: anywhere; }
+    .bb-lb-title b { white-space: normal; overflow-wrap: anywhere; }
+    .bb-lb-btn { width: 44px; height: 44px; }
+    .bb-logo-dl { width: 40px; height: 40px; right: 8px; bottom: 8px; }
+    .bh-link { min-height: 40px; }
+    .mcal-today { white-space: nowrap; }
+    .dv-card-name { min-width: 0; }
+    .ms-arrow { width: 44px; height: 44px; top: -15px; }
+    .stage-rows .lbl { white-space: normal; overflow-wrap: anywhere; }
+    .mcal-today { flex-shrink: 0; }
+    .video-name { white-space: normal; overflow-wrap: anywhere; }
+    .mcard-names { white-space: normal; }
+    .bb-sheet-tabs { padding: 3px; }
+
+    /* Calendario del portal: marcas de color arriba y el mes en lista abajo. */
+    .nd-cal, .nd-cal.two-lines { --num-h: 26px; --ev-h: 6px; --week-pad: 6px; }
+    .nd-cal .nd-cal-week, .nd-cal.two-lines .nd-cal-week { min-height: 50px; }
+    .nd-cal-day { align-items: center; }
+    .nd-cal-week .nd-ev { height: 6px; margin: 0 4px; padding: 0; border: none; border-radius: 3px; background: var(--acc); pointer-events: none; }
+    .nd-cal-week .nd-ev.nd-meet { background: var(--navy); }
+    .dark .nd-cal-week .nd-ev.nd-meet { background: #d9d4ff; }
+    .nd-cal-week .nd-ev-txt { display: none; }
+    .nd-cal-title { font-size: 18px; }
+    .nd-cal-nav { gap: 4px; }
+    .nd-cal-btn, .nd-cal-btn.today { min-width: 44px; height: 44px; }
+    .nd-agenda { list-style: none; margin: 16px 0 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+    .nd-agenda button { width: 100%; display: flex; align-items: stretch; gap: 10px; padding: 0; border: none; background: none; font: inherit; text-align: left; cursor: pointer; }
+    .nd-agenda button.past { opacity: .6; }
+    .nd-agenda-day { flex: 0 0 38px; display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1.2; }
+    .nd-agenda-day small { font-size: 11.5px; color: var(--muted); }
+    .nd-agenda-day b { font-family: var(--font-display); font-size: 17px; font-weight: 600; color: var(--navy); }
+    .nd-agenda-main { flex: 1; min-width: 0; min-height: 48px; display: flex; flex-direction: column; justify-content: center; gap: 5px; padding: 9px 12px; border: 1px solid transparent; border-radius: 10px; font-size: 14px; line-height: 1.35; }
+    .nd-agenda-main.nd-task { border-color: var(--tint); border-left: 3px solid var(--acc); }
+    .nd-agenda-title { font-weight: 600; overflow-wrap: anywhere; }
+    .nd-agenda-sub { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; font-size: 12.5px; }
+    .nd-agenda-sub .nd-badge { font-size: 11.5px; }
+
+  }
+
+  /* Tablet y celular acostado: los indicadores de a tres, como en el escritorio. */
+  @media (min-width: 641px) and (max-width: 1000px) {
+    .g3:has(> .kpi) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .g3 > .kpi .val { font-size: 23px; overflow-wrap: anywhere; }
+    .kpi .delta { flex-wrap: wrap; }
   }
 
   @media (max-width: 640px) {
@@ -4887,35 +4944,17 @@ body {
     /* La lista tiene scroll propio: el borde difuminado avisa que sigue. */
     .crm-side .feed-list { max-height: 520px; padding-bottom: 28px; -webkit-mask-image: linear-gradient(#000 calc(100% - 40px), transparent); mask-image: linear-gradient(#000 calc(100% - 40px), transparent); }
     .chat-hours { text-align: left; }
-    .video-name { white-space: normal; overflow-wrap: anywhere; }
-    .conv-tools { grid-template-columns: minmax(0, 1fr); }
-    .conv-filters { flex-wrap: wrap; }
-    .conv-select { flex: 1 1 160px; width: 0; }
+    .chat-hours svg { flex-shrink: 0; }
+    .conv-head { flex-wrap: wrap; padding: 12px 14px; }
+    .conv-head > div { flex: 1 1 calc(100% - 60px); }
+    .conv-head > .act-btn { flex: 1 1 100%; justify-content: center; }
+    .dv-files { grid-template-columns: repeat(auto-fill, minmax(min(100%, 140px), 1fr)); }
+    .sellers li { grid-template-columns: minmax(0, 1fr); row-gap: 6px; }
+    .sellers-wa, .sellers-when { grid-row: auto; grid-column: 1; text-align: left; }
+    .sellers-when { grid-row: 3; }
+    .sellers-switch { min-height: 44px; }
     .top-videos.g3 { grid-template-columns: minmax(0, 300px); }
-    .team-mail { white-space: normal; overflow-wrap: anywhere; }
-
-    /* Calendario del portal: marcas de color arriba y el mes en lista abajo. */
-    .nd-cal, .nd-cal.two-lines { --num-h: 26px; --ev-h: 6px; --week-pad: 6px; }
-    .nd-cal .nd-cal-week, .nd-cal.two-lines .nd-cal-week { min-height: 50px; }
-    .nd-cal-day { align-items: center; }
-    .nd-cal-week .nd-ev { height: 6px; margin: 0 4px; padding: 0; border: none; border-radius: 3px; background: var(--acc); pointer-events: none; }
-    .nd-cal-week .nd-ev.nd-meet { background: var(--navy); }
-    .dark .nd-cal-week .nd-ev.nd-meet { background: #d9d4ff; }
-    .nd-cal-week .nd-ev-txt { display: none; }
-    .nd-cal-title { font-size: 18px; }
-    .nd-cal-nav { gap: 4px; }
-    .nd-cal-btn, .nd-cal-btn.today { min-width: 44px; height: 44px; }
-    .nd-agenda { list-style: none; margin: 16px 0 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
-    .nd-agenda button { width: 100%; display: flex; align-items: stretch; gap: 10px; padding: 0; border: none; background: none; font: inherit; text-align: left; cursor: pointer; }
-    .nd-agenda button.past { opacity: .6; }
-    .nd-agenda-day { flex: 0 0 38px; display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1.2; }
-    .nd-agenda-day small { font-size: 11.5px; color: var(--muted); }
-    .nd-agenda-day b { font-family: var(--font-display); font-size: 17px; font-weight: 600; color: var(--navy); }
-    .nd-agenda-main { flex: 1; min-width: 0; min-height: 48px; display: flex; flex-direction: column; justify-content: center; gap: 5px; padding: 9px 12px; border: 1px solid transparent; border-radius: 10px; font-size: 14px; line-height: 1.35; }
-    .nd-agenda-main.nd-task { border-color: var(--tint); border-left: 3px solid var(--acc); }
-    .nd-agenda-title { font-weight: 600; overflow-wrap: anywhere; }
-    .nd-agenda-sub { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; font-size: 12.5px; }
-    .nd-agenda-sub .nd-badge { font-size: 11.5px; }
+    .team-mail { padding: 5px 0; white-space: normal; overflow-wrap: anywhere; }
 
     /* Etapas del proyecto (Inicio): una por renglón, con nombre y fechas enteros. */
     .ptl { flex-direction: column; gap: 14px; min-width: 0; width: 100%; }

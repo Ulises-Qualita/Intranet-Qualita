@@ -2,6 +2,7 @@
 
 import { type CSSProperties, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Icon, type IconName } from "@/components/icons";
+import { ScrollTabs } from "@/components/scroll-tabs";
 import { RESOURCE_CATEGORIES, type ResourceCategory, type BrandColor, type LogoSource, type VoiceExample, cmykText, contrast, contrastGrade, isDark, rgbText } from "@/lib/brand-shared";
 import { AssetUploader, CopyText, DeleteApplicationButton, DeleteAssetButton, MainLogoButton, Swatch } from "./brand-ui";
 import { useRouter } from "next/navigation";
@@ -725,14 +726,14 @@ function Sheet({
     >
       <div className="bb-sheet-card">
         <div className="bb-sheet-head">
-          <nav className="bb-sheet-tabs" aria-label="Secciones del manual">
+          <ScrollTabs className="bb-sheet-tabs" label="Secciones del manual" current={current}>
             {sections.map((id) => (
               <button key={id} type="button" className={id === current ? "on" : undefined} aria-current={id === current ? "page" : undefined} onClick={() => onPick(id)}>
                 <Icon name={ICONS[id]} size={15} strokeWidth={2} />
                 <span>{TITLES[id]}</span>
               </button>
             ))}
-          </nav>
+          </ScrollTabs>
           <button type="button" className="modal-close" onClick={() => ref.current?.close()} aria-label="Cerrar">
             ×
           </button>
