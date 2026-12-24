@@ -201,7 +201,7 @@ export function UsersAdmin({
       >
         {error && <p className="form-error">{error}</p>}
         <div className="table-wrap">
-          <table className="ctable stacked">
+          <table className="ctable stacked roomy">
             <thead>
               <tr>
                 <th>Usuario</th>

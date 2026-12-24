@@ -294,7 +294,7 @@ export function NotionSetup({
       {saved && !error && <p className="form-ok">Configuración guardada. Ya podés vincular el proyecto de cada cliente.</p>}
 
       <div className="form-actions">
-        <button type="submit" className="btn-primary" disabled={pending || loadingProps || !ticketsId || !props.project}>
+        <button type="submit" className="connect-btn" disabled={pending || loadingProps || !ticketsId || !props.project}>
           {pending ? <Busy>Guardando</Busy> : "Guardar configuración"}
         </button>
       </div>

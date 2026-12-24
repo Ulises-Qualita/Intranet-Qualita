@@ -105,7 +105,7 @@ export function TelegramLinks({ members, canEdit }: { members: Member[]; canEdit
                   <b>{m.name}</b>
                   <div className="alerts-sub">{m.email}</div>
                 </td>
-                <td data-label="Telegram">
+                <td className="wide" data-label="Telegram">
                   {m.chat ? (
                     <span className="alerts-linked">
                       <Icon name="check" size={13} strokeWidth={2.4} /> {m.chat.startsWith("vinc") ? m.chat : `@${m.chat}`}
