@@ -65,7 +65,7 @@ export default async function ClientesPage() {
           <td data-label="Estado">
             <ClientStatusSelect clientId={c.id} status={c.status} name={c.name} />
           </td>
-          <td data-label="Equipo">
+          <td data-label="Equipo" className="wide">
             {assignees.length === 0 ? (
               <span className="cl-none">Sin asignar</span>
             ) : (
@@ -83,7 +83,7 @@ export default async function ClientesPage() {
               </div>
             )}
           </td>
-          <td data-label="Integraciones">
+          <td data-label="Integraciones" className="wide">
             <div className="cl-integ">
               <span className="cl-integ-count">
                 <b>{connected}</b>/{INTEGRATIONS.length}

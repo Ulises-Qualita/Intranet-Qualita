@@ -58,7 +58,7 @@ export function ClientsTable({ rows }: { rows: Row[] }) {
 
       {shown.length ? (
         <div className="table-wrap">
-          <table className="ctable stacked cl-table">
+          <table className="ctable stacked roomy cl-table">
             <thead>
               <tr>
                 <th>Cliente</th>

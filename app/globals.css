@@ -2354,7 +2354,7 @@ body {
   .cl-table tr.off td > * { opacity: .55; }
   .cl-table .cl-cell { min-width: 220px; color: inherit; }
   .cl-table .cl-cell .av { width: 42px; height: 42px; border-radius: 12px; font-size: 14px; }
-  .cl-table .cl-cell > div { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+  .cl-table .cl-cell > div:not(.av) { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
   .cl-table .cl-cell b { display: flex; align-items: center; gap: 8px; font-family: var(--font-display); font-size: 14.5px; letter-spacing: -.2px; color: var(--navy); }
   .cl-table .cl-cell:hover b { color: var(--magenta); }
   .cl-table .cl-cell span { max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -4801,15 +4801,26 @@ body {
     /* Tablas con muchas columnas: `stacked` pasa cada fila a una ficha con el nombre
        de cada dato arriba (data-label en el td). Se decide por el ancho de la tabla. */
     .table-wrap { container-type: inline-size; }
+    /* `roomy`: con botones o chips por fila, es ficha también en celular acostado. */
+    @container (min-width: 690.1px) {
+      .stacked.roomy, .stacked.roomy > tbody, .stacked.roomy > tbody > tr > td { display: block; width: auto; max-width: none; min-width: 0; }
+      .stacked.roomy > thead { display: none; }
+      .stacked.roomy > tbody > tr { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px 14px; padding: 16px 0; border-top: 1px solid var(--line); }
+      .stacked.roomy > tbody > tr > td { padding: 0; border: none; white-space: normal; }
+      .stacked.roomy > tbody > tr > td.wide, .stacked.roomy > tbody > tr > td:first-child, .stacked.roomy > tbody > tr > td:not([data-label]) { grid-column: 1 / -1; }
+      .stacked.roomy > tbody > tr > td[data-label]::before { content: attr(data-label); display: block; margin-bottom: 3px; font-size: 12px; font-weight: 500; color: var(--muted); }
+      .stacked.roomy > tbody > tr:hover { background: none; }
+    }
     @container (max-width: 690px) {
       .stacked, .stacked > tbody, .stacked > tbody > tr > td { display: block; width: auto; max-width: none; min-width: 0; }
       .stacked > thead { display: none; }
       .stacked > tbody > tr { position: relative; display: grid; grid-template-columns: repeat(auto-fill, minmax(var(--cell, 104px), 1fr)); gap: 12px 14px; padding: 16px 0; border-top: 1px solid var(--line); }
       .stacked > tbody > tr:first-child { padding-top: 4px; border-top: none; }
       .stacked > tbody > tr:last-child { padding-bottom: 4px; }
-      .stacked > tbody > tr > td.wide { grid-column: 1 / -1; }
+      .stacked > tbody > tr > td.wide, .stacked > tbody > tr > td[data-label]:nth-child(2):last-child { grid-column: 1 / -1; }
       /* Con números cortos entran tres por fila. */
       .stacked.short { --cell: 78px; }
+      @container (min-width: 560px) { .stacked:not(.short) { --cell: 136px; } }
       .stacked > tbody > tr > td { padding: 0; border: none; text-align: left; white-space: normal; overflow-wrap: anywhere; }
       .stacked > tbody > tr > td:first-child, .stacked > tbody > tr > td:not([data-label]) { grid-column: 1 / -1; width: auto; max-width: none; }
       .stacked > tbody > tr > td[data-label]::before { content: attr(data-label); display: block; margin-bottom: 3px; font-family: var(--font-sans); font-size: 12px; font-weight: 500; letter-spacing: 0; color: var(--muted); }
@@ -4877,6 +4888,55 @@ body {
     .ms-arrow { width: 44px; height: 44px; top: -15px; }
     .stage-rows .lbl { white-space: normal; overflow-wrap: anywhere; }
     .mcal-today { flex-shrink: 0; }
+    /* Equipo e integraciones de cada cliente, enteros. */
+    .stacked .cl-team { white-space: normal; flex-wrap: wrap; }
+    .stacked .cl-integ { min-width: 0; align-items: flex-start; flex-direction: column; gap: 6px; }
+    .cl-integ .chips { gap: 8px; }
+    .integ-pill, .cl-integ .integ-pill { min-height: 38px; padding: 6px 13px; font-size: 12.5px; }
+    .welcome-pill { max-width: 100%; }
+    .welcome-pill-name, .team-clients a span { white-space: normal; overflow-wrap: anywhere; }
+    .team-clients a { min-height: 38px; border-radius: 19px; }
+    .team-clients a span { max-width: none; }
+    .team-more { height: 38px; }
+    .kpi .kpi-range-btn { width: 44px; height: 44px; }
+    .analysis-back, .brain-back { min-height: 40px; }
+    .rec-check { position: relative; }
+    .rec-check::before { content: ""; position: absolute; inset: -12px; }
+    .notion-props label > span, .notion-map label > span { white-space: normal; overflow-wrap: anywhere; }
+    .agent-head button, .agent-actions a { min-width: 44px; min-height: 44px; }
+    .agent-actions a { display: grid; place-items: center; }
+    .modal-card.tm-detail { text-align: left; }
+    .report-close { min-height: 44px; padding: 0 16px; }
+    .report-act.armed span { display: inline; }
+    .welcome { flex-wrap: wrap; }
+    .ch-web { position: relative; }
+    .ch-web::after { content: ""; position: absolute; inset: -12px 0; }
+    .main summary { min-height: 44px; }
+    .brain-sort button { min-height: 40px; }
+    .login { min-height: 100dvh; }
+    .agent-composer textarea:placeholder-shown { min-height: 62px; }
+    .welcome-txt { flex: 1 1 200px; }
+    .welcome-clients { flex-basis: 100%; margin-left: 0; justify-content: flex-start; }
+    .dv-path { min-width: 0; overflow-wrap: anywhere; }
+    .dv-bar:has(.dv-tools) .dv-tools { flex: 1 1 100%; }
+    /* Un fieldset no se achica solo: se salía de su tarjeta. */
+    .main fieldset, .modal fieldset { min-width: 0; }
+    .video-stats { grid-template-columns: repeat(auto-fit, minmax(98px, 1fr)); }
+    .video-stats dd { overflow-wrap: anywhere; }
+    .esb-seg button { height: 38px; }
+    .bb-logo-tools .act-btn { max-width: 100%; height: auto; min-height: 36px; padding: 5px 9px; font-size: 11.5px; line-height: 1.2; white-space: normal; text-align: left; }
+    .agent-scope button { min-height: 40px; }
+    .brain-tabs button, .brain-seg > * { min-height: 40px; }
+    .brain-bullet:not(.open) .brain-bullet-text { white-space: normal; }
+    .brain-bullet-body > button { min-height: 32px; }
+    .brain-stages-move button { width: 44px; height: 44px; }
+    /* Cada etapa en dos renglones: el nombre arriba y sus controles abajo. */
+    .brain-stages-list { gap: 14px; }
+    .brain-stages-list li { flex-wrap: wrap; }
+    .brain-stages-list .input { flex: 1 1 calc(100% - 30px); }
+    .brain-stages-check { flex: 1; margin-left: 30px; min-height: 44px; }
+    .brain-pending-x { width: 44px; height: 44px; }
+    .brain-stages .modal-actions { margin-top: 16px; }
     .video-name { white-space: normal; overflow-wrap: anywhere; }
     .mcard-names { white-space: normal; }
     .bb-sheet-tabs { padding: 3px; }
@@ -4913,6 +4973,19 @@ body {
     .kpi .delta { flex-wrap: wrap; }
   }
 
+  /* Sin período, el engranaje de la solapa va en el mismo renglón que el nombre. */
+  @media (min-width: 641px) and (max-width: 1000px) {
+    .client-head .client-period:not(:has(.range)) { flex-basis: auto; }
+    .top-videos.g3 { gap: 24px 20px; }
+  }
+
+  @media (max-width: 350px) {
+    .client-head .ch-text h1 { font-size: 15px; }
+    .client-head .client-header, .client-period { gap: 8px; }
+    .client-period .range > * { padding-left: 6px; padding-right: 6px; }
+    .client-period .range svg { display: none; }
+  }
+
   @media (max-width: 640px) {
     .g4 { grid-template-columns: minmax(0, 1fr); }
     .grid { gap: 12px; }
@@ -4932,6 +5005,9 @@ body {
     .stage-bars .val { grid-column: 2; grid-row: 1; }
     .stage-bars .share { grid-column: 3; grid-row: 1; text-align: right; }
     .stage-rows { gap: 12px; }
+    .notion-props label, .notion-map label { grid-template-columns: minmax(0, 1fr); gap: 6px; }
+    /* Con el botón de actualizar no entra el nombre; el logo ya está en el portal. */
+    .client-header:has(> .spacer + .icon-btn:not(:last-child)) > .av { display: none; }
     .stage-rows .row { grid-template-columns: minmax(0, 1fr) auto 38px; gap: 5px 10px; }
     .stage-rows .lbl { white-space: normal; font-size: 13px; overflow-wrap: anywhere; }
     .stage-rows .track { grid-row: 2; grid-column: 1 / -1; height: 12px; }
@@ -4974,6 +5050,15 @@ body {
     .forum-act, .forum-del { min-height: 44px; font-size: 13px; }
     .forum-more { min-height: 40px; }
     .forum-reply-head { flex-wrap: wrap; gap: 0 9px; }
+    .forum-reply { position: relative; }
+    .forum-reply-head:has(button) { padding-right: 40px; }
+    .forum-reply-head button { position: absolute; top: 0; right: -10px; }
+
+    /* Equipo: el rol baja para que el nombre y el mail tengan todo el ancho. */
+    .team-card { padding: 20px 18px; }
+    .team-head { flex-wrap: wrap; gap: 8px 14px; }
+    .team-id { flex: 1 1 calc(100% - 90px); }
+    .team-head > .pill { margin-left: 78px; }
 
     /* Gastos: sin el alto fijo las barras quedaban en cero. */
     .gx-bars { flex: none; gap: 3px; }
@@ -5007,6 +5092,13 @@ body {
   /* Acostado hay poco alto: el encabezado no queda fijo. */
   @media (max-width: 1000px) and (max-height: 500px) {
     .topbar { position: static; }
+    .assignee-list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    /* Agente: con ~390 px de alto no entra en una pantalla; ocupa un alto propio y se scrollea. */
+    .shell:has(.view-fill .agent-conv) { height: auto; overflow: visible; }
+    .view-fill .agent-conv.page { flex: none; height: calc(100dvh - 24px); min-height: 330px; }
+    .agent-conv.page .agent-head { padding: 4px 12px; }
+    .agent-conv.page .agent-composer { padding: 8px 14px 10px; }
+    .agent-conv.page .agent-log-inner { padding: 14px 16px; gap: 14px; }
   }
 }
 
