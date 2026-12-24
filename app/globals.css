@@ -4907,6 +4907,7 @@ body {
     .agent-actions a { display: grid; place-items: center; }
     .modal-card.tm-detail { text-align: left; }
     .report-close { min-height: 44px; padding: 0 16px; }
+    .pt-side { grid-template-columns: minmax(0, 1fr); }
     .report-act.armed span { display: inline; }
     .welcome { flex-wrap: wrap; }
     .ch-web { position: relative; }
