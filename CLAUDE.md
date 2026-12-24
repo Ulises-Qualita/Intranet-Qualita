@@ -234,6 +234,23 @@ npm run test:e2e # E2E (Playwright + axe), tests/e2e, en el 3000
   `NavToggle` va en `Topbar` y `ClientHeader`; cada sidebar lleva `NavDrawerCloser`
   (fondo para cerrar, cierre al navegar y con Escape). Un encabezado nuevo que no use
   `Topbar` tiene que sumar `NavToggle`, o en el celular no hay forma de navegar.
+- Responsive (pedido del dueño, 2026-12-24: "que toda la intranet se vea perfecta en
+  mobile, sobre todo el front de los clientes"). Se prueba en 320, 360, 390, 430, 768 y
+  844×390 (acostado), claro y oscuro. Los estilos están juntos al final de
+  `globals.css`; escritorio no cambia. Pautas:
+  - Cortes: móvil = `(max-width: 820px), (max-width: 1000px) and (max-height: 500px)`
+    (el segundo es el celular acostado); teléfono = `max-width: 640px`.
+  - Tablas: `stacked` en la `<table>` (dentro de `.table-wrap`) y `data-label` en cada
+    `td` la pasan a fichas cuando no entra. `short` si son números cortos, `roomy` si
+    lleva botones o chips (también ficha en celular acostado), `wide` en el `td` que
+    ocupa el renglón entero. Una tabla nueva las lleva; no esconder columnas.
+  - Solapas que se deslizan: `ScrollTabs` (`components/scroll-tabs.tsx`), que deja a la
+    vista la activa y difumina el borde donde hay más.
+  - Calendarios: en móvil la grilla queda de guía y los eventos se leen en la lista de
+    abajo (`.nd-agenda`, `.ws-agenda`).
+  - Lo que se toca, ~44 px; campos de 16 px (con menos, iOS agranda la página); nada que
+    dependa solo de hover o de arrastrar; altos con `dvh` y `env(safe-area-inset-*)`.
+    Un modal con la clase `modal` ya entra y scrollea por dentro.
 - Acciones de fila (Editar, Borrar, Abrir…): `ActionButton` de `components/actions.tsx`
   (ícono + texto, con borde; `danger` para borrar), nunca links de texto. Confirmar
   con `ConfirmDialog` del mismo archivo, nunca `window.confirm` (pedido del usuario).
