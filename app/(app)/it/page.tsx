@@ -2,30 +2,37 @@ import { Card, EmptyState, NoAccess } from "@/components/ui";
 import { getSession } from "@/lib/auth";
 import { getTeam } from "@/lib/data";
 import { todayISO } from "@/lib/format";
-import type { PlanCard } from "@/lib/it-plan";
+import { PLAN_SQL, type PlanTask } from "@/lib/it-plan";
 import { createClient, isMissingTable } from "@/lib/supabase/server";
-import { PlanBoard } from "./plan-board";
+import { PlanView } from "./plan-view";
 
-// Plan de acción: el tablero manual del desarrollo de la intranet. Se lee con la
-// sesión de la persona (la RLS deja a cualquier perfil activo del equipo).
+const BASE = "id, title, description, status, priority, assignee_id, due_date, steps, updated_at";
+
+// Las tareas del plan, con la sesión de la persona (la RLS deja a cualquier perfil
+// activo del equipo). `ready`: si ya se corrió el SQL de fechas e hitos; sin él, la
+// base contesta que la columna no existe (42703) y se lee lo de antes.
+async function getPlan() {
+  const supabase = await createClient();
+  const read = (columns: string) => supabase.from("intranet_it_plan").select(columns).returns<PlanTask[]>();
+  const full = await read(`${BASE}, start_date, end_date, milestones`);
+  if (full.error?.code !== "42703") return { ...full, ready: true };
+  const old = await read(BASE);
+  const data = old.data?.map((t) => ({ ...t, start_date: null, end_date: null, milestones: [] })) ?? null;
+  return { data, error: old.error, ready: false };
+}
+
+// Plan de acción: las tareas del desarrollo de la intranet, en tabla o en Gantt.
 export default async function ItPlanPage() {
   const session = await getSession();
   if (!session?.profile?.active) return <NoAccess />;
 
-  const supabase = await createClient();
-  const [{ data, error }, team] = await Promise.all([
-    supabase
-      .from("intranet_it_plan")
-      .select("id, title, description, status, priority, assignee_id, due_date, steps, updated_at")
-      .returns<PlanCard[]>(),
-    getTeam(),
-  ]);
+  const [{ data, error, ready }, team] = await Promise.all([getPlan(), getTeam()]);
 
   if (isMissingTable(error)) {
     return (
       <section className="view">
         <Card title="Plan de acción">
-          <EmptyState>Falta correr docs/sql/2026-12-23-it-plan.sql en Supabase para usar el tablero.</EmptyState>
+          <EmptyState>Falta correr {PLAN_SQL} en Supabase para usar el plan de acción.</EmptyState>
         </Card>
       </section>
     );
@@ -34,11 +41,12 @@ export default async function ItPlanPage() {
 
   return (
     <section className="view">
-      <PlanBoard
-        cards={data ?? []}
-        // Los inactivos van igual: una tarjeta vieja puede seguir a su nombre.
+      <PlanView
+        tasks={data ?? []}
+        // Los inactivos van igual: una tarea vieja puede seguir a su nombre.
         members={team.map(({ id, name, avatarUrl, active }) => ({ id, name, avatarUrl, active }))}
         today={todayISO()}
+        ready={ready}
       />
     </section>
   );
