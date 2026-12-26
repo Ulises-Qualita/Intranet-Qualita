@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { PLAN_MAX, type PlanTask, datesError, legacyFields, matches, parsePlanFields, sortTasks, stepsProgress } from "@/lib/it-plan";
+import { PLAN_MAX, type PlanTask, datesError, legacyFields, matches, parsePlanChange, parsePlanFields, sortTasks, stepsProgress } from "@/lib/it-plan";
 
 const A = "11111111-1111-4111-8111-111111111111";
 const B = "22222222-2222-4222-8222-222222222222";
@@ -24,6 +24,14 @@ describe("plan de acción de IT: validación", () => {
   it("limpia los campos y deja en null los opcionales vacíos", () => {
     expect(fieldsOf({ ...base, otro: 1 })).toEqual(clean);
     expect(fieldsOf({ ...base, status: "testing", assignee_id: A, due_date: "2028-02-29" })).toMatchObject({ status: "testing", assignee_id: A, due_date: "2028-02-29" });
+  });
+
+  it("un cambio desde la fila lleva solo los campos editables que vienen", () => {
+    expect(parsePlanChange({ priority: "alta", title: "x" })).toEqual({ change: { priority: "alta" } });
+    expect(parsePlanChange({ status: "done", assignee_id: "", due_date: "2026-12-30" })).toEqual({ change: { status: "done" } });
+    for (const bad of [null, {}, { title: "x" }, { status: "x" }, { priority: "" }, { due_date: "2026-12-30" }]) {
+      expect(parsePlanChange(bad)).toHaveProperty("error");
+    }
   });
 
   it("rechaza lo que no es válido", () => {

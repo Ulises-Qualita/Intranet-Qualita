@@ -1,4 +1,4 @@
-// Plan de acción de IT (/it): tareas del desarrollo de la intranet, lógica pura sin
+// Plan de acción de IT (/it): tickets del desarrollo de la intranet, lógica pura sin
 // dependencias de server. Las prioridades son las de lib/tasks.ts; los estados suman
 // "En prueba". El Gantt está en lib/it-gantt.ts.
 
@@ -101,7 +101,7 @@ export function parsePlanFields(raw: unknown): { fields: PlanFields } | { error:
   const wrong = datesError(dates);
   if (wrong) return { error: wrong };
 
-  // El id distingue a cada paso o hito: tiene que ser único en la tarea.
+  // El id distingue a cada paso o hito: tiene que ser único en el ticket.
   const idFor = (id: unknown, used: { id: string }[]) =>
     isUuid(id) && !used.some((x) => x.id === id) ? id : crypto.randomUUID();
 
@@ -115,7 +115,7 @@ export function parsePlanFields(raw: unknown): { fields: PlanFields } | { error:
     if (!isDate(date)) return { error: `Poné una fecha válida en el hito “${name}”.` };
     milestones.push({ id: idFor(m.id, milestones), name, date, done: m.done === true });
   }
-  if (milestones.length > PLAN_MAX.milestones) return { error: `Una tarea puede tener hasta ${PLAN_MAX.milestones} hitos.` };
+  if (milestones.length > PLAN_MAX.milestones) return { error: `Un ticket puede tener hasta ${PLAN_MAX.milestones} hitos.` };
   milestones.sort((a, b) => a.date.localeCompare(b.date));
 
   const steps: PlanStep[] = [];
@@ -125,15 +125,33 @@ export function parsePlanFields(raw: unknown): { fields: PlanFields } | { error:
     if (text.length > PLAN_MAX.step) return { error: `Cada paso puede tener hasta ${PLAN_MAX.step} caracteres.` };
     steps.push({ id: idFor(s.id, steps), text, done: s.done === true });
   }
-  if (steps.length > PLAN_MAX.steps) return { error: `Una tarea puede tener hasta ${PLAN_MAX.steps} pasos.` };
+  if (steps.length > PLAN_MAX.steps) return { error: `Un ticket puede tener hasta ${PLAN_MAX.steps} pasos.` };
 
   return {
     fields: { title, description: description || null, status: r.status, priority: r.priority, assignee_id: assignee, ...dates, milestones, steps },
   };
 }
 
+// Lo que se cambia desde la fila de la tabla, sin abrir el ticket.
+export type PlanChange = Partial<Pick<PlanFields, "status" | "priority">>;
+
+// Solo los campos que vienen, revisados. El resto se edita en el detalle.
+export function parsePlanChange(raw: unknown): { change: PlanChange } | { error: string } {
+  const r = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
+  const change: PlanChange = {};
+  if ("status" in r) {
+    if (!isPlanStatus(r.status)) return { error: "Ese estado no existe." };
+    change.status = r.status;
+  }
+  if ("priority" in r) {
+    if (!isPlanPriority(r.priority)) return { error: "Esa prioridad no existe." };
+    change.priority = r.priority;
+  }
+  return Object.keys(change).length ? { change } : { error: "No hay nada para cambiar." };
+}
+
 // Mientras falte PLAN_DATES_SQL: la fila sin las columnas nuevas, para poder guardar
-// lo de siempre. null si la tarea usa algo que esa base todavía no puede guardar.
+// lo de siempre. null si el ticket usa algo que esa base todavía no puede guardar.
 export function legacyFields({ start_date, end_date, milestones, ...rest }: PlanFields) {
   return start_date || end_date || milestones.length > 0 || rest.status === "testing" ? null : rest;
 }
@@ -147,7 +165,7 @@ export type PlanSort = { by: "status" | "priority" | "start_date" | "end_date" |
 
 const rank = <T,>(list: { value: T }[], value: T) => list.findIndex((x) => x.value === value);
 
-// Las terminadas van siempre al final y lo que no tiene fecha, después de lo que sí,
+// Los terminados van siempre al final y lo que no tiene fecha, después de lo que sí,
 // en los dos sentidos. Empates: prioridad, entrega y título.
 export function sortTasks(tasks: PlanTask[], { by, dir }: PlanSort): PlanTask[] {
   const byDate = (key: "start_date" | "end_date" | "due_date", d: number) => (a: PlanTask, b: PlanTask) => {
@@ -172,7 +190,7 @@ export function sortTasks(tasks: PlanTask[], { by, dir }: PlanSort): PlanTask[] 
   );
 }
 
-// `status` y `assignee` vacíos = todos; "none" = sin asignar. Las terminadas solo se
+// `status` y `assignee` vacíos = todos; "none" = sin asignar. Los terminados solo se
 // ven si se piden (`showDone`) o si se filtra por ese estado.
 export type PlanFilter = { status: PlanStatus | ""; assignee: string; showDone: boolean };
 

@@ -2,39 +2,41 @@
 
 import { useSearchParams } from "next/navigation";
 import { useEffect, useOptimistic, useRef, useState, useTransition } from "react";
+import { ConfirmDialog } from "@/components/actions";
 import { Icon } from "@/components/icons";
+import { ScrollTabs } from "@/components/scroll-tabs";
 import { EmptyState } from "@/components/ui";
-import { PLAN_DATES_SQL, PLAN_STATUSES, type PlanFilter, type PlanStatus, type PlanTask, matches, statusOf } from "@/lib/it-plan";
-import { setPlanStatus } from "./actions";
-import { PlanDialog } from "./plan-dialog";
+import { PLAN_DATES_SQL, PLAN_STATUSES, type PlanChange, type PlanFilter, type PlanStatus, type PlanTask, matches, statusOf } from "@/lib/it-plan";
+import { updatePlanTask } from "./actions";
 import { PlanGantt } from "./plan-gantt";
-import { PlanTable, statusSelectId } from "./plan-table";
+import { PlanPanel } from "./plan-panel";
+import { PlanTable } from "./plan-table";
 
 export type PlanMember = { id: string; name: string; avatarUrl: string | null; active: boolean };
 
 const ALL: PlanFilter = { status: "", assignee: "", showDone: false };
 
 // Plan de acción: los mismos datos en tabla o en Gantt (`?vista=gantt`), con los
-// mismos filtros. El estado se ve cambiado en el momento; si no se pudo guardar,
-// vuelve al que tenía.
+// mismos filtros. Lo que se cambia en la fila se ve en el momento; si no se pudo
+// guardar, vuelve a lo que tenía.
 export function PlanView({ tasks, members, today, ready }: { tasks: PlanTask[]; members: PlanMember[]; today: string; ready: boolean }) {
   const gantt = useSearchParams().get("vista") === "gantt";
-  const [shown, patch] = useOptimistic(tasks, (list, change: { id: string; status: PlanStatus }) =>
-    list.map((t) => (t.id === change.id ? { ...t, ...change } : t)),
+  const [shown, patch] = useOptimistic(tasks, (list, { id, change }: { id: string; change: PlanChange }) =>
+    list.map((t) => (t.id === id ? { ...t, ...change } : t)),
   );
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [filter, setFilter] = useState<PlanFilter>(ALL);
-  const [open, setOpen] = useState<PlanTask | "new" | null>(null);
+  const [open, setOpen] = useState<string | null>(null);
 
-  // Al cambiar el estado la fila puede moverse o salir de la lista y el teclado
-  // perdería el foco: vuelve a su desplegable o, si ya no está, al aviso.
+  // Al cambiar algo la fila puede moverse o salir de la lista y el teclado
+  // perdería el foco: vuelve al mismo campo o, si ya no está, al aviso.
   const refocus = useRef<string | null>(null);
   const noticeRef = useRef<HTMLParagraphElement>(null);
   useEffect(() => {
     if (!refocus.current) return;
-    if (document.activeElement === document.body) (document.getElementById(statusSelectId(refocus.current)) ?? noticeRef.current)?.focus();
+    if (document.activeElement === document.body) (document.getElementById(refocus.current) ?? noticeRef.current)?.focus();
     if (!pending) refocus.current = null;
   });
 
@@ -51,21 +53,52 @@ export function PlanView({ tasks, members, today, ready }: { tasks: PlanTask[]; 
     setFilter((f) => ({ ...f, ...change }));
   }
 
-  function changeStatus(task: PlanTask, status: PlanStatus) {
-    refocus.current = task.id;
+  // `focusId`: el campo que se tocó, para devolverle el foco.
+  function changeTask(task: PlanTask, change: PlanChange, focusId: string) {
+    const next = { ...task, ...change };
+    refocus.current = focusId;
     startTransition(async () => {
       setError(null);
-      setNotice(matches({ ...task, status }, filter) ? null : `“${task.title}” pasó a ${statusOf(status).label} y ya no entra en esta lista.`);
-      patch({ id: task.id, status });
-      const result = await setPlanStatus(task.id, status);
+      setNotice(matches(next, filter) ? null : `“${task.title}” pasó a ${statusOf(next.status).label} y ya no entra en esta lista.`);
+      patch({ id: task.id, change });
+      const result = await updatePlanTask(task.id, change);
       if (result.ok) return;
       setNotice(null);
       setError(result.error);
     });
   }
 
+  // Con un cambio de su fila todavía guardándose se espera: el panel tiene que abrir con el
+  // updated_at nuevo, o al guardar parecería que lo cambió otra persona.
+  const saved = tasks.find((t) => t.id === open);
+  const opened = saved && shown.includes(saved) ? saved : undefined;
+
+  // Abre otro ticket o cierra el panel (null); con cambios sin guardar, pregunta antes.
+  const dirtyRef = useRef(false);
+  const [leaving, setLeaving] = useState<{ to: string | null } | null>(null);
+  function go(to: string | null) {
+    if (to === open) return;
+    if (dirtyRef.current) setLeaving({ to });
+    else setOpen(to);
+  }
+  const openTask = (t: PlanTask) => go(t.id);
+
   const visible = shown.filter((t) => matches(t, filter));
-  const doneCount = shown.filter((t) => matches(t, { ...filter, status: "done" })).length;
+  // Los botones de estado, con cuántos hay de cada uno para el responsable elegido.
+  const mine = shown.filter((t) => matches(t, { ...filter, status: "", showDone: true }));
+  const count = (status: PlanStatus) => mine.filter((t) => t.status === status).length;
+  const tabs = [
+    { key: "active", label: "Activos", color: null, n: mine.length - count("done"), on: !filter.status && !filter.showDone, to: { status: "", showDone: false } },
+    ...PLAN_STATUSES.filter((s) => count(s.value) > 0 || filter.status === s.value).map((s) => ({
+      key: s.value,
+      label: s.label,
+      color: s.color,
+      n: count(s.value),
+      on: filter.status === s.value,
+      to: { status: s.value, showDone: false },
+    })),
+    { key: "all", label: "Todos", color: null, n: mine.length, on: !filter.status && filter.showDone, to: { status: "", showDone: true } },
+  ] satisfies { key: string; label: string; color: string | null; n: number; on: boolean; to: Partial<PlanFilter> }[];
   const people = members.filter((m) => m.id === filter.assignee || shown.some((t) => t.assignee_id === m.id));
 
   return (
@@ -81,19 +114,6 @@ export function PlanView({ tasks, members, today, ready }: { tasks: PlanTask[]; 
         </div>
         <select
           className="it-select"
-          aria-label="Filtrar por estado"
-          value={filter.status}
-          onChange={(e) => changeFilter({ status: e.target.value as PlanFilter["status"] })}
-        >
-          <option value="">Estado: todos</option>
-          {PLAN_STATUSES.map((s) => (
-            <option key={s.value} value={s.value}>
-              {s.label}
-            </option>
-          ))}
-        </select>
-        <select
-          className="it-select"
           aria-label="Filtrar por responsable"
           value={filter.assignee}
           onChange={(e) => changeFilter({ assignee: e.target.value })}
@@ -106,21 +126,22 @@ export function PlanView({ tasks, members, today, ready }: { tasks: PlanTask[]; 
           ))}
           <option value="none">Sin asignar</option>
         </select>
-        {!filter.status && doneCount > 0 && (
-          <button
-            type="button"
-            className={`chip${filter.showDone ? " on" : ""}`}
-            aria-pressed={filter.showDone}
-            onClick={() => changeFilter({ showDone: !filter.showDone })}
-          >
-            Ver terminadas ({doneCount})
-          </button>
-        )}
-        <button type="button" className="connect-btn" onClick={() => setOpen("new")}>
+        <button type="button" className="connect-btn" onClick={() => go("new")}>
           <Icon name="plus" size={17} strokeWidth={2} />
-          Nueva tarea
+          Nuevo ticket
         </button>
       </div>
+      {shown.length > 0 && (
+        <ScrollTabs className="it-states" label="Filtrar por estado" current={filter.status}>
+          {tabs.map((s) => (
+            <button key={s.key} type="button" className={s.on ? "on" : undefined} aria-pressed={s.on} onClick={() => changeFilter(s.to)}>
+              {s.color && <i style={{ background: s.color }} aria-hidden />}
+              {s.label}
+              <span>{s.n}</span>
+            </button>
+          ))}
+        </ScrollTabs>
+      )}
 
       {!ready && (
         <p className="it-sql">
@@ -140,21 +161,44 @@ export function PlanView({ tasks, members, today, ready }: { tasks: PlanTask[]; 
       <div className={`card${gantt && visible.length > 0 ? " it-gantt-card" : ""}`}>
         {visible.length === 0 ? (
           shown.length === 0 ? (
-            <EmptyState label="Sin tareas">Todavía no hay tareas en el plan. Creá la primera con “Nueva tarea”.</EmptyState>
+            <EmptyState label="Sin tickets">Todavía no hay tickets en el plan. Creá el primero con “Nuevo ticket”.</EmptyState>
           ) : (
             <EmptyState label="Nada para mostrar">
-              {filter.status || filter.assignee ? "Ninguna tarea coincide con estos filtros." : "No quedan tareas activas: están todas terminadas."}
+              {filter.status || filter.assignee ? "Ningún ticket coincide con estos filtros." : "No quedan tickets activos: están todos terminados."}
             </EmptyState>
           )
         ) : gantt ? (
-          <PlanGantt tasks={visible} members={members} today={today} onOpen={setOpen} />
+          <PlanGantt tasks={visible} members={members} today={today} openId={open} onOpen={openTask} />
         ) : (
-          <PlanTable tasks={visible} members={members} today={today} ready={ready} onOpen={setOpen} onStatus={changeStatus} />
+          <PlanTable tasks={visible} members={members} today={today} ready={ready} openId={open} onOpen={openTask} onChange={changeTask} />
         )}
       </div>
 
-      {open && (
-        <PlanDialog task={open === "new" ? null : open} members={members} today={today} ready={ready} onClose={() => setOpen(null)} />
+      {(open === "new" || opened) && (
+        <PlanPanel
+          key={open}
+          initial={opened ?? null}
+          members={members}
+          today={today}
+          ready={ready}
+          dirtyRef={dirtyRef}
+          onClose={() => go(null)}
+          onDone={() => setOpen(null)}
+        />
+      )}
+      {leaving && (
+        <ConfirmDialog
+          title="Hay cambios sin guardar"
+          confirmLabel="Descartar"
+          pendingLabel="Descartando"
+          onConfirm={async () => {
+            setOpen(leaving.to);
+            return { ok: true, error: null };
+          }}
+          onClose={() => setLeaving(null)}
+        >
+          Si seguís, se pierde lo que cambiaste en este ticket.
+        </ConfirmDialog>
       )}
     </>
   );

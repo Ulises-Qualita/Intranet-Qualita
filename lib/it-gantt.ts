@@ -111,7 +111,7 @@ export function deadlineOf(t: Pick<PlanTask, "status" | "start_date" | "end_date
   }
   const left = dayNumber(limit) - dayNumber(today);
   if (left === 0) return { text: "vence hoy", late: false };
-  if (left < 0) return { text: `vencida hace ${days(-left)}`, late: true };
+  if (left < 0) return { text: `vencido hace ${days(-left)}`, late: true };
   return { text: `${left === 1 ? "falta" : "faltan"} ${days(left)}`, late: false };
 }
 
@@ -122,7 +122,7 @@ export function ganttLabel(t: PlanTask, today: string) {
 }
 
 // Grupos por responsable, en el orden del equipo; "Sin asignar" al final. Adentro, por
-// la primera fecha que tenga cada tarea; lo terminado y lo que no tiene fecha, después.
+// la primera fecha que tenga cada ticket; lo terminado y lo que no tiene fecha, después.
 export function groupByAssignee<M extends { id: string; name: string }>(tasks: PlanTask[], members: M[]) {
   const firstDay = (t: PlanTask) => t.start_date ?? t.end_date ?? t.due_date ?? "9999";
   const sorted = [...tasks].sort(

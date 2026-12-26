@@ -8,7 +8,7 @@ import { PlanView } from "./plan-view";
 
 const BASE = "id, title, description, status, priority, assignee_id, due_date, steps, updated_at";
 
-// Las tareas del plan, con la sesión de la persona (la RLS deja a cualquier perfil
+// Los tickets del plan, con la sesión de la persona (la RLS deja a cualquier perfil
 // activo del equipo). `ready`: si ya se corrió el SQL de fechas e hitos; sin él, la
 // base contesta que la columna no existe (42703) y se lee lo de antes.
 async function getPlan() {
@@ -21,7 +21,7 @@ async function getPlan() {
   return { data, error: old.error, ready: false };
 }
 
-// Plan de acción: las tareas del desarrollo de la intranet, en tabla o en Gantt.
+// Plan de acción: los tickets del desarrollo de la intranet, en tabla o en Gantt.
 export default async function ItPlanPage() {
   const session = await getSession();
   if (!session?.profile?.active) return <NoAccess />;
@@ -43,7 +43,7 @@ export default async function ItPlanPage() {
     <section className="view">
       <PlanView
         tasks={data ?? []}
-        // Los inactivos van igual: una tarea vieja puede seguir a su nombre.
+        // Los inactivos van igual: un ticket viejo puede seguir a su nombre.
         members={team.map(({ id, name, avatarUrl, active }) => ({ id, name, avatarUrl, active }))}
         today={todayISO()}
         ready={ready}

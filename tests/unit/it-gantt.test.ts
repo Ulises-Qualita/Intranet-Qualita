@@ -85,8 +85,8 @@ describe("Gantt de IT: textos y grupos", () => {
     const text = (over: Partial<PlanTask>) => ganttLabel(task(over), TODAY);
     expect(text({ status: "testing", end_date: "2026-12-20", due_date: "2027-01-05" })).toBe("En prueba, faltan 12 días");
     expect(text({ end_date: "2026-12-25" })).toBe("En curso, falta 1 día");
-    expect(text({ due_date: "2026-12-23" })).toBe("En curso, vencida hace 1 día");
-    expect(text({ due_date: "2026-12-04", status: "blocked" })).toBe("Bloqueado, vencida hace 20 días");
+    expect(text({ due_date: "2026-12-23" })).toBe("En curso, vencido hace 1 día");
+    expect(text({ due_date: "2026-12-04", status: "blocked" })).toBe("Bloqueado, vencido hace 20 días");
     expect(text({ due_date: "2026-12-04", status: "done" })).toBe("Terminado");
     expect(text({ start_date: "2026-12-27", status: "todo" })).toBe("Pendiente, empieza en 3 días, sin fecha de fin");
     expect(text({})).toBe("En curso, sin fecha");
