@@ -5,6 +5,7 @@
 // registra la intranet y dónde se canjean. Los accesos quedan cifrados en la
 // conexión (oauth_enc) y se renuevan solos (connections.ts).
 import { createHash, randomBytes } from "node:crypto";
+import type { OwnApp } from "./own-app";
 import { guardedFetch, safeUrl } from "./safe-url";
 
 export class OAuthError extends Error {
@@ -67,12 +68,13 @@ export function coversResource(resource: string, endpoint: URL) {
   return !path || endpoint.pathname === path || endpoint.pathname.startsWith(`${path}/`);
 }
 
-async function discover(endpoint: URL) {
+async function discover(endpoint: URL, known?: string) {
   let resource: Record<string, unknown> | null = null;
   for (const url of wellKnown(endpoint, "oauth-protected-resource")) {
     resource = await getJson(url);
     if (resource) break;
   }
+  if (!resource && known) resource = { resource: endpoint.toString(), authorization_servers: [known] };
   const servers = resource?.authorization_servers;
   if (!resource || typeof resource.resource !== "string" || !Array.isArray(servers) || !servers.length) {
     throw new OAuthError("El servicio no ofrece inicio de sesión en este momento.");
@@ -97,17 +99,8 @@ async function discover(endpoint: URL) {
 
 const AUTHS: ClientAuth[] = ["client_secret_post", "client_secret_basic", "none"];
 
-export async function startOAuth(mcpUrl: string, redirectUri: string): Promise<OAuthStart> {
-  const { resource, scopes, meta } = await discover(https(mcpUrl, "su dirección"));
-  if (!meta.registration_endpoint) throw new OAuthError("El servicio no deja registrar la intranet automáticamente.");
-  const authorize = https(meta.authorization_endpoint, "dónde iniciar sesión");
-  const tokenEndpoint = https(meta.token_endpoint, "dónde pedir el acceso").toString();
-
-  const supported = (meta.token_endpoint_auth_methods_supported as string[] | undefined) ?? ["client_secret_basic"];
-  const wanted = AUTHS.find((a) => supported.includes(a));
-  if (!wanted) throw new OAuthError("El inicio de sesión del servicio no es compatible.");
-
-  const res = await guardedFetch(https(meta.registration_endpoint, "dónde registrarse"), {
+async function register(url: URL, redirectUri: string, auth: ClientAuth, publicToo: boolean): Promise<{ client_id: string; client_secret?: string; token_endpoint_auth_method?: string }> {
+  const res = await guardedFetch(url, {
     method: "POST",
     headers: { "Content-Type": "application/json", Accept: "application/json" },
     body: JSON.stringify({
@@ -115,11 +108,37 @@ export async function startOAuth(mcpUrl: string, redirectUri: string): Promise<O
       redirect_uris: [redirectUri],
       grant_types: ["authorization_code", "refresh_token"],
       response_types: ["code"],
-      token_endpoint_auth_method: wanted,
+      token_endpoint_auth_method: auth,
     }),
   });
   const app = (await res.json().catch(() => null)) as { client_id?: string; client_secret?: string; token_endpoint_auth_method?: string } | null;
+  // Los hay que solo registran apps sin clave propia (Mailchimp), aunque declaren otras formas.
+  if (res.status === 400 && publicToo && auth !== "none") return register(url, redirectUri, "none", false);
   if (!res.ok || !app?.client_id) throw new OAuthError(`El servicio no aceptó registrar la intranet (${res.status}).`);
+  return { ...app, client_id: app.client_id };
+}
+
+// Si se puede entrar con usuario (sin registrar nada todavía).
+export async function offersLogin(mcpUrl: string) {
+  try {
+    return !!(await discover(https(mcpUrl, "su dirección"))).meta.registration_endpoint;
+  } catch {
+    return false;
+  }
+}
+
+// own: la app creada a mano, si el servicio no deja registrarla sola. issuer: el del catálogo.
+export async function startOAuth(mcpUrl: string, redirectUri: string, own: OwnApp | null = null, issuer?: string): Promise<OAuthStart> {
+  const { resource, scopes, meta } = await discover(https(mcpUrl, "su dirección"), issuer);
+  if (!own && !meta.registration_endpoint) throw new OAuthError("El servicio no deja registrar la intranet automáticamente.");
+  const authorize = https(meta.authorization_endpoint, "dónde iniciar sesión");
+  const tokenEndpoint = https(meta.token_endpoint, "dónde pedir el acceso").toString();
+
+  const supported = (meta.token_endpoint_auth_methods_supported as string[] | undefined) ?? ["client_secret_basic"];
+  const wanted = AUTHS.find((a) => supported.includes(a));
+  if (!wanted) throw new OAuthError("El inicio de sesión del servicio no es compatible.");
+
+  const app = own ? { client_id: own.clientId, client_secret: own.clientSecret, token_endpoint_auth_method: wanted } : await register(https(meta.registration_endpoint, "dónde registrarse"), redirectUri, wanted, supported.includes("none"));
   const given = AUTHS.find((a) => a === app.token_endpoint_auth_method) ?? wanted;
 
   const state = randomBytes(32).toString("base64url");
@@ -131,7 +150,8 @@ export async function startOAuth(mcpUrl: string, redirectUri: string): Promise<O
   authorize.searchParams.set("code_challenge_method", "S256");
   authorize.searchParams.set("state", state);
   authorize.searchParams.set("resource", resource);
-  if (Array.isArray(scopes) && scopes.length) authorize.searchParams.set("scope", scopes.join(" "));
+  if (own) authorize.searchParams.set("scope", own.scope);
+  else if (Array.isArray(scopes) && scopes.length) authorize.searchParams.set("scope", scopes.join(" "));
 
   return {
     url: authorize.toString(),
@@ -149,6 +169,9 @@ export async function startOAuth(mcpUrl: string, redirectUri: string): Promise<O
   };
 }
 
+// Los dos últimos son de Slack, que contesta 200 con el error adentro.
+const EXPIRED = ["invalid_grant", "invalid_client", "invalid_refresh_token", "token_revoked"];
+
 async function requestToken(app: OAuthApp, params: Record<string, string>, previousRefresh: string | null): Promise<OAuthGrant> {
   const body = new URLSearchParams({ ...params, resource: app.resource });
   const headers: Record<string, string> = { "Content-Type": "application/x-www-form-urlencoded", Accept: "application/json" };
@@ -161,7 +184,7 @@ async function requestToken(app: OAuthApp, params: Record<string, string>, previ
   const res = await guardedFetch(https(app.tokenEndpoint, "dónde pedir el acceso"), { method: "POST", headers, body: body.toString() });
   const data = (await res.json().catch(() => null)) as { access_token?: string; refresh_token?: string; expires_in?: number | string; error?: string } | null;
   if (!res.ok || !data?.access_token) {
-    throw new OAuthError(`El servicio no dio el acceso (${data?.error ?? res.status}).`, data?.error === "invalid_grant" || data?.error === "invalid_client");
+    throw new OAuthError(`El servicio no dio el acceso (${data?.error ?? res.status}).`, EXPIRED.includes(data?.error ?? ""));
   }
   const seconds = Number(data.expires_in);
   return {

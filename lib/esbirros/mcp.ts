@@ -99,8 +99,8 @@ class Session {
       body: JSON.stringify({ jsonrpc: "2.0", id, method, params }),
       timeoutMs: this.timeoutMs,
     });
-    if (res.status === 401) throw new McpAuthError("El servidor MCP no aceptó las credenciales.");
-    if (res.status === 403) throw new McpError("El servidor MCP no aceptó las credenciales.");
+    if (res.status === 401) throw new McpAuthError("No aceptó el usuario o la clave. Revisá que estén completos y vigentes.");
+    if (res.status === 403) throw new McpError("Entró, pero esa cuenta no tiene permiso para esto. Probá con una que tenga más permisos.");
     if (res.status === 404) throw new McpError("No hay un servidor MCP en esa dirección (404).");
     if (!res.ok) throw new McpError(`El servidor MCP respondió ${res.status}.`);
     const sid = res.headers.get("mcp-session-id");

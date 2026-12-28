@@ -1,14 +1,17 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { randomBytes } from "node:crypto";
 import { cookies, headers } from "next/headers";
 import { connectionTool, isConnectionAuth, connectionUrl, isConnectionKind } from "@/lib/esbirros-shared";
 import { clientScope, esbirroSession, isEsbirro } from "@/lib/esbirros/access";
-import { authOf, checkConnection, getConnectionRow, loginReady, sealSecret, type ConnectionRow } from "@/lib/esbirros/connections";
-import { OAuthError, startOAuth } from "@/lib/esbirros/oauth";
-import { OAUTH_CALLBACK, OAUTH_COOKIE, OAUTH_MAX_AGE, OAUTH_PATH, sealLogin } from "@/lib/esbirros/oauth-cookie";
+import { authOf, checkConnection, getConnectionRow, loginReady, needsAuth, sealSecret, type ConnectionRow } from "@/lib/esbirros/connections";
+import { OAuthError, offersLogin, startOAuth } from "@/lib/esbirros/oauth";
+import { OAUTH_CALLBACK, OAUTH_COOKIE, OAUTH_MAX_AGE, OAUTH_PATH, sealLogin, type PendingLogin } from "@/lib/esbirros/oauth-cookie";
+import { ownApp } from "@/lib/esbirros/own-app";
 import { isExecutor } from "@/lib/esbirros/review";
 import { safeUrl } from "@/lib/esbirros/safe-url";
+import { authorizeUrl, findWordpress, SiteError } from "@/lib/esbirros/wp-site";
 import { createAdminClient, isMissingTable } from "@/lib/supabase/server";
 
 // Conexiones de un cliente para sus esbirros: las carga, prueba y borra
@@ -91,7 +94,7 @@ export async function saveConnection(input: {
     const { data, error } = await db.from(TABLE).insert({ ...fields, created_by: scope.session.user.id }).select("id").single<{ id: string }>();
     if (error) {
       if (isMissingTable(error) || error.code === "42703" || error.code === "23502") return no(MISSING);
-      if (error.code === "23514") return no("Falta correr docs/sql/2026-12-28-esbirros-herramientas.sql en Supabase.");
+      if (error.code === "23514") return no("Falta correr docs/sql/2026-12-28-esbirros-mas-herramientas.sql en Supabase.");
       console.error("[esbirros] conexión", error);
       return no("No se pudo guardar la conexión.");
     }
@@ -106,6 +109,9 @@ export async function saveConnection(input: {
 
 // Arranca el inicio de sesión en la herramienta: devuelve la dirección a la que hay que
 // ir. A la vuelta, la conexión la guarda app/api/esbirrillos/conexiones/callback.
+// plugin: a ese WordPress le falta el MCP Adapter; es la dirección para instalarlo.
+export type LoginStart = { ok: true; url: string } | { ok: false; error: string; plugin?: string };
+
 export async function startLogin(input: {
   id?: string | null;
   clientId: string;
@@ -113,31 +119,41 @@ export async function startLogin(input: {
   name: string;
   esbirros: string[];
   from?: string | null;
-}): Promise<{ ok: true; url: string } | { ok: false; error: string }> {
+  // La del sitio, si la herramienta no tiene una dirección única.
+  url?: string;
+  // WordPress: seguir aunque no se vea el plugin.
+  skipPlugin?: boolean;
+}): Promise<LoginStart> {
   const scope = await clientScope(input.clientId);
   if (!scope) return no("No tenés acceso a ese cliente.");
   if (!isConnectionKind(input.kind)) return no("Herramienta no válida.");
   const tool = connectionTool(input.kind);
-  if (!tool.auths.includes("oauth") || !tool.endpoint) return no("Esa herramienta no se conecta iniciando sesión.");
+  const wordpress = input.kind === "wordpress";
+  if (!wordpress && !tool.auths.includes("oauth")) return no("Esa herramienta no se conecta iniciando sesión.");
+  const app = ownApp(input.kind);
+  if (tool.app && !app) return no(tool.app.why);
   const esbirros = cleanEsbirros(input.esbirros);
   if (!esbirros.length) return no("Elegí al menos un esbirro que la use.");
   if (input.id) {
     const row = await ownRow(input.id);
     if (!row || row.client_id !== scope.client.id || row.kind !== input.kind) return no("No se encontró la conexión.");
   }
-  if (!(await loginReady())) return no("Falta correr docs/sql/2026-12-28-esbirros-login.sql en Supabase.");
+  const raw = String(input.url ?? "").trim();
+  if (!tool.endpoint && !raw) return no(wordpress ? "Falta la dirección del sitio." : "Falta la dirección.");
+  if (!wordpress && !(await loginReady())) return no("Falta correr docs/sql/2026-12-28-esbirros-login.sql en Supabase.");
 
   // La vuelta tiene que ser a esta misma dirección: ahí está la cookie.
   const origin = (await headers()).get("origin");
   if (!origin || !/^https?:\/\//.test(origin)) return no("No se pudo iniciar sesión desde esta dirección.");
   const redirectUri = `${origin}${OAUTH_CALLBACK}`;
 
-  try {
-    const { url, ...start } = await startOAuth(tool.endpoint, redirectUri);
+  // Guarda el pedido para la vuelta.
+  const remember = async (start: Pick<PendingLogin, "state">, url: string) =>
     (await cookies()).set(
       OAUTH_COOKIE,
       sealLogin({
         ...start,
+        url,
         userId: scope.session.user.id,
         clientId: scope.client.id,
         slug: scope.client.slug,
@@ -148,14 +164,46 @@ export async function startLogin(input: {
         esbirros,
         redirectUri,
         at: Date.now(),
-      }),
+      } as PendingLogin),
       { httpOnly: true, secure: process.env.NODE_ENV === "production", sameSite: "lax", path: OAUTH_PATH, maxAge: OAUTH_MAX_AGE },
     );
+
+  try {
+    if (wordpress) {
+      if (!origin.startsWith("https://")) return no("WordPress solo deja entrar así desde la intranet publicada (https).");
+      const site = await findWordpress(raw);
+      if (!site.hasAdapter && !input.skipPlugin) return { ok: false, error: "A este WordPress le falta el plugin MCP Adapter.", plugin: site.installUrl };
+      const state = randomBytes(32).toString("base64url");
+      await remember({ state, wordpress: true } as Pick<PendingLogin, "state">, site.mcpUrl);
+      return { ok: true, url: authorizeUrl(site, redirectUri, state) };
+    }
+    const target = safeUrl(connectionUrl(input.kind, raw));
+    if (typeof target === "string") return no(target);
+    const mcpUrl = target.toString().replace(/\/$/, "");
+    const { url, ...start } = await startOAuth(mcpUrl, redirectUri, app, tool.issuer);
+    await remember(start, mcpUrl);
     return { ok: true, url };
   } catch (e) {
+    if (e instanceof SiteError) return no(e.message);
+    if (e instanceof OAuthError && input.kind === "n8n") {
+      return no("Ese n8n no ofrece entrar con usuario. Revisá la dirección y que tenga prendido el acceso por MCP (Configuración → Instance-level MCP); lo activa el dueño o un administrador.");
+    }
     console.error("[esbirros] startLogin", input.kind, e instanceof Error ? e.message : "error");
     return no(e instanceof OAuthError ? e.message : `${tool.label} no respondió. Probá de nuevo.`);
   }
+}
+
+// Otra herramienta: se fija sola cómo se entra, para no preguntarlo.
+export async function detectAuth(clientId: string, raw: string): Promise<{ ok: true; auth: "none" | "oauth" | "token" } | { ok: false; error: string }> {
+  if (!(await clientScope(clientId))) return no("No tenés acceso a ese cliente.");
+  const url = safeUrl(String(raw ?? ""));
+  if (typeof url === "string") return no(url);
+  try {
+    if (!(await needsAuth(url.toString()))) return { ok: true, auth: "none" };
+  } catch (e) {
+    return no(e instanceof Error && e.name !== "TimeoutError" ? e.message : "La herramienta no respondió a tiempo.");
+  }
+  return { ok: true, auth: (await offersLogin(url.toString())) ? "oauth" : "token" };
 }
 
 async function ownRow(id: string) {

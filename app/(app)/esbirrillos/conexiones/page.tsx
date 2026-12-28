@@ -1,9 +1,10 @@
 import { getBrainSkill } from "@/lib/brain-skills";
 import { getClientsWithStudio } from "@/lib/data";
-import { ESBIRROS } from "@/lib/esbirros-shared";
+import { CONNECTION_TOOLS, ESBIRROS } from "@/lib/esbirros-shared";
 import { esbirroSession } from "@/lib/esbirros/access";
 import { listConnections } from "@/lib/esbirros/connections";
 import { librarySkills } from "@/lib/esbirros/library";
+import { ownApp } from "@/lib/esbirros/own-app";
 import { EmptyState, NoAccess } from "@/components/ui";
 import { ConnectionsView } from "./connections-view";
 
@@ -38,10 +39,11 @@ export default async function ConexionesPage({ searchParams }: { searchParams: P
   return (
     <ConnectionsView
       key={client.id}
-      clients={clients.map(({ id, slug, name, initials, logoUrl }) => ({ id, slug, name, initials, logoUrl }))}
-      client={{ id: client.id, slug: client.slug, name: client.name, initials: client.initials, logoUrl: client.logoUrl }}
+      clients={clients.map(({ id, slug, name, initials, logoUrl, internal }) => ({ id, slug, name, initials, logoUrl, internal: !!internal }))}
+      client={{ id: client.id, slug: client.slug, name: client.name, initials: client.initials, logoUrl: client.logoUrl, internal: !!client.internal }}
       connections={connections ?? []}
       isAdmin={session.profile?.role === "admin"}
+      needsApp={CONNECTION_TOOLS.filter((t) => t.app && !ownApp(t.kind)).map((t) => t.kind)}
       missingTable={connections === null}
       brains={Object.fromEntries(brains)}
     />

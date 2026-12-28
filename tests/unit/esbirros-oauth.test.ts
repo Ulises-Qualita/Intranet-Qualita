@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { coversResource, exchangeCode, needsRefresh, refreshGrant, startOAuth, wellKnown, type OAuthGrant } from "@/lib/esbirros/oauth";
-import { openLogin, sealLogin, type PendingLogin } from "@/lib/esbirros/oauth-cookie";
+import { openLogin, sealLogin, type PendingOAuth } from "@/lib/esbirros/oauth-cookie";
 
 const MCP = "https://mcp.demo.com/mcp";
 const BACK = "https://intranet.demo.com/api/esbirrillos/conexiones/callback";
@@ -74,12 +74,30 @@ describe("inicio de sesión en una herramienta", () => {
     await expect(refreshGrant(grant)).rejects.toMatchObject({ expired: false });
   });
 
+  it("con una app propia no se registra y pide solo sus permisos", async () => {
+    delete routes["https://auth.demo.com/register"];
+    const { url, app } = await startOAuth(MCP, BACK, { clientId: "mia", clientSecret: "s", scope: "leer,escribir" });
+    expect(new URL(url).searchParams.get("client_id")).toBe("mia");
+    expect(new URL(url).searchParams.get("scope")).toBe("leer,escribir");
+    expect(url).not.toContain("client_secret");
+    expect(app).toMatchObject({ clientId: "mia", clientSecret: "s", clientAuth: "client_secret_post" });
+  });
+
+  it("reintenta sin clave propia y usa el servidor de accesos conocido", async () => {
+    delete routes["https://mcp.demo.com/.well-known/oauth-protected-resource"];
+    routes["https://auth.demo.com/register"] = (init) =>
+      JSON.parse(String(init?.body)).token_endpoint_auth_method === "none" ? json({ client_id: "publica", token_endpoint_auth_method: "none" }, 201) : json({ error: "invalid_client_metadata" }, 400);
+    await expect(startOAuth(MCP, BACK)).rejects.toThrow(/no ofrece/);
+    const { app } = await startOAuth(MCP, BACK, null, "https://auth.demo.com");
+    expect(app).toMatchObject({ clientId: "publica", clientSecret: null, clientAuth: "none", resource: MCP });
+  });
+
   it("la cookie va cifrada, vence y no se puede tocar", () => {
-    const login = { state: "s", verifier: "secreto", at: 1000 } as PendingLogin;
+    const login = { state: "s", verifier: "secreto", at: 1000 } as PendingOAuth;
     const value = sealLogin(login);
     expect(value).not.toContain("secreto");
-    expect(openLogin(value, 2000)?.verifier).toBe("secreto");
-    expect(openLogin(value, 1000 + 601_000)).toBeNull();
+    expect((openLogin(value, 2000) as PendingOAuth)?.verifier).toBe("secreto");
+    expect(openLogin(value, 1000 + 1_801_000)).toBeNull();
     expect(openLogin(`${value.slice(0, -6)}AAAA==`, 2000)).toBeNull();
     expect(openLogin(undefined)).toBeNull();
   });

@@ -101,8 +101,21 @@ paths:
     que se cargaron como MCP personalizado). `endpoint` = servidor único: no se pide la
     URL y el server la fija (`connectionUrl`), así la clave no va a otro lado. `header`:
     Metricool usa `X-Mc-Auth` y Semrush `Authorization: Apikey`. n8n espera 120 s.
+  - **Conectar tiene que ser fácil para gente no técnica** (pedido 2026-12-28: "de la forma
+    más fácil posible… y si se pueden dar varias opciones mejor"): el formulario empieza por
+    *cómo* conectarla (`connectionWays`, de la más fácil a la más técnica), sin decir
+    "autenticación", "token" ni "URL"; nombre y esbirros van plegados, ya resueltos. Formas:
+    `login` (ir a la herramienta y volver), `auto` (Otra herramienta: `detectAuth` se fija
+    cómo se entra), usuario o clave a mano, y `ask` (mensaje para el equipo, con link
+    `?conectar=herramienta`, o para el cliente, `invite`: que nos dé acceso, nunca claves).
+    A la vuelta, `?login=` y `?con=` dicen cómo salió y ofrecen otra forma.
+  - WordPress con `login` (`lib/esbirros/wp-site.ts`): no es OAuth sino su pantalla
+    `authorize-application.php`, que crea la contraseña de aplicación y vuelve con ella al
+    mismo callback. Encuentra el sitio con o sin https/www, y si falta el MCP Adapter
+    (WordPress 6.9+) da el link para instalarlo. Solo desde https: en local no anda.
   - **Inicio de sesión** (pedido 2026-12-28; auth `oauth`, `lib/esbirros/oauth.ts`):
-    Notion y Metricool. OAuth con PKCE y registro automático de la app, descubierto desde
+    Notion, Metricool, n8n (cada instancia es su propio servidor; probado que registra en
+    2.28 y 2.31), Semrush, Ahrefs y cualquier MCP que lo ofrezca. OAuth con PKCE y registro automático de la app, descubierto desde
     el `endpoint` del catálogo. `startLogin` guarda el pedido cifrado en una cookie
     (`oauth-cookie.ts`) y `/api/esbirrillos/conexiones/callback` valida state, persona y
     emisor, y crea la conexión. Accesos en `oauth_enc` (`docs/sql/2026-12-28-esbirros-login.sql`);
@@ -110,8 +123,18 @@ paths:
     no se puede deja la conexión caída con "Volver a iniciar sesión". Con login, Metricool
     va con `Authorization: Bearer`, no `X-Mc-Auth`. Para sumar otra: `"oauth"` en `auths` y
     `loginSteps`. Canva pide una app creada a mano en su portal (falta).
-  - Canva (falta su app propia) e Illustrator (MCP local del programa) están en
-    `PENDING_TOOLS` como "Pendiente". Figma no: su MCP solo acepta clientes aprobados.
+  - Canva (falta su app propia), Illustrator (MCP local del programa), Figma (su MCP solo
+    acepta clientes aprobados; lista de espera) y LinkedIn (sin MCP oficial; `instead`
+    ofrece Metricool) están en `PENDING_TOOLS` como "Pendiente".
+  - Fireflies, Klaviyo, Mailchimp, Framer, Miro y Slack (pedido 2026-12-28). Hace falta
+    `docs/sql/2026-12-28-esbirros-mas-herramientas.sql`: el check de `kind` pasa a mirar
+    solo la forma, así una herramienta nueva ya no necesita SQL. Slack no deja registrarse
+    solo: app creada a mano (`docs/slack-app-manifest.json`, y prender Agents → Slack MCP
+    Server) con `SLACK_CLIENT_ID` / `SLACK_CLIENT_SECRET` en Vercel (`own-app.ts`,
+    `ConnectionTool.app`); sin eso figura "Pendiente".
+  - Buscador y filtros del catálogo (pedido 2026-12-28): texto, tema (`TOOL_CATEGORIES`) y
+    esbirro (`matchesTool`). Una herramienta nueva lleva `category` y `keywords` con las
+    palabras que usaría alguien no técnico. "Otra herramienta" se ve siempre.
   - **Todas hablan MCP** (`mcp.ts`): cliente propio Streamable HTTP (initialize →
     tools/list / tools/call, JSON o SSE), no el conector MCP de la API, para poder
     frenar lo que escribe. Negocia la versión (`PROTOCOLS`, de la más nueva a la más

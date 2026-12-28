@@ -4580,6 +4580,20 @@ body {
   .esb-tool-logo { display: inline-grid; flex-shrink: 0; place-items: center; border-radius: 13px; background: color-mix(in srgb, var(--tool-c) 13%, transparent); color: var(--tool-c); }
   .dark .esb-tool-logo { background: color-mix(in srgb, var(--tool-c) 26%, transparent); color: color-mix(in srgb, var(--tool-c) 45%, #fff); }
 
+  .esb-cat-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 12px; }
+  .esb-cat-bar .dv-search { flex: 1 1 240px; max-width: 420px; }
+  .esb-cat-bar select { height: 40px; padding: 0 12px; border: 1px solid var(--line-strong); border-radius: 11px; background: var(--surface); font: inherit; font-size: 13.5px; color: var(--ink); }
+  .esb-cat-bar select:focus-visible { outline: 2px solid var(--magenta); outline-offset: 2px; }
+  .esb-cats { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 16px; }
+  .esb-cats button { display: inline-flex; align-items: center; gap: 7px; height: 34px; padding: 0 13px; border: 1px solid var(--line-strong); border-radius: 999px; background: var(--surface); font: inherit; font-size: 13px; font-weight: 600; color: var(--muted); cursor: pointer; transition: border-color .14s, color .14s, background .14s; }
+  .esb-cats button:hover:not(:disabled) { border-color: var(--magenta); color: var(--ink); }
+  .esb-cats button.on { border-color: var(--magenta); background: color-mix(in srgb, var(--magenta) 9%, var(--surface)); color: var(--magenta); }
+  .esb-cats button:disabled { opacity: .45; cursor: default; }
+  .esb-cats button:focus-visible { outline: 2px solid var(--magenta); outline-offset: 2px; }
+  .esb-cats button span { font-size: 12px; font-weight: 500; opacity: .8; }
+  .esb-cat-none { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
+  .esb-tool .act-btn { margin-top: auto; }
+  .esb-tool-go em { margin-left: 4px; padding: 1px 8px; border-radius: 20px; background: color-mix(in srgb, var(--ok) 14%, transparent); font-size: 11.5px; font-style: normal; font-weight: 600; color: var(--ok); }
   .esb-tool-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 14px; }
   .esb-tool { position: relative; display: flex; flex-direction: column; align-items: flex-start; gap: 12px; padding: 18px; border: 1px solid var(--line); font: inherit; text-align: left; cursor: pointer; transition: border-color .14s, box-shadow .14s, transform .14s; }
   .esb-tool:hover:not(:disabled) { border-color: color-mix(in srgb, var(--tool-c) 55%, var(--line)); box-shadow: 0 8px 22px -14px color-mix(in srgb, var(--tool-c) 70%, transparent); transform: translateY(-1px); }
@@ -4655,6 +4669,28 @@ body {
   .esb-seg button { height: 30px; padding: 0 12px; border: 0; border-radius: 9px; background: transparent; font: inherit; font-size: 12.5px; font-weight: 600; color: var(--muted); cursor: pointer; }
   .esb-seg button.on { background: var(--surface); color: var(--navy); box-shadow: 0 1px 3px rgba(37, 40, 81, .12); }
   .esb-conn-help { font-size: 12.5px; line-height: 1.5; color: var(--muted); }
+  .esb-conn-steps.plain { list-style: disc; margin: 0; }
+  .esb-ways { display: grid; gap: 8px; margin-bottom: 16px; }
+  .esb-way { display: flex; align-items: flex-start; gap: 11px; padding: 12px 14px; border: 1px solid var(--line-strong); border-radius: 14px; background: var(--surface); cursor: pointer; transition: border-color .14s, background .14s; }
+  .esb-way:hover { border-color: var(--magenta); }
+  .esb-way.on { border-color: var(--magenta); background: color-mix(in srgb, var(--magenta) 6%, var(--surface)); }
+  .esb-way:has(input:focus-visible) { outline: 2px solid var(--magenta); outline-offset: 2px; }
+  .esb-way input { flex-shrink: 0; width: 17px; height: 17px; margin: 2px 0 0; padding: 0; accent-color: var(--magenta); }
+  .esb-way > span { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+  .esb-way b { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; font-size: 14px; font-weight: 600; color: var(--ink); }
+  .esb-way em { padding: 1px 8px; border-radius: 20px; background: var(--grad-soft); font-size: 11px; font-style: normal; font-weight: 600; color: var(--magenta); }
+  .esb-way small { font-size: 12.5px; font-weight: 400; line-height: 1.45; color: var(--muted); }
+  .esb-more > summary { display: flex; align-items: center; gap: 7px; min-height: 32px; font-size: 13px; font-weight: 600; color: var(--muted); cursor: pointer; list-style: none; }
+  .esb-more > summary::-webkit-details-marker { display: none; }
+  .esb-more > summary svg { flex-shrink: 0; transition: transform .14s; }
+  .esb-more[open] > summary svg { transform: rotate(90deg); }
+  .esb-more > .stack-form { margin-top: 8px; }
+  .esb-plugin, .esb-ask { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; }
+  .esb-plugin { padding: 14px; border: 1px solid var(--magenta); border-radius: 14px; font-size: 13px; line-height: 1.5; color: var(--ink); }
+  .esb-ask-text { align-self: stretch; padding: 14px; border-radius: 12px; background: var(--bg); font-size: 13px; line-height: 1.55; color: var(--ink); white-space: pre-line; overflow-wrap: anywhere; user-select: text; }
+  .esb-ask-acts { display: flex; flex-wrap: wrap; gap: 8px; }
+  .esb-login-note { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; }
+  .esb-login-note .form-error { margin: 0; }
 
   @media (max-width: 1100px) {
     .esb-room { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
@@ -5102,6 +5138,9 @@ body {
     .video-stats { grid-template-columns: repeat(auto-fit, minmax(98px, 1fr)); }
     .video-stats dd { overflow-wrap: anywhere; }
     .esb-seg button { height: 38px; }
+    .esb-cats button { height: 42px; }
+    .esb-cat-bar select { flex: 1 1 200px; height: 44px; font-size: 16px; }
+    .esb-cat-bar .dv-search { max-width: none; }
     .bb-logo-tools .act-btn { max-width: 100%; height: auto; min-height: 36px; padding: 5px 9px; font-size: 11.5px; line-height: 1.2; white-space: normal; text-align: left; }
     .agent-scope button { min-height: 40px; }
     .brain-tabs button, .brain-seg > * { min-height: 40px; }

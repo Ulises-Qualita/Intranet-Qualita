@@ -182,20 +182,22 @@ async function withAuth<T>(r: ConnectionRow, run: (auth: McpAuth) => Promise<T>)
   }
 }
 
+// Lo que se trae de la herramienta: accesos de OAuth o la contraseña de aplicación de WordPress.
+export type LoginCredential = { grant: OAuthGrant } | { username: string; password: string };
+
 // Guarda lo que dio el inicio de sesión, en una conexión nueva o en la que se estaba
 // editando, y la prueba. El acceso al cliente ya lo validó el callback.
-export async function saveLogin(login: PendingLogin, grant: OAuthGrant): Promise<"ok" | "fallo" | "sql"> {
+// revisar = se guardó, pero la prueba falló (el motivo queda en su tarjeta).
+export async function saveLogin(login: PendingLogin, got: LoginCredential): Promise<"ok" | "revisar" | "fallo" | "sql" | "sql-herramientas"> {
   const db = createAdminClient();
   const tool = connectionTool(login.kind);
-  if (!tool.endpoint) return "fallo";
   const fields = {
     esbirros: login.esbirros,
-    name: login.name || tool.label,
-    url: tool.endpoint,
-    username: null,
-    secret_enc: null,
-    oauth_enc: sealSecret(JSON.stringify(grant)),
-    oauth_refreshing_at: null,
+    name: login.name || (login.kind === "wordpress" || login.kind === "mcp" ? new URL(login.url).hostname.replace(/^www\./, "") : tool.label),
+    url: login.url,
+    ...("grant" in got
+      ? { username: null, secret_enc: null, oauth_enc: sealSecret(JSON.stringify(got.grant)), oauth_refreshing_at: null }
+      : { username: got.username, secret_enc: sealSecret(got.password) }),
     updated_at: new Date().toISOString(),
   };
   const { data, error } = login.connectionId
@@ -203,10 +205,10 @@ export async function saveLogin(login: PendingLogin, grant: OAuthGrant): Promise
     : await db.from(TABLE).insert({ ...fields, client_id: login.clientId, kind: login.kind, created_by: login.userId }).select(COLUMNS).returns<ConnectionRow[]>();
   if (error || !data?.length) {
     console.error("[esbirros] saveLogin", error?.message ?? "sin fila");
+    if (error?.code === "23514") return "sql-herramientas";
     return error && MISSING_COLUMN.includes(error.code) ? "sql" : "fallo";
   }
-  await checkConnection(data[0]!);
-  return "ok";
+  return (await checkConnection(data[0]!)).ok ? "ok" : "revisar";
 }
 
 // PostgREST avisa PGRST204 al escribir una columna que no conoce; Postgres, 42703.
@@ -247,6 +249,18 @@ export async function checkConnection(r: ConnectionRow): Promise<{ ok: boolean; 
     .update({ info, check_error: error, checked_at: new Date().toISOString(), updated_at: new Date().toISOString() })
     .eq("id", r.id);
   return { ok: !error, error };
+}
+
+// Cómo se entra a un servidor MCP cualquiera, para no preguntárselo a la persona:
+// se prueba sin credenciales y se mira si las pide.
+export async function needsAuth(url: string): Promise<boolean> {
+  try {
+    await checkMcp({ url, token: null });
+    return false;
+  } catch (e) {
+    if (e instanceof McpAuthError) return true;
+    throw e;
+  }
 }
 
 // ---------- Herramientas para el loop del esbirro ----------

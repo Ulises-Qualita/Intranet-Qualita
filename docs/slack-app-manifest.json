@@ -1,0 +1,10 @@
+{
+  "display_information": { "name": "Intranet", "description": "Conecta Slack con los esbirros de la intranet." },
+  "oauth_config": {
+    "redirect_urls": ["https://DIRECCION-DE-LA-INTRANET/api/esbirrillos/conexiones/callback"],
+    "scopes": {
+      "user": ["search:read.public", "search:read.private", "search:read.files", "search:read.users", "channels:read", "channels:history", "groups:read", "groups:history", "files:read", "users:read", "canvases:read", "canvases:write", "chat:write"]
+    }
+  },
+  "settings": { "org_deploy_enabled": false, "socket_mode_enabled": false, "token_rotation_enabled": false }
+}
