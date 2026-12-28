@@ -12,6 +12,8 @@ paths:
   muestra la burbuja del agente (`components/agent/agent-chat.tsx`). Pedido
   2026-12-15: un chat donde cada "esbirro" es un agente por área ("Especialista
   SEO", "Especialista WEB"…) que actúa con el criterio del **Cerebro** de esa área.
+  El de Tracking se llama **Bit, Especialista IT** (pedido 2026-12-28; antes "Track");
+  la clave sigue siendo `tracking` y el cerebro, Tracking.
 - **Con lógica desde 2026-12-18** (pedido: "agentes con memoria que tengan el
   contexto y criterio de cada cerebro de área y también el contexto de cada
   cliente para pedirle tareas"; después: "que también tengan acceso a toda la

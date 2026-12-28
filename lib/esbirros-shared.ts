@@ -16,11 +16,11 @@ const LOOK: Record<string, Look> = {
   redes: { nick: "Redi", color: "#FE6F61" },
   branding: { nick: "Brandy", color: "#B50CC5" },
   estrategia: { nick: "Estratego", color: "#4A4FA3" },
-  tracking: { nick: "Track", color: "#13A88A" },
+  tracking: { nick: "Bit", color: "#13A88A" },
 };
 
 // El nombre del área no siempre sirve tal cual ("Especialista WEB", como lo pidió el usuario).
-const AGENT_NAME: Record<string, string> = { web: "WEB", redes: "Redes" };
+const AGENT_NAME: Record<string, string> = { web: "WEB", redes: "Redes", tracking: "IT" };
 
 // "Puede ayudarte por ejemplo con" y sugerencias del chat: solo lo que de verdad
 // puede hacer con sus herramientas (INTRANET_TOOLS), su criterio y, si se le
