@@ -71,7 +71,7 @@ describe("lecturas largas", () => {
     const { workStatus } = await import("@/lib/esbirros/pending");
     const min = 60_000;
     expect(workStatus({ status: "running", startedAt: 0 }, 2 * min)).toBe("running");
-    expect(workStatus({ status: "running", startedAt: 0 }, 6 * min)).toBe("paused");
+    expect(workStatus({ status: "running", startedAt: 0 }, 14 * min)).toBe("paused");
     expect(workStatus({ status: "paused", startedAt: 0 }, 2 * min)).toBe("paused");
     expect(workStatus({ status: "paused", startedAt: 0 }, 90 * min)).toBe("old");
   });

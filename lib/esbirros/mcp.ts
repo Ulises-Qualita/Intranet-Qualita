@@ -26,6 +26,8 @@ export type McpTool = {
 };
 
 export class McpError extends Error {}
+// 401: no aceptó la credencial (con inicio de sesión, se renueva y se reintenta).
+export class McpAuthError extends McpError {}
 
 // De la más nueva a la más vieja. Algunos servidores (el MCP Adapter de WordPress)
 // aceptan solo revisiones exactas: si rechaza una, se prueba la siguiente; si
@@ -97,7 +99,8 @@ class Session {
       body: JSON.stringify({ jsonrpc: "2.0", id, method, params }),
       timeoutMs: this.timeoutMs,
     });
-    if (res.status === 401 || res.status === 403) throw new McpError("El servidor MCP no aceptó las credenciales.");
+    if (res.status === 401) throw new McpAuthError("El servidor MCP no aceptó las credenciales.");
+    if (res.status === 403) throw new McpError("El servidor MCP no aceptó las credenciales.");
     if (res.status === 404) throw new McpError("No hay un servidor MCP en esa dirección (404).");
     if (!res.ok) throw new McpError(`El servidor MCP respondió ${res.status}.`);
     const sid = res.headers.get("mcp-session-id");

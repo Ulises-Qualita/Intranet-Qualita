@@ -20,7 +20,7 @@ import { createAdminClient, isMissingTable } from "./supabase/server";
 
 // Antigüedad a partir de la cual abrir la vista dispara un sync.
 const STALE_MS = 6 * 60 * 60 * 1000;
-// Tiempo por corrida para leer el texto de los chats: el cron tiene 60 s para todo.
+// Tiempo por corrida para leer el texto de los chats: el cron recorre los clientes de a uno.
 // Lo que no entra lo completa la próxima corrida o el análisis de Conversaciones.
 const MESSAGE_BUDGET_MS = 10_000;
 

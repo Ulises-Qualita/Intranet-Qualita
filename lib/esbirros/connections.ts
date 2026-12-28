@@ -7,7 +7,9 @@ import { connectionTool, type ConnectionAuth, type ConnectionKind, type EsbirroC
 import { seal, unseal } from "../secret-box";
 import { createAdminClient, isMissingTable } from "../supabase/server";
 import { abilityReadsOnly, isExecutor, keepRules, runsAlone, type ToolRules } from "./review";
-import { callMcp, checkMcp, McpError, type McpAuth, type McpTool } from "./mcp";
+import { callMcp, checkMcp, McpAuthError, McpError, type McpAuth, type McpTool } from "./mcp";
+import { needsRefresh, OAuthError, refreshGrant, type OAuthGrant } from "./oauth";
+import type { PendingLogin } from "./oauth-cookie";
 
 const TABLE = "intranet_esbirro_connections";
 const PURPOSE = "esbirro-connection";
@@ -21,16 +23,20 @@ export type ConnectionRow = {
   url: string;
   username: string | null;
   secret_enc: string | null;
+  // Accesos de un inicio de sesión (OAuthGrant), cifrados. Sin la columna, undefined:
+  // docs/sql/2026-12-28-esbirros-login.sql.
+  oauth_enc?: string | null;
   // rules: lo que un admin decidió sobre qué corre sin aprobación.
   info: { tools?: McpTool[]; account?: string | null; rules?: ToolRules } | null;
   checked_at: string | null;
   check_error: string | null;
 };
 
-const COLUMNS = "id, client_id, esbirros, kind, name, url, username, secret_enc, info, checked_at, check_error";
+// Todas: así lo que ya está conectado sigue andando aunque falte la última migración.
+const COLUMNS = "*";
 
-// Con usuario = Basic; sin usuario pero con secreto = token; nada = sin credenciales.
-const authOf = (r: Pick<ConnectionRow, "username" | "secret_enc">): ConnectionAuth => (r.username ? "basic" : r.secret_enc ? "token" : "none");
+// Con accesos = inició sesión; con usuario = Basic; sin usuario pero con secreto = token; nada = sin credenciales.
+export const authOf = (r: Pick<ConnectionRow, "username" | "secret_enc" | "oauth_enc">): ConnectionAuth => (r.oauth_enc ? "oauth" : r.username ? "basic" : r.secret_enc ? "token" : "none");
 
 export const toPublic = (r: ConnectionRow): EsbirroConnection => ({
   id: r.id,
@@ -41,7 +47,7 @@ export const toPublic = (r: ConnectionRow): EsbirroConnection => ({
   url: r.url,
   auth: authOf(r),
   username: r.username,
-  hasSecret: !!r.secret_enc,
+  hasSecret: !!r.secret_enc || !!r.oauth_enc,
   tools: (r.info?.tools ?? []).map((t) => ({
     name: t.name,
     description: t.description,
@@ -54,6 +60,7 @@ export const toPublic = (r: ConnectionRow): EsbirroConnection => ({
 });
 
 // null = falta correr docs/sql/2026-12-18-esbirros-conexiones-por-cliente.sql.
+// (Con select * la columna que falta se nota en la fila, no en la consulta.)
 export async function listConnections(clientId: string): Promise<EsbirroConnection[] | null> {
   const { data, error } = await createAdminClient().from(TABLE).select(COLUMNS).eq("client_id", clientId).order("created_at").returns<ConnectionRow[]>();
   if (error) {
@@ -61,6 +68,7 @@ export async function listConnections(clientId: string): Promise<EsbirroConnecti
     if (isMissingTable(error) || error.code === "42703") return null;
     throw error;
   }
+  if (data?.some((r) => !("esbirros" in r))) return null;
   return (data ?? []).map(toPublic);
 }
 
@@ -87,6 +95,129 @@ export async function getConnectionRow(id: string): Promise<ConnectionRow | null
 
 export const sealSecret = (s: string) => seal(PURPOSE, s);
 
+const LOGIN_AGAIN = "El acceso venció o se quitó: hay que volver a iniciar sesión.";
+class LoginError extends McpError {}
+
+const grantOf = (r: ConnectionRow) => {
+  const text = r.oauth_enc ? unseal(PURPOSE, r.oauth_enc) : null;
+  if (!text) throw new LoginError(LOGIN_AGAIN);
+  return JSON.parse(text) as OAuthGrant;
+};
+
+const LOCK_MS = 40_000;
+const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+// Renueva el acceso, de a una llamada por vez: el permiso de renovación suele servir
+// una sola vez. `stale` = el acceso que ya no sirve; si otra llamada lo cambió, vale ese.
+async function renew(id: string, stale: string): Promise<OAuthGrant> {
+  const db = createAdminClient();
+  const until = Date.now() + LOCK_MS + 5_000;
+  while (Date.now() < until) {
+    const row = await getConnectionRow(id);
+    if (!row) throw new McpError("La conexión ya no existe.");
+    if (grantOf(row).access !== stale) return grantOf(row);
+
+    const turn = new Date().toISOString();
+    const { data: mine, error } = await db
+      .from(TABLE)
+      .update({ oauth_refreshing_at: turn })
+      .eq("id", id)
+      .or(`oauth_refreshing_at.is.null,oauth_refreshing_at.lt.${new Date(Date.now() - LOCK_MS).toISOString()}`)
+      .select(COLUMNS)
+      .returns<ConnectionRow[]>();
+    if (error) throw new McpError("No se pudo renovar el acceso.");
+    if (!mine?.length) {
+      await wait(700);
+      continue;
+    }
+
+    const current = mine[0]!;
+    // Se suelta el turno solo si sigue siendo de esta llamada.
+    const release = (fields: Record<string, unknown> = {}) =>
+      db.from(TABLE).update({ ...fields, oauth_refreshing_at: null }).eq("id", id).eq("oauth_refreshing_at", turn);
+    try {
+      const grant = grantOf(current);
+      if (grant.access !== stale) {
+        await release();
+        return grant;
+      }
+      const next = await refreshGrant(grant);
+      const { error: failed } = await release({ oauth_enc: sealSecret(JSON.stringify(next)) });
+      if (failed) console.error("[esbirros] no se guardó el acceso renovado", failed.message);
+      return next;
+    } catch (e) {
+      await release();
+      if (e instanceof OAuthError && e.expired) throw new LoginError(LOGIN_AGAIN);
+      throw e instanceof McpError ? e : new McpError("No se pudo renovar el acceso. Probá de nuevo en un rato.");
+    }
+  }
+  throw new McpError("No se pudo renovar el acceso a tiempo.");
+}
+
+// Corre algo contra el servidor con la credencial de la conexión. Con inicio de sesión,
+// renueva el acceso si venció (antes, o si el servidor lo rechaza: con un 401 no llegó a
+// hacer nada, así que se puede repetir). Si ya no hay forma, la conexión queda marcada.
+async function withAuth<T>(r: ConnectionRow, run: (auth: McpAuth) => Promise<T>): Promise<T> {
+  if (!r.oauth_enc) return run(mcpAuth(r));
+  const { timeoutMs } = connectionTool(r.kind);
+  const auth = (g: OAuthGrant): McpAuth => ({ url: r.url, token: g.access, timeoutMs });
+  try {
+    let grant = grantOf(r);
+    if (needsRefresh(grant)) grant = await renew(r.id, grant.access);
+    try {
+      return await run(auth(grant));
+    } catch (e) {
+      if (!(e instanceof McpAuthError)) throw e;
+    }
+    try {
+      return await run(auth(await renew(r.id, grant.access)));
+    } catch (e) {
+      throw e instanceof McpAuthError ? new LoginError(LOGIN_AGAIN) : e;
+    }
+  } catch (e) {
+    if (e instanceof LoginError) {
+      await createAdminClient().from(TABLE).update({ check_error: LOGIN_AGAIN, checked_at: new Date().toISOString() }).eq("id", r.id);
+    }
+    throw e;
+  }
+}
+
+// Guarda lo que dio el inicio de sesión, en una conexión nueva o en la que se estaba
+// editando, y la prueba. El acceso al cliente ya lo validó el callback.
+export async function saveLogin(login: PendingLogin, grant: OAuthGrant): Promise<"ok" | "fallo" | "sql"> {
+  const db = createAdminClient();
+  const tool = connectionTool(login.kind);
+  if (!tool.endpoint) return "fallo";
+  const fields = {
+    esbirros: login.esbirros,
+    name: login.name || tool.label,
+    url: tool.endpoint,
+    username: null,
+    secret_enc: null,
+    oauth_enc: sealSecret(JSON.stringify(grant)),
+    oauth_refreshing_at: null,
+    updated_at: new Date().toISOString(),
+  };
+  const { data, error } = login.connectionId
+    ? await db.from(TABLE).update(fields).eq("id", login.connectionId).eq("client_id", login.clientId).eq("kind", login.kind).select(COLUMNS).returns<ConnectionRow[]>()
+    : await db.from(TABLE).insert({ ...fields, client_id: login.clientId, kind: login.kind, created_by: login.userId }).select(COLUMNS).returns<ConnectionRow[]>();
+  if (error || !data?.length) {
+    console.error("[esbirros] saveLogin", error?.message ?? "sin fila");
+    return error && MISSING_COLUMN.includes(error.code) ? "sql" : "fallo";
+  }
+  await checkConnection(data[0]!);
+  return "ok";
+}
+
+// PostgREST avisa PGRST204 al escribir una columna que no conoce; Postgres, 42703.
+const MISSING_COLUMN = ["42703", "PGRST204"];
+
+// false = falta docs/sql/2026-12-28-esbirros-login.sql.
+export async function loginReady() {
+  const { error } = await createAdminClient().from(TABLE).select("oauth_enc, oauth_refreshing_at").limit(1);
+  return !error;
+}
+
 function mcpAuth(r: ConnectionRow): McpAuth {
   const secret = r.secret_enc ? unseal(PURPOSE, r.secret_enc) : null;
   if (r.secret_enc && secret === null) throw new McpError("No se pudo leer la credencial guardada: volvé a cargarla.");
@@ -99,7 +230,7 @@ export async function checkConnection(r: ConnectionRow): Promise<{ ok: boolean; 
   let info: ConnectionRow["info"] = r.info ?? {};
   let error: string | null = null;
   try {
-    const found = await checkMcp(mcpAuth(r));
+    const found = await withAuth(r, checkMcp);
     // Se relee: las marcas pudieron cambiar mientras respondía el servidor.
     const now = (await getConnectionRow(r.id))?.info;
     info = { ...found, rules: keepRules(now?.rules, now?.tools, found.tools) };
@@ -146,7 +277,7 @@ async function abilityOnlyReads(r: ConnectionRow, input: Record<string, unknown>
   const infoTool = r.info?.tools?.find((t) => /get[-_/]?ability[-_/]?info/i.test(t.name));
   if (typeof ability !== "string" || !infoTool) return false;
   try {
-    return abilityReadsOnly(ability, await callMcp(mcpAuth(r), infoTool.name, { ability_name: ability }));
+    return abilityReadsOnly(ability, await withAuth(r, (auth) => callMcp(auth, infoTool.name, { ability_name: ability })));
   } catch {
     return false;
   }
@@ -196,5 +327,5 @@ export function actionSummary(tool: ConnectionToolUse, input: Record<string, unk
 export async function runConnectionTool(connectionId: string, target: string, input: Record<string, unknown>): Promise<string> {
   const r = await getConnectionRow(connectionId);
   if (!r) throw new Error("La conexión ya no existe.");
-  return callMcp(mcpAuth(r), target, input);
+  return withAuth(r, (auth) => callMcp(auth, target, input));
 }

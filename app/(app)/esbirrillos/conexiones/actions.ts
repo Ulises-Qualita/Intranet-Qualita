@@ -1,9 +1,12 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { cookies, headers } from "next/headers";
 import { connectionTool, isConnectionAuth, connectionUrl, isConnectionKind } from "@/lib/esbirros-shared";
 import { clientScope, esbirroSession, isEsbirro } from "@/lib/esbirros/access";
-import { checkConnection, getConnectionRow, sealSecret, type ConnectionRow } from "@/lib/esbirros/connections";
+import { authOf, checkConnection, getConnectionRow, loginReady, sealSecret, type ConnectionRow } from "@/lib/esbirros/connections";
+import { OAuthError, startOAuth } from "@/lib/esbirros/oauth";
+import { OAUTH_CALLBACK, OAUTH_COOKIE, OAUTH_MAX_AGE, OAUTH_PATH, sealLogin } from "@/lib/esbirros/oauth-cookie";
 import { isExecutor } from "@/lib/esbirros/review";
 import { safeUrl } from "@/lib/esbirros/safe-url";
 import { createAdminClient, isMissingTable } from "@/lib/supabase/server";
@@ -57,9 +60,10 @@ export async function saveConnection(input: {
   const typed = String(input.secret ?? "").trim();
   const secret = input.auth === "token" ? typed.replace(/^(bearer|apikey)\s+/i, "") : typed;
   // Se puede dejar la credencial guardada solo si la autenticación no cambia.
-  const before = row ? (row.username ? "basic" : row.secret_enc ? "token" : "none") : null;
-  const keepSecret = !secret && before === input.auth && !!row?.secret_enc;
+  const before = row ? authOf(row) : null;
+  const keepSecret = !secret && before === input.auth && !!(row?.secret_enc || row?.oauth_enc);
   if (input.auth === "basic" && !username) return no(kind === "wordpress" ? "Falta el usuario de WordPress." : "Falta el usuario.");
+  if (input.auth === "oauth" && !keepSecret) return no("Falta iniciar sesión.");
   if (input.auth !== "none" && !secret && !keepSecret) {
     return no(input.auth === "token" ? "Falta el token." : kind === "wordpress" ? "Falta la contraseña de aplicación." : "Falta la contraseña.");
   }
@@ -72,7 +76,9 @@ export async function saveConnection(input: {
     url: url.toString().replace(/\/$/, ""),
     username: input.auth === "basic" ? username : null,
     updated_at: new Date().toISOString(),
-    ...(input.auth === "none" ? { secret_enc: null } : secret ? { secret_enc: sealSecret(secret) } : {}),
+    ...(input.auth === "none" ? { secret_enc: null } : secret && input.auth !== "oauth" ? { secret_enc: sealSecret(secret) } : {}),
+    // Pasó de iniciar sesión a una clave.
+    ...(row?.oauth_enc && input.auth !== "oauth" ? { oauth_enc: null } : {}),
   };
 
   const db = createAdminClient();
@@ -96,6 +102,60 @@ export async function saveConnection(input: {
   const check = saved ? await checkConnection(saved) : { error: "No se pudo probar." };
   revalidatePath("/esbirrillos/conexiones");
   return { ok: true, error: null, id: id!, checkError: check.error };
+}
+
+// Arranca el inicio de sesión en la herramienta: devuelve la dirección a la que hay que
+// ir. A la vuelta, la conexión la guarda app/api/esbirrillos/conexiones/callback.
+export async function startLogin(input: {
+  id?: string | null;
+  clientId: string;
+  kind: string;
+  name: string;
+  esbirros: string[];
+  from?: string | null;
+}): Promise<{ ok: true; url: string } | { ok: false; error: string }> {
+  const scope = await clientScope(input.clientId);
+  if (!scope) return no("No tenés acceso a ese cliente.");
+  if (!isConnectionKind(input.kind)) return no("Herramienta no válida.");
+  const tool = connectionTool(input.kind);
+  if (!tool.auths.includes("oauth") || !tool.endpoint) return no("Esa herramienta no se conecta iniciando sesión.");
+  const esbirros = cleanEsbirros(input.esbirros);
+  if (!esbirros.length) return no("Elegí al menos un esbirro que la use.");
+  if (input.id) {
+    const row = await ownRow(input.id);
+    if (!row || row.client_id !== scope.client.id || row.kind !== input.kind) return no("No se encontró la conexión.");
+  }
+  if (!(await loginReady())) return no("Falta correr docs/sql/2026-12-28-esbirros-login.sql en Supabase.");
+
+  // La vuelta tiene que ser a esta misma dirección: ahí está la cookie.
+  const origin = (await headers()).get("origin");
+  if (!origin || !/^https?:\/\//.test(origin)) return no("No se pudo iniciar sesión desde esta dirección.");
+  const redirectUri = `${origin}${OAUTH_CALLBACK}`;
+
+  try {
+    const { url, ...start } = await startOAuth(tool.endpoint, redirectUri);
+    (await cookies()).set(
+      OAUTH_COOKIE,
+      sealLogin({
+        ...start,
+        userId: scope.session.user.id,
+        clientId: scope.client.id,
+        slug: scope.client.slug,
+        from: isEsbirro(input.from) ? input.from : null,
+        connectionId: input.id ?? null,
+        kind: input.kind,
+        name: String(input.name ?? "").trim().slice(0, 60),
+        esbirros,
+        redirectUri,
+        at: Date.now(),
+      }),
+      { httpOnly: true, secure: process.env.NODE_ENV === "production", sameSite: "lax", path: OAUTH_PATH, maxAge: OAUTH_MAX_AGE },
+    );
+    return { ok: true, url };
+  } catch (e) {
+    console.error("[esbirros] startLogin", input.kind, e instanceof Error ? e.message : "error");
+    return no(e instanceof OAuthError ? e.message : `${tool.label} no respondió. Probá de nuevo.`);
+  }
 }
 
 async function ownRow(id: string) {

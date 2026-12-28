@@ -91,7 +91,8 @@ export const intranetSources = (esbirro: string) => [...new Set((INTRANET_TOOLS[
 export type ConnectionKind = "wordpress" | "n8n" | "metricool" | "meta_ads" | "semrush" | "ahrefs" | "notion" | "mcp";
 
 // Cómo se autentica contra el servidor MCP.
-export type ConnectionAuth = "none" | "token" | "basic";
+// oauth: iniciando sesión en el servicio (lib/esbirros/oauth.ts).
+export type ConnectionAuth = "none" | "token" | "basic" | "oauth";
 
 export type ConnectionTool = {
   kind: ConnectionKind;
@@ -112,6 +113,8 @@ export type ConnectionTool = {
   timeoutMs?: number;
   // De dónde sale la clave, para el formulario.
   steps?: string[];
+  // Qué tener en cuenta al iniciar sesión.
+  loginSteps?: string[];
 };
 
 export const CONNECTION_TOOLS: ConnectionTool[] = [
@@ -143,8 +146,12 @@ export const CONNECTION_TOOLS: ConnectionTool[] = [
     tagline: "Redes: métricas, mejores horarios y publicaciones programadas.",
     color: "#2B6BE4",
     suggested: ["redes"],
-    auths: ["token"],
+    auths: ["oauth", "token"],
     endpoint: "https://ai.metricool.com/mcp",
+    loginSteps: [
+      "Vas a Metricool, entrás con la cuenta que maneja este cliente y aceptás el acceso.",
+      "El esbirro va a ver todas las marcas de esa cuenta, no solo la de este cliente.",
+    ],
     header: { name: "X-Mc-Auth", prefix: "" },
     steps: [
       "En Metricool, entrá a Configuración de la cuenta → API y copiá la clave. Según el plan, puede no estar disponible.",
@@ -192,8 +199,12 @@ export const CONNECTION_TOOLS: ConnectionTool[] = [
     tagline: "Documentos y bases del espacio: planes, briefs y procesos.",
     color: "#4B4B4B",
     suggested: ["estrategia", "branding"],
-    auths: ["token"],
+    auths: ["oauth", "token"],
     endpoint: "https://mcp.notion.com/mcp",
+    loginSteps: [
+      "Vas a Notion, elegís el espacio y aceptás el acceso.",
+      "El esbirro va a ver lo mismo que esa cuenta: si el espacio es compartido, puede incluir páginas de otros clientes.",
+    ],
     steps: [
       "En el portal de desarrolladores de Notion, creá un token MCP. Lo hace un dueño del espacio, con plan Business o Enterprise.",
       "Revisá a qué páginas llega: si el espacio es compartido, puede incluir las de otros clientes.",
@@ -217,7 +228,7 @@ export const PENDING_TOOLS: PendingTool[] = [
   {
     key: "canva",
     label: "Canva",
-    why: "Pide que cada persona inicie sesión con su cuenta de Canva; falta sumar ese ingreso a la intranet.",
+    why: "Se conecta iniciando sesión, pero antes hay que crear una app de Qualita en el portal de Canva.",
     color: "#00A3AD",
     suggested: ["redes"],
   },
@@ -232,7 +243,7 @@ export const PENDING_TOOLS: PendingTool[] = [
 
 export const connectionTool = (kind: string) => CONNECTION_TOOLS.find((t) => t.kind === kind) ?? CONNECTION_TOOLS[CONNECTION_TOOLS.length - 1];
 export const isConnectionKind = (v: unknown): v is ConnectionKind => CONNECTION_TOOLS.some((t) => t.kind === v);
-export const isConnectionAuth = (v: unknown): v is ConnectionAuth => v === "none" || v === "token" || v === "basic";
+export const isConnectionAuth = (v: unknown): v is ConnectionAuth => v === "none" || v === "token" || v === "basic" || v === "oauth";
 
 // Endpoint del plugin oficial "MCP Adapter" de WordPress.
 export const WP_MCP_PATH = "/wp-json/mcp/mcp-adapter-default-server";

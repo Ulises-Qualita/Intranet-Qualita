@@ -1,4 +1,4 @@
-// Un pedido largo no entra en una sola llamada al server (tope de 5 minutos en
+// Un pedido largo no entra en una sola llamada al server (tope de 800 s en
 // Vercel): cuando se acerca al límite, el trabajo queda guardado en la charla y el
 // navegador pide seguir (evento "continue" → POST con resume). También se guarda en cada
 // paso (status "running"), para que al volver a entrar se vea que sigue trabajando y
@@ -14,7 +14,7 @@ import { createClient } from "../supabase/server";
 
 export type PendingWork = {
   status: "running" | "paused";
-  // Cuándo arrancó esta pasada: una función no vive más de 300 s, así que un
+  // Cuándo arrancó esta pasada: una función no vive más de 800 s, así que un
   // "running" más viejo es un trabajo que se cortó y se puede retomar.
   startedAt: number;
   messages: Anthropic.MessageParam[];
@@ -40,7 +40,7 @@ export function withoutThinking(messages: Anthropic.MessageParam[]): Anthropic.M
   );
 }
 
-const ALIVE_MS = 310_000;
+const ALIVE_MS = 810_000;
 // Lo que quedó a medias hace más de una hora no se retoma solo: se ofrece.
 const FRESH_MS = 60 * 60_000;
 

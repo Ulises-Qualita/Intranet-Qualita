@@ -14,7 +14,7 @@ import { clearPending, fingerprint, getWork, savePending, takePending, withoutTh
 import { getMessages, history, latestThread, openThread, saveMessage } from "@/lib/esbirros/threads";
 
 export const dynamic = "force-dynamic";
-export const maxDuration = 300;
+export const maxDuration = 800; // el máximo de Vercel Pro
 
 // Un pedido de trabajo encadena más herramientas que una consulta (leer la
 // memoria, el sitio, los datos, guardar): más vueltas que el agente.
@@ -23,9 +23,9 @@ const MAX_TOKENS = 64_000;
 // Un pedido largo sigue en otra pasada (lib/esbirros/pending.ts). Desde SOFT_MS no
 // se empieza un paso nuevo (una herramienta puede tardar 120 s); en HARD_MS se corta
 // el que esté escribiendo, antes de que Vercel mate la función sin avisar.
-const SOFT_MS = 165_000;
-const HARD_MS = 280_000;
-const MAX_SEGMENTS = 8;
+const SOFT_MS = 540_000;
+const HARD_MS = 775_000;
+const MAX_SEGMENTS = 4;
 
 export async function POST(request: NextRequest) {
   const startedAt = Date.now();

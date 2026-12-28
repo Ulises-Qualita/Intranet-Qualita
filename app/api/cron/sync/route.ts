@@ -17,7 +17,7 @@ import { runAlerts } from "@/lib/alerts/run";
 // proyecto por día y devuelve una ventana de 24 h, así que dos fotos diarias se
 // solaparían sin aportar nada. Se puede forzar con ?clarity=1.
 export const dynamic = "force-dynamic";
-export const maxDuration = 60;
+export const maxDuration = 300;
 
 export async function GET(request: NextRequest) {
   const secret = process.env.CRON_SECRET;

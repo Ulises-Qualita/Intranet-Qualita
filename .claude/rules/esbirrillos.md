@@ -55,11 +55,11 @@ paths:
     tarea `esbirro` en `/admin/modelos`; consumo `kind = 'esbirro'` (sin thread_id:
     esa columna apunta a los hilos del agente).
   - Pedidos largos (2026-12-28: "La respuesta se cortó antes de terminar", copiando un
-    flujo de n8n de 60 nodos): Vercel mata la función a los 300 s sin avisar. La ruta
+    flujo de n8n de 60 nodos): Vercel mata la función al llegar a `maxDuration` sin avisar. La ruta
     para antes (`SOFT_MS` / `HARD_MS`), guarda el avance en
     `intranet_esbirro_threads.pending` (`lib/esbirros/pending.ts`,
     `docs/sql/2026-12-28-esbirros-pedidos-largos.sql`; texto, no jsonb) y manda
-    `continue`; el navegador vuelve a pedir con `resume`, hasta 8 pasadas. Al seguir va
+    `continue`; el navegador vuelve a pedir con `resume`, hasta 4 pasadas (Vercel Pro desde 2026-12-28: `maxDuration` 800, el máximo; al cambiarlo, mover también `SOFT_MS`, `HARD_MS` y `ALIVE_MS`). Al seguir va
     el mismo prompt y los mismos mensajes: Opus 5.6 rechaza un historial editado. Una
     Salir del chat no lo frena (`after`): `pending` se guarda en cada paso y `GET`
     devuelve `work` (`running`: el chat mira cada 5 s; `paused`: lo sigue; `old`, más
@@ -101,7 +101,16 @@ paths:
     que se cargaron como MCP personalizado). `endpoint` = servidor único: no se pide la
     URL y el server la fija (`connectionUrl`), así la clave no va a otro lado. `header`:
     Metricool usa `X-Mc-Auth` y Semrush `Authorization: Apikey`. n8n espera 120 s.
-    Canva (solo OAuth por persona) e Illustrator (MCP local del programa) están en
+  - **Inicio de sesión** (pedido 2026-12-28; auth `oauth`, `lib/esbirros/oauth.ts`):
+    Notion y Metricool. OAuth con PKCE y registro automático de la app, descubierto desde
+    el `endpoint` del catálogo. `startLogin` guarda el pedido cifrado en una cookie
+    (`oauth-cookie.ts`) y `/api/esbirrillos/conexiones/callback` valida state, persona y
+    emisor, y crea la conexión. Accesos en `oauth_enc` (`docs/sql/2026-12-28-esbirros-login.sql`);
+    `withAuth` los renueva solo, de a una llamada por vez (`oauth_refreshing_at`), y si ya
+    no se puede deja la conexión caída con "Volver a iniciar sesión". Con login, Metricool
+    va con `Authorization: Bearer`, no `X-Mc-Auth`. Para sumar otra: `"oauth"` en `auths` y
+    `loginSteps`. Canva pide una app creada a mano en su portal (falta).
+  - Canva (falta su app propia) e Illustrator (MCP local del programa) están en
     `PENDING_TOOLS` como "Pendiente". Figma no: su MCP solo acepta clientes aprobados.
   - **Todas hablan MCP** (`mcp.ts`): cliente propio Streamable HTTP (initialize →
     tools/list / tools/call, JSON o SSE), no el conector MCP de la API, para poder

@@ -99,7 +99,7 @@ ${biblioteca}
 - Conexiones del cliente para vos:
 ${conexiones}
 - Leer, buscar y consultar en las conexiones corre solo: hacelo sin pedir permiso ni avisar. Lo que cambia algo afuera (guardar, publicar, borrar, enviar) no se ejecuta solo: queda pendiente y la persona lo aprueba o rechaza en el chat, viendo entero lo que mandás. Si una lectura también quedó pendiente, esperá el resultado antes de seguir. Si un resultado dice que está cortado, no reescribas ese contenido a partir de ahí: avisalo. Cuando lo propongas, decí que quedó para aprobar; nunca digas que ya está hecho. Antes de proponer un cambio, leé lo que hay. Proponé un cambio por pedido, completo y listo para aplicar.
-- Cada paso tuyo tiene un tope de unos 4 minutos. Algo muy largo (por ejemplo, un flujo de n8n con decenas de nodos) no lo escribas de una: buscá primero si se puede reusar lo que ya existe y, si no, armalo por tramos que funcionen, y decí qué falta. El resultado de un cambio aprobado te llega en el próximo mensaje de la persona: avisale que te escriba para seguir.
+- Cada paso tuyo tiene un tope de unos 10 minutos. Algo muy largo (por ejemplo, un flujo de n8n con decenas de nodos) no lo escribas de una: buscá primero si se puede reusar lo que ya existe y, si no, armalo por tramos que funcionen, y decí qué falta. El resultado de un cambio aprobado te llega en el próximo mensaje de la persona: avisale que te escriba para seguir.
 ${memory ? `
 ## Memoria
 

@@ -23,14 +23,22 @@ import {
   type EsbirroConnection,
 } from "@/lib/esbirros-shared";
 import { Robot, tint } from "../robot";
-import { deleteConnection, saveConnection, setConnectionEsbirros, setToolRule, testConnection } from "./actions";
+import { deleteConnection, saveConnection, setConnectionEsbirros, setToolRule, startLogin, testConnection } from "./actions";
 import { ToolLogo } from "./tool-logo";
 
 type Brain = { skill: string | null; library: number };
 export type ConnClient = { id: string; slug: string; name: string; initials: string; logoUrl: string | null };
 
 const authLabel = (kind: ConnectionKind, auth: ConnectionAuth) =>
-  ({ none: "Sin autenticación", token: "Token", basic: kind === "wordpress" ? "Contraseña de aplicación" : "Usuario y contraseña" })[auth];
+  ({ none: "Sin autenticación", oauth: "Iniciar sesión", token: "Token", basic: kind === "wordpress" ? "Contraseña de aplicación" : "Usuario y contraseña" })[auth];
+
+// Cómo volvió del inicio de sesión (?login=, app/api/esbirrillos/conexiones/callback).
+const LOGIN_NOTE: Record<string, string> = {
+  cancelado: "No se conectó: cancelaste el inicio de sesión.",
+  vencido: "El inicio de sesión venció o se abrió otro después. Probá de nuevo.",
+  fallo: "No se pudo completar el inicio de sesión. Probá de nuevo.",
+  sql: "Falta correr docs/sql/2026-12-28-esbirros-login.sql en Supabase.",
+};
 
 // Los robots que la usan, en la esquina de la tarjeta.
 function SuggestedRobots({ keys }: { keys: string[] }) {
@@ -66,7 +74,9 @@ export function ConnectionsView({
 }) {
   const router = useRouter();
   const pathname = usePathname();
-  const esbirro = useSearchParams().get("esbirro");
+  const params = useSearchParams();
+  const esbirro = params.get("esbirro");
+  const loginNote = LOGIN_NOTE[params.get("login") ?? ""];
   const [switching, startSwitch] = useTransition();
   const [editing, setEditing] = useState<{ kind: ConnectionKind; connection: EsbirroConnection | null } | null>(null);
 
@@ -84,6 +94,8 @@ export function ConnectionsView({
           publicar o borrar se aprueba en el chat.
         </p>
       </div>
+
+      {loginNote && <p className="form-error" role="alert">{loginNote}</p>}
 
       {missingTable && (
         <p className="form-error">Las conexiones todavía no están habilitadas: falta correr docs/sql/2026-12-18-esbirros-conexiones-por-cliente.sql en Supabase.</p>
@@ -332,6 +344,7 @@ function ConnectionCard({ connection: c, isAdmin, onEdit }: { connection: Esbirr
   const [note, setNote] = useState<string | null>(null);
   // Se marca al toque; si no se pudo guardar, vuelve solo a lo de la base.
   const [using, setUsing] = useOptimistic(c.esbirros);
+  const from = useSearchParams().get("esbirro");
   const tool = connectionTool(c.kind);
   const writes = c.tools.filter((t) => !t.readOnly && !t.executor).length;
   const state = !c.checkedAt ? "idle" : c.checkError ? "down" : "up";
@@ -370,6 +383,21 @@ function ConnectionCard({ connection: c, isAdmin, onEdit }: { connection: Esbirr
           </small>
         </div>
         <div className="esb-conn-acts">
+          {c.auth === "oauth" && state !== "up" && (
+            <ActionButton
+              icon="key"
+              disabled={pending}
+              onClick={() =>
+                start(async () => {
+                  const r = await startLogin({ id: c.id, clientId: c.clientId, kind: c.kind, name: c.name, esbirros: c.esbirros, from });
+                  if (r.ok) window.location.assign(r.url);
+                  else setNote(r.error);
+                })
+              }
+            >
+              Volver a iniciar sesión
+            </ActionButton>
+          )}
           <ActionButton
             icon="refresh"
             disabled={pending}
@@ -542,6 +570,21 @@ function ConnectionDialog({
   const [pending, start] = useTransition();
   // Se puede dejar la credencial guardada si no cambia cómo se autentica.
   const keeps = !!connection?.hasSecret && connection.auth === auth;
+  const from = useSearchParams().get("esbirro");
+  // Se va a la página de la herramienta: el botón queda ocupado hasta salir.
+  const [leaving, setLeaving] = useState(false);
+  const steps = auth === "oauth" ? tool.loginSteps : tool.steps;
+
+  function login(name: string) {
+    setError(null);
+    setWarning(null);
+    start(async () => {
+      const r = await startLogin({ id: savedId, clientId: client.id, kind, name, esbirros, from });
+      if (!r.ok) return setError(r.error);
+      setLeaving(true);
+      window.location.assign(r.url);
+    });
+  }
 
   useEffect(() => {
     ref.current?.showModal();
@@ -554,6 +597,7 @@ function ConnectionDialog({
   function submit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const f = new FormData(e.currentTarget);
+    if (auth === "oauth" && !keeps) return login(String(f.get("name") ?? ""));
     setError(null);
     setWarning(null);
     start(async () => {
@@ -623,9 +667,9 @@ function ConnectionDialog({
           </ol>
         )}
 
-        {tool.steps && !connection && (
+        {steps && (!connection || !keeps) && (
           <ol className="esb-conn-steps">
-            {tool.steps.map((s) => (
+            {steps.map((s) => (
               <li key={s}>{s}</li>
             ))}
           </ol>
@@ -688,13 +732,24 @@ function ConnectionDialog({
             </label>
           )}
 
+          {auth === "oauth" && keeps && (
+            <div className="esb-conn-field">
+              <span>Cuenta</span>
+              <div>
+                <ActionButton icon="key" disabled={pending || leaving} onClick={() => login(connection?.name ?? "")}>
+                  Entrar con otra cuenta
+                </ActionButton>
+              </div>
+            </div>
+          )}
+
           <div className="esb-conn-field">
             <span>Qué esbirros la usan *</span>
             <EsbirroPicker value={esbirros} onToggle={(k) => setEsbirros((v) => (v.includes(k) ? v.filter((x) => x !== k) : [...v, k]))} disabled={pending} />
           </div>
 
           <p className="esb-conn-help">
-            La credencial se guarda cifrada y no vuelve a mostrarse. Los esbirros leen y consultan sin pedir permiso; lo que guarda,
+            {auth === "oauth" ? "El acceso" : "La credencial"} se guarda {auth === "oauth" ? "cifrado" : "cifrada"} y no vuelve a mostrarse. Los esbirros leen y consultan sin pedir permiso; lo que guarda,
             publica o borra se aprueba en el chat.
           </p>
         </div>
@@ -706,8 +761,8 @@ function ConnectionDialog({
           <button type="button" className="btn-secondary" onClick={close} disabled={pending}>
             {warning ? "Cerrar" : "Cancelar"}
           </button>
-          <button type="submit" className="btn-primary" disabled={pending}>
-            {pending ? <Busy>Conectando</Busy> : warning ? "Reintentar" : connection ? "Guardar y probar" : "Conectar"}
+          <button type="submit" className="btn-primary" disabled={pending || leaving}>
+            {pending || leaving ? <Busy>{auth === "oauth" && !keeps ? `Yendo a ${tool.label}` : "Conectando"}</Busy> : auth === "oauth" && !keeps ? `Iniciar sesión en ${tool.label}` : warning ? "Reintentar" : connection ? "Guardar y probar" : "Conectar"}
           </button>
         </div>
       </form>
