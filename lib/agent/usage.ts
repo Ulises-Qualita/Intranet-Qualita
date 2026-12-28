@@ -16,9 +16,10 @@ const missingColumn = (error: { code?: string } | null) => error?.code === "4270
 
 // Dólares por millón de tokens, como los publica Anthropic. La entrada cacheada
 // no se cobra igual: escribir en el cache cuesta ~1,25x un token de entrada y
-// leerlo ~0,1x, así que se calculan aparte.
-const PRICES: Record<string, { input: number; output: number }> = {
-  "claude-opus-5-5": { input: 4, output: 20 },
+// leerlo ~0,1x (o lo que diga cacheRead), así que se calculan aparte.
+const PRICES: Record<string, { input: number; output: number; cacheRead?: number }> = {
+  "claude-opus-5-6": { input: 4, output: 20, cacheRead: 0.2 },
+  "claude-opus-5-5": { input: 4, output: 20, cacheRead: 0.2 },
   "claude-opus-5": { input: 5, output: 25 },
   "claude-opus-4-8": { input: 5, output: 25 },
   "claude-opus-4-7": { input: 5, output: 25 },
@@ -65,13 +66,13 @@ export function costOf(model: string, tokens: TokenCounts): number {
   // Un modelo sin precio en la tabla se cobra al del modelo por defecto: es
   // preferible a contarlo como gratis y que el panel muestre de menos.
   if (!price) console.warn(`[agente] sin precio para "${model}", se estima con el de claude-opus-5`);
-  const { input, output } = price ?? FALLBACK;
+  const { input, output, cacheRead = input * CACHE_READ_RATE } = price ?? FALLBACK;
 
   return (
     (tokens.input * input +
       (tokens.cacheCreation - tokens.cacheCreation1h) * input * CACHE_WRITE_RATE +
       tokens.cacheCreation1h * input * CACHE_WRITE_1H_RATE +
-      tokens.cacheRead * input * CACHE_READ_RATE +
+      tokens.cacheRead * cacheRead +
       tokens.output * output) /
     1_000_000
   );

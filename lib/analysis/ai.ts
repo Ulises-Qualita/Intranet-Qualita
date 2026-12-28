@@ -7,7 +7,7 @@
 // responde JSON con un esquema fijo por plataforma (structured outputs).
 import Anthropic from "@anthropic-ai/sdk";
 import { addUsage, emptyTokens, recordUsage } from "../agent/usage";
-import { aiChoice } from "../ai-config";
+import { aiChoice, schemaFailed } from "../ai-config";
 import { PRIORITIES, EFFORTS, CATEGORIES, PLATFORM_TARGET_LEVELS, type AnalysisResult, type Platform } from "./shared";
 
 const PLACES: Record<Platform, string> = {
@@ -130,7 +130,7 @@ export async function analyzeWithClaude(
   await recordUsage("analisis", userId, null, ai.model, addUsage(emptyTokens(), response.usage));
 
   if (response.stop_reason === "refusal") throw new Error("Claude no quiso analizar esta cuenta.");
-  if (response.stop_reason === "max_tokens") throw new Error("La respuesta de Claude quedó cortada.");
+  if (response.stop_reason === "max_tokens" || schemaFailed(response)) throw new Error("La respuesta de Claude quedó cortada.");
   const text = response.content.find((b) => b.type === "text");
   if (!text || text.type !== "text") throw new Error("Claude no devolvió texto.");
   return { result: JSON.parse(text.text) as AnalysisResult, model: ai.model };

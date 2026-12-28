@@ -90,7 +90,8 @@ export const sealSecret = (s: string) => seal(PURPOSE, s);
 function mcpAuth(r: ConnectionRow): McpAuth {
   const secret = r.secret_enc ? unseal(PURPOSE, r.secret_enc) : null;
   if (r.secret_enc && secret === null) throw new McpError("No se pudo leer la credencial guardada: volvé a cargarla.");
-  return { url: r.url, token: secret, username: r.username };
+  const { header, timeoutMs } = connectionTool(r.kind);
+  return { url: r.url, token: secret, username: r.username, header, timeoutMs };
 }
 
 // Prueba la conexión y guarda lo que encontró (servidor y herramientas) o el error.
@@ -161,7 +162,8 @@ export async function connectionTools(esbirro: string, clientId: string): Promis
   for (const r of rows) {
     if (r.check_error || !r.checked_at) continue;
     const prefix = `${r.kind === "wordpress" ? "wp" : "mcp"}_${slug(r.name)}`;
-    const label = r.kind === "mcp" ? r.name : `${connectionTool(r.kind).label} (${r.name})`;
+    const kindLabel = connectionTool(r.kind).label;
+    const label = r.kind === "mcp" || r.name === kindLabel ? r.name : `${kindLabel} (${r.name})`;
     for (const t of r.info?.tools ?? []) {
       const alone = runsAlone(t.name, t.readOnly, r.info?.rules);
       const executor = isExecutor(t.name);

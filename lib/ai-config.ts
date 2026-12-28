@@ -45,5 +45,9 @@ export async function aiChoice(task: AiTask): Promise<AiChoice> {
   return (await getStoredAiConfig())[task] ?? fallback();
 }
 
+// Opus 5.6 puede cortar una respuesta con formato fijo sin llegar a cumplirlo (el SDK
+// instalado todavía no conoce el valor): lo que trae no se usa.
+export const schemaFailed = (r: { stop_reason: string | null }) => r.stop_reason === "schema_enforcement_failed";
+
 // Para sumar a output_config: sin esfuerzo elegido no se manda y rige el del modelo.
 export const effortParam = (choice: AiChoice) => (choice.effort ? { effort: choice.effort } : {});

@@ -7,7 +7,7 @@
 // (docs/sql/2026-11-26-cerebros-skills.sql) y se descarga en el navegador.
 import Anthropic from "@anthropic-ai/sdk";
 import { addUsage, emptyTokens, recordUsage } from "./agent/usage";
-import { aiChoice, effortParam } from "./ai-config";
+import { aiChoice, effortParam, schemaFailed } from "./ai-config";
 import { getBrainMeetings, getBrainStages } from "./brain-meetings";
 import { type BrainSkill, MIN_SKILL_CRITERIA, criterionKey, skillName } from "./brain-skills-shared";
 import type { BrainArea } from "./brains";
@@ -116,7 +116,7 @@ export async function generateBrainSkill(area: BrainArea, userId: string): Promi
   const response = await stream.finalMessage();
   await recordUsage("cerebro", userId, null, ai.model, addUsage(emptyTokens(), response.usage));
   if (response.stop_reason === "refusal") throw new BrainSkillError("Claude no quiso armar la skill.");
-  if (response.stop_reason === "max_tokens") throw new BrainSkillError("La respuesta de Claude quedó cortada.");
+  if (response.stop_reason === "max_tokens" || schemaFailed(response)) throw new BrainSkillError("La respuesta de Claude quedó cortada.");
   const text = response.content
     .filter((b) => b.type === "text")
     .map((b) => (b.type === "text" ? b.text : ""))

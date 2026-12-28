@@ -3,7 +3,7 @@
 // compararlo. Solo server. El equipo revisa lo que devuelve antes de guardarlo.
 import Anthropic from "@anthropic-ai/sdk";
 import { addUsage, emptyTokens, recordUsage } from "../agent/usage";
-import { aiChoice, effortParam } from "../ai-config";
+import { aiChoice, effortParam, schemaFailed } from "../ai-config";
 import { emptyMetrics, fromExtraction, METRICS_SCHEMA, parseMetrics, type ReportMetrics } from "./metrics";
 
 const SYSTEM = `Leés reportes de performance de Qualita Studio (agencia de branding y performance de Argentina) y extraés sus números a un JSON con esquema fijo.
@@ -64,7 +64,7 @@ export async function extractReportMetrics(
   await recordUsage("reporte", userId, null, ai.model, addUsage(emptyTokens(), response.usage));
 
   if (response.stop_reason === "refusal") throw new Error("Claude no quiso leer este reporte.");
-  if (response.stop_reason === "max_tokens") throw new Error("La respuesta de Claude quedó cortada.");
+  if (response.stop_reason === "max_tokens" || schemaFailed(response)) throw new Error("La respuesta de Claude quedó cortada.");
   const text = response.content.find((b) => b.type === "text");
   if (!text || text.type !== "text") throw new Error("Claude no devolvió los números.");
 

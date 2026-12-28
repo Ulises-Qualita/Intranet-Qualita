@@ -10,6 +10,7 @@ import type { EsbirroEvent } from "@/lib/esbirros-shared";
 import { esbirroScope, esbirrosPaused, PAUSED } from "@/lib/esbirros/access";
 import { threadActions } from "@/lib/esbirros/actions";
 import { buildEsbirro } from "@/lib/esbirros/agent";
+import { clearPending, fingerprint, savePending, takePending, withoutThinking } from "@/lib/esbirros/pending";
 import { getMessages, history, latestThread, openThread, saveMessage } from "@/lib/esbirros/threads";
 
 export const dynamic = "force-dynamic";
@@ -17,16 +18,24 @@ export const maxDuration = 300;
 
 // Un pedido de trabajo encadena más herramientas que una consulta (leer la
 // memoria, el sitio, los datos, guardar): más vueltas que el agente.
-const MAX_ITERATIONS = 14;
-const MAX_TOKENS = 32_000;
+const MAX_ITERATIONS = 40;
+const MAX_TOKENS = 64_000;
+// Un pedido largo sigue en otra pasada (lib/esbirros/pending.ts). Desde SOFT_MS no
+// se empieza un paso nuevo (una herramienta puede tardar 120 s); en HARD_MS se corta
+// el que esté escribiendo, antes de que Vercel mate la función sin avisar.
+const SOFT_MS = 165_000;
+const HARD_MS = 280_000;
+const MAX_SEGMENTS = 8;
 
 export async function POST(request: NextRequest) {
+  const startedAt = Date.now();
   if (!process.env.ANTHROPIC_API_KEY) {
     return NextResponse.json({ error: "Falta configurar ANTHROPIC_API_KEY en el servidor." }, { status: 500 });
   }
-  const body = (await request.json().catch(() => null)) as { esbirro?: string; clientId?: string; threadId?: string | null; message?: string } | null;
+  const body = (await request.json().catch(() => null)) as { esbirro?: string; clientId?: string; threadId?: string | null; message?: string; resume?: boolean } | null;
   const question = body?.message?.trim();
-  if (!question) return NextResponse.json({ error: "Falta el pedido." }, { status: 400 });
+  const resume = body?.resume === true;
+  if (!question && !resume) return NextResponse.json({ error: "Falta el pedido." }, { status: 400 });
 
   if (await esbirrosPaused()) return NextResponse.json({ error: PAUSED }, { status: 503 });
   const scope = await esbirroScope(body?.esbirro, body?.clientId);
@@ -35,19 +44,35 @@ export async function POST(request: NextRequest) {
 
   const [esb, ai] = await Promise.all([buildEsbirro(scope), aiChoice("esbirro")]);
 
-  const thread = await openThread(body?.threadId ?? null, scope.esbirro, client.id, question, session.user.id).catch((e) => {
-    console.error("[esbirros] openThread", e);
-    return null;
-  });
-  const previous = thread ? await history(thread.id).catch(() => []) : [];
-  if (thread) await saveMessage(thread.id, "user", question).catch((e) => console.error("[esbirros] saveMessage", e));
+  const work = resume ? await takePending(String(body?.threadId ?? ""), scope.esbirro, client.id).catch(() => null) : null;
+  if (resume && !work) return NextResponse.json({ error: "No quedó nada pendiente para seguir. Volvé a pedirlo." }, { status: 409 });
 
-  // El historial se leyó antes de guardar la pregunta. Su último turno puede ser
-  // del usuario (una aprobación o un turno que no respondió): se junta con ella.
-  const messages: Anthropic.MessageParam[] = previous.map((m) => ({ role: m.role, content: m.content }));
-  const last = previous[previous.length - 1];
-  if (last?.role === "user") messages[messages.length - 1] = { role: "user", content: `${last.content}\n\n${question}` };
-  else messages.push({ role: "user", content: question });
+  const thread = work
+    ? { id: body!.threadId! }
+    : await openThread(body?.threadId ?? null, scope.esbirro, client.id, question!, session.user.id).catch((e) => {
+        console.error("[esbirros] openThread", e);
+        return null;
+      });
+
+  let messages: Anthropic.MessageParam[];
+  // Al seguir se manda el mismo prompt con el que empezó.
+  const system = work?.system ?? esb.system;
+  const print = fingerprint(ai.model, system, esb.tools);
+  if (work) {
+    messages = work.print === print ? work.messages : withoutThinking(work.messages);
+  } else {
+    const previous = thread ? await history(thread.id).catch(() => []) : [];
+    if (thread) {
+      await clearPending(thread.id).catch(() => null);
+      await saveMessage(thread.id, "user", question!).catch((e) => console.error("[esbirros] saveMessage", e));
+    }
+    // El historial se leyó antes de guardar la pregunta. Su último turno puede ser
+    // del usuario (una aprobación o un turno que no respondió): se junta con ella.
+    messages = previous.map((m) => ({ role: m.role, content: m.content }));
+    const last = previous[previous.length - 1];
+    if (last?.role === "user") messages[messages.length - 1] = { role: "user", content: `${last.content}\n\n${question}` };
+    else messages.push({ role: "user", content: question! });
+  }
 
   const anthropic = new Anthropic();
   const encoder = new TextEncoder();
@@ -63,39 +88,101 @@ export async function POST(request: NextRequest) {
         }
       };
 
-      let answer = "";
-      const used: { name: string }[] = [];
+      let answer = work?.answer ?? "";
+      const used: { name: string }[] = work?.used ?? [];
       let tokens = emptyTokens();
+      const segment = work?.segment ?? 1;
+      let iteration = work?.iteration ?? 0;
+
+      // Guarda el avance y le pide al navegador que siga. false = no se puede.
+      const pause = async () => {
+        if (!thread || segment >= MAX_SEGMENTS) return false;
+        if (!(await savePending(thread.id, { messages, answer, used, iteration, segment: segment + 1, system, print }))) return false;
+        send({ type: "continue", text: answer });
+        return true;
+      };
+      const TOO_LONG = "El pedido es demasiado largo para terminarlo de una vez. Pedilo por partes: por ejemplo, primero el plan y después cada tramo.";
+      let paused = false;
 
       try {
         if (thread) send({ type: "thread", id: thread.id });
 
-        for (let iteration = 0; iteration < MAX_ITERATIONS; iteration++) {
+        // Cada vuelta es un paso: correr las herramientas que pidió o hacerlo hablar.
+        for (let step = 0; ; step++) {
+          if (step > 0 && Date.now() - startedAt > SOFT_MS) {
+            paused = await pause();
+            if (!paused) send({ type: "error", message: TOO_LONG });
+            break;
+          }
+
+          const lastTurn = messages[messages.length - 1];
+          if (lastTurn?.role === "assistant" && Array.isArray(lastTurn.content)) {
+            const calls = lastTurn.content.filter((b): b is Anthropic.ToolUseBlockParam => b.type === "tool_use");
+            const results = await Promise.all(
+              calls.map(async (call) => {
+                used.push({ name: call.name });
+                const out = await esb.run(call as Anthropic.ToolUseBlock, { threadId: thread?.id ?? null, onAction: (action) => send({ type: "action", action }) });
+                return { type: "tool_result" as const, tool_use_id: call.id, content: out.content, ...(out.isError ? { is_error: true } : {}) };
+              }),
+            );
+            messages.push({ role: "user", content: results });
+            continue;
+          }
+
+          if (iteration >= MAX_ITERATIONS) {
+            send({ type: "error", message: "El pedido necesitó demasiados pasos. Probá dividirlo en partes." });
+            break;
+          }
+          iteration++;
+
+          const before = answer;
           const turn = anthropic.messages.stream({
             model: ai.model,
             output_config: effortParam(ai),
             max_tokens: MAX_TOKENS,
-            system: [{ type: "text", text: esb.system, cache_control: { type: "ephemeral" } }],
+            system: [{ type: "text", text: system, cache_control: { type: "ephemeral" } }],
             cache_control: { type: "ephemeral" },
             thinking: { type: "adaptive" },
             tools: esb.tools,
             messages,
           });
 
-          let firstText = true;
-          for await (const event of turn) {
-            if (event.type === "content_block_start" && event.content_block.type === "tool_use") {
-              send({ type: "tool", name: event.content_block.name });
-            }
-            if (event.type === "content_block_delta" && event.delta.type === "text_delta") {
-              const text = firstText && answer.trim() ? `\n\n${event.delta.text}` : event.delta.text;
-              firstText = false;
-              answer += text;
-              send({ type: "text", text });
-            }
-          }
+          let timedOut = false;
+          const timer = setTimeout(() => {
+            timedOut = true;
+            turn.abort();
+          }, Math.max(1_000, HARD_MS - (Date.now() - startedAt)));
 
-          const message = await turn.finalMessage();
+          let firstText = true;
+          let message: Anthropic.Message;
+          try {
+            for await (const event of turn) {
+              if (event.type === "content_block_start" && event.content_block.type === "tool_use") {
+                send({ type: "tool", name: event.content_block.name });
+              }
+              if (event.type === "content_block_delta" && event.delta.type === "text_delta") {
+                const text = firstText && answer.trim() ? `\n\n${event.delta.text}` : event.delta.text;
+                firstText = false;
+                answer += text;
+                send({ type: "text", text });
+              }
+            }
+
+            message = await turn.finalMessage();
+          } catch (e) {
+            if (!timedOut) throw e;
+            // Lo que se llegó a consumir de ese paso (la salida, lo que haya informado).
+            if (turn.currentMessage?.usage) tokens = addUsage(tokens, turn.currentMessage.usage);
+            // Se descarta el paso a medias y se rehace en otra pasada, con todo el
+            // tiempo. Si ya lo tuvo entero, repetirlo daría lo mismo.
+            answer = before;
+            iteration--;
+            paused = step > 0 && (await pause());
+            if (!paused) send({ type: "error", message: TOO_LONG });
+            break;
+          } finally {
+            clearTimeout(timer);
+          }
           tokens = addUsage(tokens, message.usage);
 
           if (message.stop_reason === "refusal") {
@@ -110,25 +197,12 @@ export async function POST(request: NextRequest) {
           const calls = message.content.filter((b): b is Anthropic.ToolUseBlock => b.type === "tool_use");
           if (!calls.length) break;
           messages.push({ role: "assistant", content: message.content });
-
-          const results = await Promise.all(
-            calls.map(async (call) => {
-              used.push({ name: call.name });
-              const out = await esb.run(call, { threadId: thread?.id ?? null, onAction: (action) => send({ type: "action", action }) });
-              return { type: "tool_result" as const, tool_use_id: call.id, content: out.content, ...(out.isError ? { is_error: true } : {}) };
-            }),
-          );
-          messages.push({ role: "user", content: results });
-
-          if (iteration === MAX_ITERATIONS - 1) {
-            send({ type: "error", message: "El pedido necesitó demasiados pasos. Probá dividirlo en partes." });
-          }
         }
 
-        if (thread && answer.trim()) {
+        if (thread && answer.trim() && !paused) {
           await saveMessage(thread.id, "assistant", answer, used).catch((e) => console.error("[esbirros] saveMessage", e));
         }
-        send({ type: "done" });
+        if (!paused) send({ type: "done" });
       } catch (e) {
         console.error("[esbirros]", e);
         const message =

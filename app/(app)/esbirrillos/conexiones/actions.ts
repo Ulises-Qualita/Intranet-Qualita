@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { connectionTool, isConnectionAuth, isConnectionKind, wordpressMcpUrl } from "@/lib/esbirros-shared";
+import { connectionTool, isConnectionAuth, connectionUrl, isConnectionKind } from "@/lib/esbirros-shared";
 import { clientScope, esbirroSession, isEsbirro } from "@/lib/esbirros/access";
 import { checkConnection, getConnectionRow, sealSecret, type ConnectionRow } from "@/lib/esbirros/connections";
 import { isExecutor } from "@/lib/esbirros/review";
@@ -46,14 +46,16 @@ export async function saveConnection(input: {
   if (!isConnectionAuth(input.auth) || !tool.auths.includes(input.auth)) return no("Elegí cómo se autentica.");
 
   const rawUrl = String(input.url ?? "");
-  const url = safeUrl(kind === "wordpress" ? wordpressMcpUrl(rawUrl) : rawUrl);
+  const url = safeUrl(connectionUrl(kind, rawUrl));
   if (typeof url === "string") return no(url);
 
   const esbirros = cleanEsbirros(input.esbirros);
   if (!esbirros.length) return no("Elegí al menos un esbirro que la use.");
 
   const username = String(input.username ?? "").trim().slice(0, 120);
-  const secret = String(input.secret ?? "").trim();
+  // Si se pegó el encabezado entero ("Bearer …"), queda solo la clave.
+  const typed = String(input.secret ?? "").trim();
+  const secret = input.auth === "token" ? typed.replace(/^(bearer|apikey)\s+/i, "") : typed;
   // Se puede dejar la credencial guardada solo si la autenticación no cambia.
   const before = row ? (row.username ? "basic" : row.secret_enc ? "token" : "none") : null;
   const keepSecret = !secret && before === input.auth && !!row?.secret_enc;
@@ -83,6 +85,7 @@ export async function saveConnection(input: {
     const { data, error } = await db.from(TABLE).insert({ ...fields, created_by: scope.session.user.id }).select("id").single<{ id: string }>();
     if (error) {
       if (isMissingTable(error) || error.code === "42703" || error.code === "23502") return no(MISSING);
+      if (error.code === "23514") return no("Falta correr docs/sql/2026-12-28-esbirros-herramientas.sql en Supabase.");
       console.error("[esbirros] conexión", error);
       return no("No se pudo guardar la conexión.");
     }

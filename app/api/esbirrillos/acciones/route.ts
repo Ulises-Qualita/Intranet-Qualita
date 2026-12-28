@@ -7,7 +7,7 @@ import { decideAction, getActionRow } from "@/lib/esbirros/actions";
 import { saveMessage } from "@/lib/esbirros/threads";
 
 export const dynamic = "force-dynamic";
-export const maxDuration = 60;
+export const maxDuration = 180; // un flujo de n8n puede tardar hasta 120 s
 
 export async function POST(request: NextRequest) {
   const body = (await request.json().catch(() => null)) as { id?: string; approve?: boolean } | null;

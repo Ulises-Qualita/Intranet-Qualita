@@ -51,9 +51,17 @@ paths:
     texto, últimos 20 turnos. Al entrar a un esbirro se retoma la última charla con
     ese cliente; "Nueva charla" empieza otra.
   - Ruta `POST /api/esbirrillos` (SSE: thread, tool, text, action, done, error;
-    hasta 14 vueltas), `GET` la última charla con sus acciones. Modelo y esfuerzo:
+    hasta 40 vueltas), `GET` la última charla con sus acciones. Modelo y esfuerzo:
     tarea `esbirro` en `/admin/modelos`; consumo `kind = 'esbirro'` (sin thread_id:
     esa columna apunta a los hilos del agente).
+  - Pedidos largos (2026-12-28: "La respuesta se cortó antes de terminar", copiando un
+    flujo de n8n de 60 nodos): Vercel mata la función a los 300 s sin avisar. La ruta
+    para antes (`SOFT_MS` / `HARD_MS`), guarda el avance en
+    `intranet_esbirro_threads.pending` (`lib/esbirros/pending.ts`,
+    `docs/sql/2026-12-28-esbirros-pedidos-largos.sql`; texto, no jsonb) y manda
+    `continue`; el navegador vuelve a pedir con `resume`, hasta 8 pasadas. Al seguir va
+    el mismo prompt y los mismos mensajes: Opus 5.6 rechaza un historial editado. Una
+    lectura MCP se corta a 200.000 caracteres **diciéndolo** (antes, 60.000 y callado).
 - **Qualita también es un cliente** de los esbirros (pedido 2026-12-22: "que esté
   Qualita, con el contexto de Qualita, y poder conectarle herramientas"): las
   listas del chat y de Conexiones usan `getClientsWithStudio()` (`lib/data.ts`:
@@ -82,6 +90,15 @@ paths:
   - Catálogo `CONNECTION_TOOLS` (`lib/esbirros-shared.ts`), logos en
     `conexiones/tool-logo.tsx` (paths de simple-icons). Una herramienta nueva: sumarla
     ahí, su logo y el valor en el check de `kind`.
+  - Herramientas por área (pedido 2026-12-28: "herramientas básicas de cada una de las
+    áreas"): WordPress (Webo, Seoby), n8n (Bit), Metricool (Redi), Meta Ads (Pautín),
+    Semrush y Ahrefs (Seoby), Notion (Estratego, Brandy). Hace falta
+    `docs/sql/2026-12-28-esbirros-herramientas.sql` (check de `kind`; pasa a `n8n` las
+    que se cargaron como MCP personalizado). `endpoint` = servidor único: no se pide la
+    URL y el server la fija (`connectionUrl`), así la clave no va a otro lado. `header`:
+    Metricool usa `X-Mc-Auth` y Semrush `Authorization: Apikey`. n8n espera 120 s.
+    Canva (solo OAuth por persona) e Illustrator (MCP local del programa) están en
+    `PENDING_TOOLS` como "Pendiente". Figma no: su MCP solo acepta clientes aprobados.
   - **Todas hablan MCP** (`mcp.ts`): cliente propio Streamable HTTP (initialize →
     tools/list / tools/call, JSON o SSE), no el conector MCP de la API, para poder
     frenar lo que escribe. Negocia la versión (`PROTOCOLS`, de la más nueva a la más
@@ -118,6 +135,11 @@ paths:
   (`PAUSED`, 503 en el chat y las aprobaciones). **No alcanza a los admins**
   (2026-12-21): los usan normalmente para probarlos. Layout y rutas preguntan a
   `esbirrosPaused()` (`access.ts`), nunca a `featureEnabled` directo.
+- Cliente y esbirro van en la URL (`?cliente=slug&esbirro=clave`, pedido 2026-12-28: "voy
+  a conexiones y se me va a la de Qualita, no al cliente con el que trabajo"):
+  `EsbTabs` los lleva a las dos solapas; con los dos, `/esbirrillos` abre el chat. El
+  botón "Herramientas" del chat (`/api/esbirrillos/herramientas`) muestra lo que ese
+  esbirro tiene en ese cliente: conexiones, fuentes de la intranet y biblioteca.
 - UI: carrusel y ficha como antes. En el chat: respuesta con `RichText`, qué está haciendo ("Consultando
   Search Console", "Revisando su memoria"…, nunca el nombre de la tool), saludo
   armado por la interfaz con sus `DOES` como sugerencias, Memoria y Nueva charla en

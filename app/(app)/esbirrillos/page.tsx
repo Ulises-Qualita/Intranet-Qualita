@@ -7,6 +7,6 @@ import { EsbirrillosView } from "./esbirrillos-view";
 // Reuniones y el Agente, no es de un área: lo ve todo el equipo. Los clientes son
 // los que cada uno ve (RLS: los asignados; un admin, todos) y, primero, Qualita.
 export default async function EsbirrillosPage() {
-  const clients = (await getClientsWithStudio()).map(({ id, name, initials, logoUrl }) => ({ id, name, initials, logoUrl }));
+  const clients = (await getClientsWithStudio()).map(({ id, slug, name, initials, logoUrl }) => ({ id, slug, name, initials, logoUrl }));
   return <EsbirrillosView clients={clients} />;
 }

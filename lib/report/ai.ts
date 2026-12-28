@@ -6,7 +6,7 @@
 // énfasis con **negrita**; el HTML lo escapa y lo convierte en <strong>.
 import Anthropic from "@anthropic-ai/sdk";
 import { addUsage, emptyTokens, recordUsage } from "../agent/usage";
-import { aiChoice, effortParam } from "../ai-config";
+import { aiChoice, effortParam, schemaFailed } from "../ai-config";
 import type { ReportData } from "./data";
 import type { MetricsPeer } from "./metrics";
 
@@ -196,7 +196,7 @@ export async function writeReportTexts(
   await recordUsage("reporte", userId, null, ai.model, addUsage(emptyTokens(), response.usage));
 
   if (response.stop_reason === "refusal") throw new Error("Claude no quiso escribir los textos de este reporte.");
-  if (response.stop_reason === "max_tokens") throw new Error("La respuesta de Claude quedó cortada.");
+  if (response.stop_reason === "max_tokens" || schemaFailed(response)) throw new Error("La respuesta de Claude quedó cortada.");
   const text = response.content.find((b) => b.type === "text");
   if (!text || text.type !== "text") throw new Error("Claude no devolvió texto.");
   return JSON.parse(text.text) as ReportTexts;

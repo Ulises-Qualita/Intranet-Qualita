@@ -10,7 +10,7 @@
 // camino (Cargar información → Archivos / Nota) con otras instrucciones.
 import Anthropic from "@anthropic-ai/sdk";
 import { addUsage, emptyTokens, recordUsage } from "./agent/usage";
-import { aiChoice, effortParam } from "./ai-config";
+import { aiChoice, effortParam, schemaFailed } from "./ai-config";
 import type { BrainArea } from "./brains";
 import {
   type BrainMeeting,
@@ -435,7 +435,7 @@ export async function interpretMeeting(
     throw new BrainMeetingsError(
       `Claude no quiso interpretar ${KIND_TEXT[kind]}.`,
     );
-  if (response.stop_reason === "max_tokens")
+  if (response.stop_reason === "max_tokens" || schemaFailed(response))
     throw new BrainMeetingsError("La respuesta de Claude quedó cortada.");
   const block = response.content.find((b) => b.type === "text");
   if (!block || block.type !== "text")

@@ -2,18 +2,22 @@
 
 import { useCallback, useDeferredValue, useEffect, useRef, useState } from "react";
 import type { CSSProperties, Dispatch, SetStateAction } from "react";
+import { useSearchParams } from "next/navigation";
 import { ActionButton, ConfirmDialog } from "@/components/actions";
 import { RichText } from "@/components/agent/rich-text";
 import { ClientAvatar } from "@/components/client-avatar";
 import { Icon } from "@/components/icons";
 import { Busy, Loading } from "@/components/loader";
-import { INTRANET_SOURCES, type EsbirroAction, type EsbirroEvent, type EsbirroMessage, type MemoryFile } from "@/lib/esbirros-shared";
+import { NavLink } from "@/components/nav-link";
+import { connectionTool, INTRANET_SOURCES, type EsbirroAction, type EsbirroEvent, type EsbirroMessage, type EsbirroToolbox, type MemoryFile } from "@/lib/esbirros-shared";
 import { htmlToText, reviewFields, type ReviewField } from "@/lib/esbirros/review";
+import { ToolLogo } from "./conexiones/tool-logo";
 import { ESBIRROS, type Esbirro } from "./esbirros";
 import { Robot, tint } from "./robot";
 
 export type EsbClient = {
   id: string;
+  slug: string;
   name: string;
   initials: string;
   logoUrl: string | null;
@@ -30,29 +34,28 @@ type Thread = { threadId: string | null; items: Item[]; loading: boolean; busy: 
 const fold = (s: string) =>
   s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 
+const placeUrl = (cliente: string, esbirro?: string) => `/esbirrillos?${new URLSearchParams({ cliente, ...(esbirro ? { esbirro } : {}) })}`;
+
 export function EsbirrillosView({ clients }: { clients: EsbClient[] }) {
+  // Con quién y sobre qué cliente se trabaja va en la URL (?cliente=&esbirro=): así
+  // la solapa Conexiones abre en ese cliente y al volver sigue la misma charla.
+  // Con la history API: Next actualiza useSearchParams sin volver a pedir la página.
+  const params = useSearchParams();
+  const client = clients.find((c) => c.slug === params.get("cliente")) ?? null;
+  const active = client ? (ESBIRROS.find((e) => e.key === params.get("esbirro")) ?? null) : null;
   // Arranca en el de WEB (el del ejemplo del pedido), si está.
   const [at, setAt] = useState(() =>
     Math.max(
       0,
-      ESBIRROS.findIndex((e) => e.key === "web"),
+      ESBIRROS.findIndex((e) => e.key === (active?.key ?? "web")),
     ),
   );
-  const [clientId, setClientId] = useState<string | null>(null);
-  const [room, setRoom] = useState<{ key: string; clientId: string } | null>(
-    null,
-  );
-
-  const client =
-    clients.find((c) => c.id === (room?.clientId ?? clientId)) ?? null;
-  const esb = room
-    ? (ESBIRROS.find((e) => e.key === room.key) ?? ESBIRROS[at])
-    : ESBIRROS[at];
+  const esb = active ?? ESBIRROS[at];
 
   return (
     <section className="view esb-view">
       <div
-        className={`esb${room ? " in-room" : ""}`}
+        className={`esb${active ? " in-room" : ""}`}
         style={
           {
             "--esb-tint": tint(esb.color, 0.16),
@@ -60,15 +63,15 @@ export function EsbirrillosView({ clients }: { clients: EsbClient[] }) {
           } as CSSProperties
         }
       >
-        {room && client ? (
+        {active && client ? (
           <Room
             key={client.id}
             esb={esb}
             client={client}
-            onSwitch={(key) => setRoom({ key, clientId: client.id })}
+            onSwitch={(key) => window.history.replaceState(null, "", placeUrl(client.slug, key))}
             onBack={() => {
               setAt(ESBIRROS.findIndex((e) => e.key === esb.key));
-              setRoom(null);
+              window.history.replaceState(null, "", placeUrl(client.slug));
             }}
           />
         ) : (
@@ -76,9 +79,12 @@ export function EsbirrillosView({ clients }: { clients: EsbClient[] }) {
             at={at}
             setAt={setAt}
             clients={clients}
-            clientId={clientId}
-            setClientId={setClientId}
-            onStart={() => clientId && setRoom({ key: esb.key, clientId })}
+            clientId={client?.id ?? null}
+            setClientId={(id) => {
+              const slug = clients.find((c) => c.id === id)?.slug;
+              if (slug) window.history.replaceState(null, "", placeUrl(slug));
+            }}
+            onStart={() => client && window.history.pushState(null, "", placeUrl(client.slug, esb.key))}
           />
         )}
       </div>
@@ -327,6 +333,7 @@ function Room({
   const [talking, setTalking] = useState(false);
   const [draft, setDraft] = useState("");
   const [memoryOpen, setMemoryOpen] = useState(false);
+  const [toolsOpen, setToolsOpen] = useState(false);
   const log = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLTextAreaElement>(null);
   const sending = useRef<Record<string, boolean>>({});
@@ -396,6 +403,14 @@ function Room({
     }));
     setDraft("");
 
+    // Reemplaza la respuesta por lo que quedó firme al pasar a otra pasada.
+    const setText = (text: string) =>
+      patch(key, (th) => ({
+        ...th,
+        activity: "Sigue trabajando",
+        items: text.trim() ? th.items.map((i) => (i.id === botId && i.kind === "msg" ? { ...i, text } : i)) : th.items.filter((i) => i.id !== botId),
+      }));
+
     const addText = (chunk: string) =>
       patch(key, (th) => {
         const has = th.items.some((i) => i.id === botId);
@@ -409,46 +424,59 @@ function Room({
       });
 
     let finished = false;
+    let more = false;
+    let threadId = thread.threadId;
     try {
-      const res = await fetch("/api/esbirrillos", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ esbirro: key, clientId: client.id, threadId: thread.threadId, message: t }),
-      });
-      if (!res.ok || !res.body) {
-        const body = await res.json().catch(() => null);
-        throw new Error(body?.error ?? `No se pudo hablar con ${esb.nick}.`);
-      }
-      setTalking(true);
-      const reader = res.body.getReader();
-      const decoder = new TextDecoder();
-      let buffer = "";
-      const handle = (chunk: string) => {
-        const line = chunk.split("\n").find((l) => l.startsWith("data: "));
-        if (!line) return;
-        let event: EsbirroEvent;
-        try {
-          event = JSON.parse(line.slice(6));
-        } catch {
-          return;
+      // Un pedido largo sigue en varias pasadas: cada "continue" pide la próxima.
+      do {
+        const res = await fetch("/api/esbirrillos", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ esbirro: key, clientId: client.id, threadId, ...(more ? { resume: true } : { message: t }) }),
+        });
+        more = false;
+        if (!res.ok || !res.body) {
+          const body = await res.json().catch(() => null);
+          throw new Error(body?.error ?? `No se pudo hablar con ${esb.nick}.`);
         }
-        if (event.type === "done" || event.type === "error") finished = true;
-        if (event.type === "thread") patch(key, (th) => ({ ...th, threadId: event.id }));
-        if (event.type === "tool") patch(key, (th) => ({ ...th, activity: activityOf(event.name) }));
-        if (event.type === "text") addText(event.text);
-        if (event.type === "action") patch(key, (th) => ({ ...th, items: [...th.items, { id: event.action.id, kind: "action", action: event.action }] }));
-        if (event.type === "error") patch(key, (th) => ({ ...th, error: event.message }));
-      };
-      for (;;) {
-        const { value, done } = await reader.read();
-        if (done) break;
-        buffer += decoder.decode(value, { stream: true }).replace(/\r\n/g, "\n");
-        const chunks = buffer.split("\n\n");
-        buffer = chunks.pop() ?? "";
-        chunks.forEach(handle);
-      }
-      buffer += decoder.decode();
-      if (buffer.trim()) handle(buffer);
+        setTalking(true);
+        const reader = res.body.getReader();
+        const decoder = new TextDecoder();
+        let buffer = "";
+        const handle = (chunk: string) => {
+          const line = chunk.split("\n").find((l) => l.startsWith("data: "));
+          if (!line) return;
+          let event: EsbirroEvent;
+          try {
+            event = JSON.parse(line.slice(6));
+          } catch {
+            return;
+          }
+          if (event.type === "done" || event.type === "error") finished = true;
+          if (event.type === "continue") {
+            more = true;
+            setText(event.text);
+          }
+          if (event.type === "thread") {
+            threadId = event.id;
+            patch(key, (th) => ({ ...th, threadId: event.id }));
+          }
+          if (event.type === "tool") patch(key, (th) => ({ ...th, activity: activityOf(event.name) }));
+          if (event.type === "text") addText(event.text);
+          if (event.type === "action") patch(key, (th) => ({ ...th, items: [...th.items, { id: event.action.id, kind: "action", action: event.action }] }));
+          if (event.type === "error") patch(key, (th) => ({ ...th, error: event.message }));
+        };
+        for (;;) {
+          const { value, done } = await reader.read();
+          if (done) break;
+          buffer += decoder.decode(value, { stream: true }).replace(/\r\n/g, "\n");
+          const chunks = buffer.split("\n\n");
+          buffer = chunks.pop() ?? "";
+          chunks.forEach(handle);
+        }
+        buffer += decoder.decode();
+        if (buffer.trim()) handle(buffer);
+      } while (more);
       if (!finished) patch(key, (th) => ({ ...th, error: "La respuesta se cortó antes de terminar. Probá de nuevo." }));
     } catch (err) {
       patch(key, (th) => ({ ...th, error: err instanceof Error ? err.message : "No se pudo completar el pedido." }));
@@ -483,6 +511,9 @@ function Room({
             </small>
           </div>
           <div className="esb-head-acts">
+            <ActionButton icon="bolt" onClick={() => setToolsOpen(true)}>
+              Herramientas
+            </ActionButton>
             <ActionButton icon="archive" onClick={() => setMemoryOpen(true)}>
               Memoria
             </ActionButton>
@@ -598,6 +629,7 @@ function Room({
         </div>
       </aside>
 
+      {toolsOpen && <ToolsDialog esb={esb} client={client} onClose={() => setToolsOpen(false)} />}
       {memoryOpen && <MemoryDialog esb={esb} client={client} onClose={() => setMemoryOpen(false)} />}
     </div>
   );
@@ -686,6 +718,115 @@ function ActionCard({ action, esb, onDecided }: { action: EsbirroAction; esb: Es
         </div>
       )}
     </div>
+  );
+}
+
+// Con qué cuenta el esbirro en este cliente: conexiones, datos de la intranet y
+// biblioteca. Se mira sin salir de la charla.
+function ToolsDialog({ esb, client, onClose }: { esb: Esbirro; client: EsbClient; onClose: () => void }) {
+  const ref = useRef<HTMLDialogElement>(null);
+  const [box, setBox] = useState<EsbirroToolbox | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    ref.current?.showModal();
+    fetch(`/api/esbirrillos/herramientas?esbirro=${esb.key}&cliente=${client.id}`)
+      .then(async (res) => {
+        const body = await res.json();
+        if (!res.ok) throw new Error(body?.error ?? "No se pudieron leer las herramientas.");
+        setBox(body);
+      })
+      .catch((e) => setError(e instanceof Error ? e.message : "No se pudieron leer las herramientas."));
+  }, [esb.key, client.id]);
+
+  return (
+    <dialog
+      ref={ref}
+      className="modal"
+      aria-labelledby="esb-tools-title"
+      onClose={onClose}
+      onClick={(e) => {
+        if (e.target === e.currentTarget) ref.current?.close();
+      }}
+    >
+      <div className="modal-card modal-form esb-mem esb-box">
+        <div className="modal-head">
+          <h2 id="esb-tools-title">
+            Herramientas de {esb.nick} en {client.name}
+          </h2>
+          <button type="button" className="modal-close" onClick={() => ref.current?.close()} aria-label="Cerrar">
+            ×
+          </button>
+        </div>
+        {error && <p className="form-error">{error}</p>}
+        {!box && !error && <Loading rows={3}>Buscando sus herramientas</Loading>}
+        {box && (
+          <>
+            <h3>Conexiones del cliente</h3>
+            {box.connections.length ? (
+              <ul className="esb-mem-list">
+                {box.connections.map((c) => {
+                  const ready = !!c.checkedAt && !c.checkError;
+                  return (
+                    <li key={c.id}>
+                      <div className="esb-mem-row">
+                        <ToolLogo kind={c.kind} size={34} />
+                        <div className="esb-box-txt">
+                          <b>{c.name}</b>
+                          <small className={`esb-conn-state ${ready ? "up" : c.checkError ? "down" : "idle"}`}>
+                            <i />
+                            {ready ? `${connectionTool(c.kind).label} · ${c.tools.length} ${c.tools.length === 1 ? "herramienta" : "herramientas"}` : (c.checkError ?? "Sin probar: todavía no la puede usar")}
+                          </small>
+                        </div>
+                      </div>
+                      {ready && c.tools.length > 0 && (
+                        <details className="esb-conn-tools">
+                          <summary>
+                            <Icon name="chevron" size={13} />
+                            Ver qué puede hacer
+                          </summary>
+                          <ul className="esb-perm">
+                            {c.tools.map((t) => (
+                              <li key={t.name}>
+                                <div>
+                                  <code>{t.name}</code>
+                                  {t.description && <small>{t.description}</small>}
+                                </div>
+                                <span className={`esb-perm-state${t.readOnly ? "" : " asks"}`}>
+                                  {t.executor ? "Pide aprobación si cambia algo" : t.readOnly ? "Corre sola" : "Pide aprobación"}
+                                </span>
+                              </li>
+                            ))}
+                          </ul>
+                        </details>
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
+            ) : (
+              <p className="esb-conn-empty">
+                {esb.nick} no tiene ninguna conexión en {client.name}.
+              </p>
+            )}
+            {box.others.length > 0 && (
+              <p className="esb-box-note">
+                También hay conectado en {client.name}: {box.others.join(", ")}. Para que {esb.nick} lo use, marcalo en Conexiones.
+              </p>
+            )}
+            <h3>Datos de la intranet</h3>
+            <p className="esb-box-note">{box.sources.length ? `${box.sources.join(", ")} (si el cliente los tiene conectados).` : "Ninguno para esta área."}</p>
+            <h3>Biblioteca de {esb.area}</h3>
+            <p className="esb-box-note">{box.skills.length ? box.skills.join(", ") : "Todavía no tiene skills."}</p>
+          </>
+        )}
+        <div className="modal-actions">
+          <NavLink className="btn-secondary" href={`/esbirrillos/conexiones?${new URLSearchParams({ cliente: client.slug, esbirro: esb.key })}`}>
+            Ir a Conexiones de {client.name}
+          </NavLink>
+        </div>
+      </div>
+    </dialog>
   );
 }
 

@@ -88,7 +88,7 @@ export const intranetSources = (esbirro: string) => [...new Set((INTRANET_TOOLS[
 // otra herramienta con "MCP personalizado". Para sumar una herramienta con su
 // logo: agregarla acá, el logo en esbirrillos/conexiones/tool-logo.tsx y el valor
 // en el check de kind (SQL).
-export type ConnectionKind = "wordpress" | "mcp";
+export type ConnectionKind = "wordpress" | "n8n" | "metricool" | "meta_ads" | "semrush" | "ahrefs" | "notion" | "mcp";
 
 // Cómo se autentica contra el servidor MCP.
 export type ConnectionAuth = "none" | "token" | "basic";
@@ -104,6 +104,14 @@ export type ConnectionTool = {
   suggested: string[];
   // Autenticaciones que admite; la primera es la que propone.
   auths: ConnectionAuth[];
+  // Servidor único del servicio: no se pide la dirección y la clave solo va ahí.
+  endpoint?: string;
+  // Cómo manda la clave si no es "Authorization: Bearer".
+  header?: { name: string; prefix: string };
+  // Cuánto se espera cada llamada (sin nada, 45 s).
+  timeoutMs?: number;
+  // De dónde sale la clave, para el formulario.
+  steps?: string[];
 };
 
 export const CONNECTION_TOOLS: ConnectionTool[] = [
@@ -116,12 +124,109 @@ export const CONNECTION_TOOLS: ConnectionTool[] = [
     auths: ["basic", "token"],
   },
   {
+    kind: "n8n",
+    label: "n8n",
+    tagline: "Las automatizaciones del cliente: ver, correr y ajustar sus flujos.",
+    color: "#EA4B71",
+    suggested: ["tracking"],
+    auths: ["token"],
+    timeoutMs: 120_000,
+    steps: [
+      "En el n8n del cliente, activá el acceso por MCP y habilitá los flujos que quieras compartir.",
+      "Copiá el token de acceso MCP. Si ya lo usás en otro lado, no generes uno nuevo: el anterior deja de andar.",
+      "Pegá acá la dirección de ese n8n y el token.",
+    ],
+  },
+  {
+    kind: "metricool",
+    label: "Metricool",
+    tagline: "Redes: métricas, mejores horarios y publicaciones programadas.",
+    color: "#2B6BE4",
+    suggested: ["redes"],
+    auths: ["token"],
+    endpoint: "https://ai.metricool.com/mcp",
+    header: { name: "X-Mc-Auth", prefix: "" },
+    steps: [
+      "En Metricool, entrá a Configuración de la cuenta → API y copiá la clave. Según el plan, puede no estar disponible.",
+      "La clave puede dar acceso a todas las marcas de esa cuenta, no solo a la de este cliente.",
+    ],
+  },
+  {
+    kind: "meta_ads",
+    label: "Meta Ads",
+    tagline: "Campañas y anuncios desde Meta, además de las métricas que ya ve la intranet.",
+    color: "#0467DF",
+    suggested: ["pauta"],
+    auths: ["token"],
+    endpoint: "https://mcp.facebook.com/ads",
+    steps: [
+      "En el Business Manager, creá un usuario del sistema con rol Empleado (con rol Administrador no funciona).",
+      "Asignale solo la cuenta publicitaria de este cliente.",
+      "Generá su token con los permisos ads_mcp_management y ads_read (o ads_management para poder hacer cambios).",
+    ],
+  },
+  {
+    kind: "semrush",
+    label: "Semrush",
+    tagline: "SEO: palabras clave, competidores y posiciones.",
+    color: "#FF642D",
+    suggested: ["seo"],
+    auths: ["token"],
+    endpoint: "https://mcp.semrush.com/v2/mcp",
+    header: { name: "Authorization", prefix: "Apikey " },
+    steps: ["Copiá la clave de API de la cuenta de Semrush. Hace falta un plan con unidades de API: cada consulta las gasta."],
+  },
+  {
+    kind: "ahrefs",
+    label: "Ahrefs",
+    tagline: "SEO: enlaces, palabras clave y contenido de la competencia.",
+    color: "#054ADA",
+    suggested: ["seo"],
+    auths: ["token"],
+    endpoint: "https://api.ahrefs.com/mcp/mcp",
+    steps: ["En Ahrefs, entrá a Configuración de la cuenta → API keys y generá una clave MCP (la de API común no sirve). Hace falta un plan pago."],
+  },
+  {
+    kind: "notion",
+    label: "Notion",
+    tagline: "Documentos y bases del espacio: planes, briefs y procesos.",
+    color: "#4B4B4B",
+    suggested: ["estrategia", "branding"],
+    auths: ["token"],
+    endpoint: "https://mcp.notion.com/mcp",
+    steps: [
+      "En el portal de desarrolladores de Notion, creá un token MCP. Lo hace un dueño del espacio, con plan Business o Enterprise.",
+      "Revisá a qué páginas llega: si el espacio es compartido, puede incluir las de otros clientes.",
+    ],
+  },
+  {
     kind: "mcp",
     label: "MCP personalizado",
-    tagline: "Cualquier herramienta con un servidor MCP remoto: Notion, Shopify, HubSpot…",
+    tagline: "Cualquier otra herramienta con un servidor MCP remoto: Shopify, HubSpot…",
     color: "#252851",
     suggested: [],
     auths: ["none", "token", "basic"],
+  },
+];
+
+// Pedidas para el catálogo pero que hoy no se pueden conectar desde el server: se
+// muestran como pendientes, con el motivo.
+export type PendingTool = { key: "canva" | "illustrator"; label: string; why: string; color: string; suggested: string[] };
+
+export const PENDING_TOOLS: PendingTool[] = [
+  {
+    key: "canva",
+    label: "Canva",
+    why: "Pide que cada persona inicie sesión con su cuenta de Canva; falta sumar ese ingreso a la intranet.",
+    color: "#00A3AD",
+    suggested: ["redes"],
+  },
+  {
+    key: "illustrator",
+    label: "Illustrator",
+    why: "Su conexión corre dentro del programa, en la computadora de cada uno: la intranet no puede llegar.",
+    color: "#D97700",
+    suggested: ["branding"],
   },
 ];
 
@@ -137,6 +242,28 @@ export function wordpressMcpUrl(raw: string) {
   const v = raw.trim().replace(/\/+$/, "");
   if (!v || /\/wp-json\/|[?&]rest_route=/.test(v)) return v;
   return `${/^https?:\/\//i.test(v) ? v : `https://${v}`}${WP_MCP_PATH}`;
+}
+
+// El MCP propio de una instancia de n8n: con la dirección del sitio (o de cualquier
+// pantalla suya) arma la del servidor; si ya es un endpoint MCP, la deja.
+export const N8N_MCP_PATH = "/mcp-server/http";
+
+export function n8nMcpUrl(raw: string) {
+  const v = raw.trim().replace(/\/+$/, "");
+  if (!v || /\/mcp(-server|-test)?\//.test(v)) return v;
+  try {
+    return `${new URL(/^https?:\/\//i.test(v) ? v : `https://${v}`).origin}${N8N_MCP_PATH}`;
+  } catch {
+    return v;
+  }
+}
+
+// La dirección a la que se conecta cada herramienta. Con servidor único manda el
+// catálogo, no lo que llegue del formulario.
+export function connectionUrl(kind: ConnectionKind, raw: string) {
+  if (kind === "wordpress") return wordpressMcpUrl(raw);
+  if (kind === "n8n") return n8nMcpUrl(raw);
+  return connectionTool(kind).endpoint ?? raw;
 }
 
 // Lo que el navegador ve de una conexión: nunca el secreto.
@@ -160,6 +287,15 @@ export type EsbirroConnection = {
   checkError: string | null;
 };
 
+// Lo que un esbirro tiene a mano con un cliente (botón "Herramientas" del chat).
+export type EsbirroToolbox = {
+  connections: EsbirroConnection[];
+  // Conectadas en el cliente, pero que este esbirro no tiene marcadas.
+  others: string[];
+  sources: string[];
+  skills: string[];
+};
+
 export type ActionStatus = "pendiente" | "rechazada" | "hecha" | "fallida";
 
 export type EsbirroAction = {
@@ -181,6 +317,9 @@ export type EsbirroEvent =
   | { type: "tool"; name: string }
   | { type: "text"; text: string }
   | { type: "action"; action: EsbirroAction }
+  // Se acabó el tiempo de esta pasada: el avance quedó guardado y hay que pedir
+  // seguir. text = la respuesta hasta acá (lo escrito a medias se vuelve a escribir).
+  | { type: "continue"; text: string }
   | { type: "done" }
   | { type: "error"; message: string };
 

@@ -4520,6 +4520,15 @@ body {
   .esb-action-acts { display: flex; gap: 8px; margin-top: 12px; }
   .esb-mem { max-width: 640px; }
   .esb-mem > p { font-size: 13.5px; color: var(--muted); margin-bottom: 14px; }
+  .esb-box h3 { margin: 16px 0 8px; font-size: 13px; font-weight: 700; color: var(--navy); }
+  .esb-box .esb-mem-list { max-height: none; }
+  .esb-box .esb-box-note { margin: 0; font-size: 13px; line-height: 1.5; }
+  .esb-box .esb-mem-list + .esb-box-note, .esb-box .esb-conn-empty + .esb-box-note { margin-top: 8px; }
+  .esb-box .esb-conn-empty { margin-bottom: 0; }
+  .esb-box .esb-conn-tools { margin-top: 8px; }
+  .esb-box-txt { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+  .esb-box-txt b { font-size: 13.5px; color: var(--navy); }
+  .esb-box-txt small { font-size: 12.5px; color: var(--muted); }
   .esb-mem-list { display: flex; flex-direction: column; gap: 8px; max-height: 60vh; overflow-y: auto; }
   .esb-mem-list li { border: 1px solid var(--line); border-radius: 12px; padding: 8px 10px; }
   .esb-mem-row { display: flex; align-items: center; gap: 8px; }
@@ -4574,6 +4583,9 @@ body {
   .esb-tool:hover:not(:disabled) { border-color: color-mix(in srgb, var(--tool-c) 55%, var(--line)); box-shadow: 0 8px 22px -14px color-mix(in srgb, var(--tool-c) 70%, transparent); transform: translateY(-1px); }
   .esb-tool:focus-visible { outline: 2px solid var(--magenta); outline-offset: 2px; }
   .esb-tool:disabled { opacity: .55; cursor: not-allowed; }
+  .esb-tool.pending { border-style: dashed; box-shadow: none; }
+  .esb-tool.pending:hover { border-color: var(--line); box-shadow: none; }
+  .esb-tool.pending .esb-tool-go { color: var(--muted); }
   .esb-tool-txt { display: flex; flex-direction: column; gap: 4px; }
   .esb-tool-txt b { font-family: var(--font-display); font-size: 15px; font-weight: 600; color: var(--navy); }
   .esb-tool-txt small { font-size: 12.5px; line-height: 1.45; color: var(--muted); }

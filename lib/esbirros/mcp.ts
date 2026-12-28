@@ -9,7 +9,14 @@ import { guardedFetch, safeUrl } from "./safe-url";
 
 // Sin credenciales, con token (Bearer) o con usuario y contraseña (Basic: la
 // contraseña de aplicación del MCP Adapter de WordPress).
-export type McpAuth = { url: string; token: string | null; username?: string | null };
+// header: si el servicio espera la clave de otra forma (Metricool, Semrush).
+export type McpAuth = {
+  url: string;
+  token: string | null;
+  username?: string | null;
+  header?: { name: string; prefix: string };
+  timeoutMs?: number;
+};
 
 export type McpTool = {
   name: string;
@@ -29,6 +36,12 @@ export function authHeader(auth: McpAuth): string | null {
   if (!auth.token) return null;
   if (auth.username) return `Basic ${Buffer.from(`${auth.username}:${auth.token.replace(/\s+/g, "")}`).toString("base64")}`;
   return `Bearer ${auth.token}`;
+}
+
+export function authHeaders(auth: McpAuth): Record<string, string> {
+  if (auth.token && auth.header) return { [auth.header.name]: `${auth.header.prefix}${auth.token}` };
+  const authorization = authHeader(auth);
+  return authorization ? { Authorization: authorization } : {};
 }
 
 type RpcResponse = { jsonrpc: "2.0"; id?: number; result?: unknown; error?: { code: number; message: string } };
@@ -62,14 +75,15 @@ class Session {
 
   constructor(
     private url: URL,
-    private authorization: string | null,
+    private credentials: Record<string, string>,
+    private timeoutMs = 45_000,
   ) {}
 
   private headers() {
     return {
       "Content-Type": "application/json",
       Accept: "application/json, text/event-stream",
-      ...(this.authorization ? { Authorization: this.authorization } : {}),
+      ...this.credentials,
       ...(this.sessionId ? { "Mcp-Session-Id": this.sessionId } : {}),
       ...(this.protocol ? { "MCP-Protocol-Version": this.protocol } : {}),
     };
@@ -81,7 +95,7 @@ class Session {
       method: "POST",
       headers: this.headers(),
       body: JSON.stringify({ jsonrpc: "2.0", id, method, params }),
-      timeoutMs: 45_000,
+      timeoutMs: this.timeoutMs,
     });
     if (res.status === 401 || res.status === 403) throw new McpError("El servidor MCP no aceptó las credenciales.");
     if (res.status === 404) throw new McpError("No hay un servidor MCP en esa dirección (404).");
@@ -134,7 +148,7 @@ class Session {
 function session(auth: McpAuth) {
   const url = safeUrl(auth.url);
   if (typeof url === "string") throw new McpError(url);
-  return new Session(url, authHeader(auth));
+  return new Session(url, authHeaders(auth), auth.timeoutMs);
 }
 
 // Para "Probar": nombre del servidor y sus herramientas (se guardan en la conexión).
@@ -163,6 +177,29 @@ export async function checkMcp(auth: McpAuth): Promise<{ account: string | null;
   return { account: server?.name ? `${server.name}${server.version ? ` ${server.version}` : ""}` : null, tools };
 }
 
+// Tope de una lectura (~50.000 tokens). Pasado eso se corta y se dice: un esbirro que
+// no sabe que le falta una parte la da por completa.
+const MAX_RESULT = 200_000;
+
+export function limitResult(text: string) {
+  if (text.length <= MAX_RESULT) return text;
+  return `${text.slice(0, MAX_RESULT)}\n[Resultado cortado: faltan ${text.length - MAX_RESULT} caracteres de ${text.length}. No está completo.]`;
+}
+
+// n8n manda dos veces el mismo flujo (el editado y la versión activa): si son la
+// misma versión, alcanza con uno.
+export function compactWorkflow(text: string) {
+  try {
+    const data = JSON.parse(text);
+    const w = data?.workflow;
+    if (!w?.activeVersion || !w.versionId || w.versionId !== w.activeVersionId) return text;
+    w.activeVersion = "Igual a este flujo (misma versión): no se repite.";
+    return JSON.stringify(data);
+  } catch {
+    return text;
+  }
+}
+
 // Corre una herramienta y devuelve su texto (lo que el modelo puede leer).
 export async function callMcp(auth: McpAuth, tool: string, args: Record<string, unknown>): Promise<string> {
   const s = session(auth);
@@ -178,5 +215,5 @@ export async function callMcp(auth: McpAuth, tool: string, args: Record<string, 
       .filter(Boolean)
       .join("\n") || (res.structuredContent ? JSON.stringify(res.structuredContent) : "");
   if (res.isError) throw new McpError(text || "La herramienta devolvió un error.");
-  return text.slice(0, 60_000);
+  return limitResult(tool === "get_workflow_details" ? compactWorkflow(text) : text);
 }

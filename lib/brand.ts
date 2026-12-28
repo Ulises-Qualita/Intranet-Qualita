@@ -2,7 +2,7 @@
 // con Claude. Solo server. Tablas y bucket: docs/sql/2026-11-12-manual-de-marca.sql.
 import Anthropic, { toFile } from "@anthropic-ai/sdk";
 import { addUsage, emptyTokens, recordUsage } from "./agent/usage";
-import { aiChoice } from "./ai-config";
+import { aiChoice, schemaFailed } from "./ai-config";
 import {
   type AssetKind,
   BRAND_BUCKET,
@@ -550,7 +550,7 @@ async function askClaude(
     await recordUsage("marca", userId, null, ai.model, addUsage(emptyTokens(), response.usage));
 
     if (response.stop_reason === "refusal") throw new Error("Claude no quiso leer el manual.");
-    if (response.stop_reason === "max_tokens") throw new Error("La respuesta de Claude quedó cortada.");
+    if (response.stop_reason === "max_tokens" || schemaFailed(response)) throw new Error("La respuesta de Claude quedó cortada.");
     const block = response.content.find((b) => b.type === "text");
     if (!block || block.type !== "text") throw new Error("Claude no devolvió datos.");
     return JSON.parse(block.text);

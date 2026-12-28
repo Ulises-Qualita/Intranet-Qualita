@@ -73,7 +73,7 @@ export function AiSettings({ config, canEdit }: { config: AiConfig; canEdit: boo
 
         <p className="muted">
           Más esfuerzo es más razonamiento antes de responder: respuestas más pensadas, más lentas y más caras. El
-          esfuerzo por defecto es Medio en Opus 5.5 y Alto en los demás. Cambiar el modelo no afecta las conversaciones
+          esfuerzo por defecto es Medio en Opus 5.6 y 5.5 y Alto en los demás. Cambiar el modelo no afecta las conversaciones
           ya guardadas.
         </p>
 

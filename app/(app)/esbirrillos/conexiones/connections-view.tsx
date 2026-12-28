@@ -2,7 +2,7 @@
 
 import { useEffect, useOptimistic, useRef, useState, useTransition } from "react";
 import type { CSSProperties } from "react";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { ActionButton, ConfirmDialog } from "@/components/actions";
 import { ClientAvatar } from "@/components/client-avatar";
 import { Icon } from "@/components/icons";
@@ -11,11 +11,13 @@ import { syncedAt } from "@/lib/format";
 import {
   CONNECTION_TOOLS,
   connectionTool,
+  connectionUrl,
   ESBIRROS,
   esbirroOf,
   intranetSources,
+  N8N_MCP_PATH,
+  PENDING_TOOLS,
   WP_MCP_PATH,
-  wordpressMcpUrl,
   type ConnectionAuth,
   type ConnectionKind,
   type EsbirroConnection,
@@ -27,10 +29,25 @@ import { ToolLogo } from "./tool-logo";
 type Brain = { skill: string | null; library: number };
 export type ConnClient = { id: string; slug: string; name: string; initials: string; logoUrl: string | null };
 
-const AUTH_LABEL: Record<ConnectionKind, Record<ConnectionAuth, string>> = {
-  wordpress: { basic: "Contraseña de aplicación", token: "Token", none: "Sin autenticación" },
-  mcp: { none: "Sin autenticación", token: "Token", basic: "Usuario y contraseña" },
-};
+const authLabel = (kind: ConnectionKind, auth: ConnectionAuth) =>
+  ({ none: "Sin autenticación", token: "Token", basic: kind === "wordpress" ? "Contraseña de aplicación" : "Usuario y contraseña" })[auth];
+
+// Los robots que la usan, en la esquina de la tarjeta.
+function SuggestedRobots({ keys }: { keys: string[] }) {
+  if (!keys.length) return null;
+  return (
+    <span className="esb-tool-for">
+      {keys.map((k) => {
+        const e = esbirroOf(k);
+        return e ? (
+          <span key={k} className="esb-mini xs" style={{ background: tint(e.color, 0.16) }} title={e.nick}>
+            <Robot esbirro={e} />
+          </span>
+        ) : null;
+      })}
+    </span>
+  );
+}
 
 export function ConnectionsView({
   clients,
@@ -49,6 +66,7 @@ export function ConnectionsView({
 }) {
   const router = useRouter();
   const pathname = usePathname();
+  const esbirro = useSearchParams().get("esbirro");
   const [switching, startSwitch] = useTransition();
   const [editing, setEditing] = useState<{ kind: ConnectionKind; connection: EsbirroConnection | null } | null>(null);
 
@@ -59,7 +77,7 @@ export function ConnectionsView({
           clients={clients}
           client={client}
           busy={switching}
-          onPick={(slug) => startSwitch(() => router.push(`${pathname}?cliente=${encodeURIComponent(slug)}`))}
+          onPick={(slug) => startSwitch(() => router.push(`${pathname}?cliente=${encodeURIComponent(slug)}${esbirro ? `&esbirro=${encodeURIComponent(esbirro)}` : ""}`))}
         />
         <p>
           Cada conexión es de un cliente y la usan los esbirros que marques. Leer y consultar corre solo; guardar,
@@ -101,23 +119,23 @@ export function ConnectionsView({
                 <b>{t.label}</b>
                 <small>{t.tagline}</small>
               </span>
-              {t.suggested.length > 0 && (
-                <span className="esb-tool-for">
-                  {t.suggested.map((k) => {
-                    const e = esbirroOf(k);
-                    return e ? (
-                      <span key={k} className="esb-mini xs" style={{ background: tint(e.color, 0.16) }} title={e.nick}>
-                        <Robot esbirro={e} />
-                      </span>
-                    ) : null;
-                  })}
-                </span>
-              )}
+              <SuggestedRobots keys={t.suggested} />
               <span className="esb-tool-go">
                 <Icon name="plus" size={14} strokeWidth={2} />
                 Conectar
               </span>
             </button>
+          ))}
+          {PENDING_TOOLS.map((t) => (
+            <div key={t.key} className="card esb-tool pending" style={{ "--tool-c": t.color } as CSSProperties}>
+              <ToolLogo kind={t.key} />
+              <span className="esb-tool-txt">
+                <b>{t.label}</b>
+                <small>{t.why}</small>
+              </span>
+              <SuggestedRobots keys={t.suggested} />
+              <span className="esb-tool-go">Pendiente</span>
+            </div>
           ))}
         </div>
       </div>
@@ -512,9 +530,11 @@ function ConnectionDialog({
   const router = useRouter();
   const tool = connectionTool(kind);
   const wp = kind === "wordpress";
+  // Se carga la dirección del sitio y la del servidor MCP se arma sola.
+  const bySite = wp || kind === "n8n";
   const [auth, setAuth] = useState<ConnectionAuth>(connection?.auth && tool.auths.includes(connection.auth) ? connection.auth : tool.auths[0]);
   const [esbirros, setEsbirros] = useState<string[]>(connection?.esbirros ?? tool.suggested);
-  const [url, setUrl] = useState(connection?.url ?? "");
+  const [url, setUrl] = useState(connection?.url ?? tool.endpoint ?? "");
   const [error, setError] = useState<string | null>(null);
   const [warning, setWarning] = useState<string | null>(null);
   // Una nueva que se guardó pero no conectó: el reintento la edita, no crea otra.
@@ -557,7 +577,7 @@ function ConnectionDialog({
     });
   }
 
-  const endpoint = wp ? wordpressMcpUrl(url) : "";
+  const endpoint = bySite ? connectionUrl(kind, url) : "";
 
   return (
     <dialog
@@ -603,42 +623,50 @@ function ConnectionDialog({
           </ol>
         )}
 
+        {tool.steps && !connection && (
+          <ol className="esb-conn-steps">
+            {tool.steps.map((s) => (
+              <li key={s}>{s}</li>
+            ))}
+          </ol>
+        )}
+
         <div className="stack-form">
-          <label>
-            <span>{wp ? "Dirección del sitio *" : "URL del servidor MCP *"}</span>
+          {!tool.endpoint && <label>
+            <span>{wp ? "Dirección del sitio *" : bySite ? `Dirección de ${tool.label} *` : "URL del servidor MCP *"}</span>
             <input
               name="url"
               required
               value={url}
               onChange={(e) => setUrl(e.target.value)}
-              placeholder={wp ? "https://www.cliente.com" : "https://mcp.servicio.com/mcp"}
+              placeholder={wp ? "https://www.cliente.com" : bySite ? "https://n8n.cliente.com" : "https://mcp.servicio.com/mcp"}
               autoComplete="off"
               inputMode="url"
             />
-            {wp && endpoint && endpoint !== url.trim().replace(/\/+$/, "") && <small className="esb-conn-hint">Se conecta a {endpoint.replace(/^https:\/\//, "")}</small>}
-            {wp && !endpoint && <small className="esb-conn-hint">Si el MCP está en otra ruta, pegá la dirección completa (por defecto, {WP_MCP_PATH}).</small>}
-          </label>
+            {bySite && endpoint && endpoint !== url.trim().replace(/\/+$/, "") && <small className="esb-conn-hint">Se conecta a {endpoint.replace(/^https:\/\//, "")}</small>}
+            {bySite && !endpoint && <small className="esb-conn-hint">Si el MCP está en otra ruta, pegá la dirección completa (por defecto, {wp ? WP_MCP_PATH : N8N_MCP_PATH}).</small>}
+          </label>}
           <label>
-            <span>Nombre{wp ? "" : " *"}</span>
+            <span>Nombre</span>
             <input
               name="name"
               maxLength={60}
               defaultValue={connection?.name ?? ""}
-              placeholder={wp ? "Sitio principal" : "Ej.: Notion del cliente"}
+              placeholder={wp ? "Sitio principal" : kind === "mcp" ? "Ej.: Shopify del cliente" : tool.label}
               autoComplete="off"
             />
           </label>
 
-          <div className="esb-conn-field">
+          {tool.auths.length > 1 && <div className="esb-conn-field">
             <span>Autenticación</span>
             <div className="esb-seg" role="radiogroup" aria-label="Autenticación">
               {tool.auths.map((a) => (
                 <button type="button" key={a} role="radio" aria-checked={auth === a} className={auth === a ? "on" : undefined} onClick={() => setAuth(a)}>
-                  {AUTH_LABEL[kind][a]}
+                  {authLabel(kind, a)}
                 </button>
               ))}
             </div>
-          </div>
+          </div>}
           {auth === "basic" && (
             <div className="form-row">
               <label>
@@ -655,8 +683,8 @@ function ConnectionDialog({
           )}
           {auth === "token" && (
             <label>
-              <span>Token {keeps ? "" : "*"}</span>
-              <input name="secret" type="password" autoComplete="new-password" placeholder={keeps ? "Sin cambios" : "Se manda como Bearer"} />
+              <span>{tool.header ? "Clave de API" : "Token"} {keeps ? "" : "*"}</span>
+              <input name="secret" type="password" autoComplete="new-password" placeholder={keeps ? "Sin cambios" : kind === "mcp" ? "Se manda como Bearer" : ""} />
             </label>
           )}
 

@@ -25,7 +25,7 @@ paths:
   de cada turno, nunca los resultados de las tools). Modelo y esfuerzo por uso
   (agente / reportes) los elige un admin en `/admin/modelos` (fila `ai` de
   `intranet_settings`; `lib/ai-models.ts` client-safe, `lib/ai-config.ts` server);
-  sin elegir, `ANTHROPIC_MODEL` y si no `claude-opus-5-5`. Solo modelos con thinking
+  sin elegir, `ANTHROPIC_MODEL` y si no `claude-opus-5-5` (Opus 5.6 se puede elegir). Solo modelos con thinking
   adaptativo y `effort` (Haiku 4.5 no). El loop cachea también los mensajes
   (`cache_control` arriba de todo) para que los resultados de tools reenviados en
   cada vuelta se cobren como lectura de caché; `crm_leads` tiene tope de 50. El render del chat soporta un

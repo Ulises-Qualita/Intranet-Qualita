@@ -4,6 +4,7 @@
 // Solo modelos con thinking adaptativo y effort: todas las llamadas los usan.
 // Haiku 4.5 queda afuera porque pide budget_tokens y no acepta effort.
 export const AI_MODELS = [
+  { id: "claude-opus-5-6", label: "Opus 5.6", price: "US$ 4 / 20" },
   { id: "claude-opus-5-5", label: "Opus 5.5", price: "US$ 4 / 20" },
   { id: "claude-opus-5", label: "Opus 5", price: "US$ 5 / 25" },
   { id: "claude-sonnet-5-5", label: "Sonnet 5.5", price: "US$ 2 / 10" },
@@ -60,7 +61,7 @@ export const AI_TASKS = [
 
 export type AiTask = (typeof AI_TASKS)[number]["key"];
 
-// effort null = el que trae el modelo por defecto (medium en Opus 5.5, high en el resto).
+// effort null = el que trae el modelo por defecto (medium en Opus 5.6 y 5.5, high en el resto).
 export type AiChoice = { model: string; effort: AiEffort | null };
 
 export type AiConfig = Record<AiTask, AiChoice>;
