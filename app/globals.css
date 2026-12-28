@@ -4463,7 +4463,8 @@ body {
   .esb-chips button { padding: 8px 14px; border: 1px solid var(--line-strong); border-radius: 999px; background: var(--surface); font-family: inherit; font-size: 13px; font-weight: 500; color: var(--ink); cursor: pointer; }
   .esb-chips button:hover { border-color: var(--magenta); color: var(--magenta); }
   .esb-composer { display: flex; align-items: flex-end; gap: 8px; padding: 12px 18px 16px; border-top: 1px solid var(--line); }
-  .esb-composer textarea { flex: 1; min-height: 44px; max-height: 140px; resize: none; padding: 11px 14px; border: 1px solid var(--line-strong); border-radius: 14px; background: var(--surface); font-family: inherit; font-size: 14px; color: var(--ink); field-sizing: content; }
+  .esb-composer textarea { flex: 1; min-height: 44px; max-height: min(220px, 34dvh); resize: none; padding: 11px 14px; border: 1px solid var(--line-strong); border-radius: 14px; background: var(--surface); font-family: inherit; font-size: 14px; line-height: 1.5; color: var(--ink); field-sizing: content; }
+  .esb-composer textarea::-webkit-scrollbar-track { margin-block: 8px; }
   .esb-composer textarea:focus { outline: 0; border-color: var(--magenta); }
   .esb-composer button { width: 44px; height: 44px; flex-shrink: 0; border: 0; border-radius: 13px; background: var(--grad); color: #fff; display: grid; place-items: center; cursor: pointer; }
   .esb-composer button:disabled { background: var(--surface-2); color: var(--muted-2); cursor: default; }
@@ -4502,6 +4503,7 @@ body {
   .esb-rich code { padding: 1px 5px; border-radius: 6px; background: var(--grad-soft); font-size: 12.5px; }
   .esb-activity { font-size: 13px; color: var(--muted); }
   .esb-error { align-self: center; margin: 0; }
+  .esb-again { align-self: center; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 10px; font-size: 13px; color: var(--muted); }
   .esb-action { align-self: stretch; margin-left: 46px; padding: 14px 16px; border: 1px solid var(--line-strong); border-left: 3px solid var(--esb-c); border-radius: 14px; background: var(--surface); animation: esb-in .25s ease; }
   .esb-action-head { display: flex; align-items: center; gap: 6px; font-size: 11.5px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--esb-c); }
   .esb-action.hecha .esb-action-head { color: var(--ok); }
@@ -4659,7 +4661,7 @@ body {
     .esb-chat { order: 2; border-right: 0; }
     .esb-team { order: 1; padding: 10px 12px; border-bottom: 1px solid var(--line); }
     .esb-team .esb-lbl { display: none; }
-    .esb-tiles { flex-direction: row; overflow-x: auto; }
+    .esb-tiles { flex-direction: row; overflow-x: auto; scrollbar-width: none; }
     .esb-tile { padding: 6px 12px 6px 6px; }
     .esb-tile-bot { width: 40px; height: 40px; }
     .esb-tile-txt small, .esb-tile::after { display: none; }

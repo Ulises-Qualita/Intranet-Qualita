@@ -61,6 +61,10 @@ paths:
     `docs/sql/2026-12-28-esbirros-pedidos-largos.sql`; texto, no jsonb) y manda
     `continue`; el navegador vuelve a pedir con `resume`, hasta 8 pasadas. Al seguir va
     el mismo prompt y los mismos mensajes: Opus 5.6 rechaza un historial editado. Una
+    Salir del chat no lo frena (`after`): `pending` se guarda en cada paso y `GET`
+    devuelve `work` (`running`: el chat mira cada 5 s; `paused`: lo sigue; `old`, más
+    de 1 h: botón "Seguir"). Un pedido sin respuesta muestra "Volver a intentar"
+    (`retry`). Pedido 2026-12-28: "cuando volví a entrar solo veía mi pedido". Una
     lectura MCP se corta a 200.000 caracteres **diciéndolo** (antes, 60.000 y callado).
 - **Qualita también es un cliente** de los esbirros (pedido 2026-12-22: "que esté
   Qualita, con el contexto de Qualita, y poder conectarle herramientas"): las

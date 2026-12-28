@@ -3,14 +3,14 @@
 // herramientas en el server. Lo propio de cada esbirro (criterio, biblioteca,
 // conexiones, memoria) lo arma lib/esbirros/agent.ts.
 import Anthropic from "@anthropic-ai/sdk";
-import { NextResponse, type NextRequest } from "next/server";
+import { after, NextResponse, type NextRequest } from "next/server";
 import { aiChoice, effortParam } from "@/lib/ai-config";
 import { addUsage, emptyTokens, recordUsage } from "@/lib/agent/usage";
 import type { EsbirroEvent } from "@/lib/esbirros-shared";
 import { esbirroScope, esbirrosPaused, PAUSED } from "@/lib/esbirros/access";
 import { threadActions } from "@/lib/esbirros/actions";
 import { buildEsbirro } from "@/lib/esbirros/agent";
-import { clearPending, fingerprint, savePending, takePending, withoutThinking } from "@/lib/esbirros/pending";
+import { clearPending, fingerprint, getWork, savePending, takePending, withoutThinking } from "@/lib/esbirros/pending";
 import { getMessages, history, latestThread, openThread, saveMessage } from "@/lib/esbirros/threads";
 
 export const dynamic = "force-dynamic";
@@ -32,24 +32,30 @@ export async function POST(request: NextRequest) {
   if (!process.env.ANTHROPIC_API_KEY) {
     return NextResponse.json({ error: "Falta configurar ANTHROPIC_API_KEY en el servidor." }, { status: 500 });
   }
-  const body = (await request.json().catch(() => null)) as { esbirro?: string; clientId?: string; threadId?: string | null; message?: string; resume?: boolean } | null;
+  const body = (await request.json().catch(() => null)) as { esbirro?: string; clientId?: string; threadId?: string | null; message?: string; resume?: boolean; retry?: boolean } | null;
   const question = body?.message?.trim();
   const resume = body?.resume === true;
-  if (!question && !resume) return NextResponse.json({ error: "Falta el pedido." }, { status: 400 });
+  // Volver a intentar el último pedido, que quedó sin respuesta (ya está guardado).
+  const retry = body?.retry === true;
+  if (!question && !resume && !retry) return NextResponse.json({ error: "Falta el pedido." }, { status: 400 });
 
   if (await esbirrosPaused()) return NextResponse.json({ error: PAUSED }, { status: 503 });
   const scope = await esbirroScope(body?.esbirro, body?.clientId);
   if (!scope) return NextResponse.json({ error: "No tenés acceso a ese cliente." }, { status: 403 });
   const { session, client } = scope;
 
+  const BUSY = () => NextResponse.json({ error: "Todavía está trabajando en el pedido anterior.", busy: true }, { status: 409 });
+  if (!resume && body?.threadId && (await getWork(body.threadId, scope.esbirro, client.id).catch(() => null))?.status === "running") return BUSY();
+
   const [esb, ai] = await Promise.all([buildEsbirro(scope), aiChoice("esbirro")]);
 
   const work = resume ? await takePending(String(body?.threadId ?? ""), scope.esbirro, client.id).catch(() => null) : null;
+  if (work === "busy") return BUSY();
   if (resume && !work) return NextResponse.json({ error: "No quedó nada pendiente para seguir. Volvé a pedirlo." }, { status: 409 });
 
   const thread = work
     ? { id: body!.threadId! }
-    : await openThread(body?.threadId ?? null, scope.esbirro, client.id, question!, session.user.id).catch((e) => {
+    : await openThread(body?.threadId ?? null, scope.esbirro, client.id, question ?? "", session.user.id).catch((e) => {
         console.error("[esbirros] openThread", e);
         return null;
       });
@@ -62,17 +68,25 @@ export async function POST(request: NextRequest) {
     messages = work.print === print ? work.messages : withoutThinking(work.messages);
   } else {
     const previous = thread ? await history(thread.id).catch(() => []) : [];
-    if (thread) {
-      await clearPending(thread.id).catch(() => null);
+    if (retry && previous[previous.length - 1]?.role !== "user") return NextResponse.json({ error: "Ese pedido ya tiene respuesta." }, { status: 409 });
+    if (thread && !retry) {
       await saveMessage(thread.id, "user", question!).catch((e) => console.error("[esbirros] saveMessage", e));
     }
     // El historial se leyó antes de guardar la pregunta. Su último turno puede ser
     // del usuario (una aprobación o un turno que no respondió): se junta con ella.
     messages = previous.map((m) => ({ role: m.role, content: m.content }));
     const last = previous[previous.length - 1];
-    if (last?.role === "user") messages[messages.length - 1] = { role: "user", content: `${last.content}\n\n${question}` };
+    if (retry) {
+      // El pedido ya es el último turno del historial.
+    } else if (last?.role === "user") messages[messages.length - 1] = { role: "user", content: `${last.content}\n\n${question}` };
     else messages.push({ role: "user", content: question! });
   }
+
+  // Si la persona cierra el chat o cambia de pantalla, el trabajo sigue: Vercel espera
+  // esta promesa aunque se haya cortado la conexión.
+  let finished = () => {};
+  const working = new Promise<void>((resolve) => (finished = resolve));
+  after(() => working);
 
   const anthropic = new Anthropic();
   const encoder = new TextEncoder();
@@ -94,15 +108,28 @@ export async function POST(request: NextRequest) {
       const segment = work?.segment ?? 1;
       let iteration = work?.iteration ?? 0;
 
+      // El avance, en cada paso: es lo que se ve al volver a entrar.
+      const checkpoint = (status: "running" | "paused") =>
+        thread
+          ? savePending(thread.id, { status, startedAt, messages, answer, used, iteration, segment: status === "paused" ? segment + 1 : segment, system, print }).catch(() => false)
+          : Promise.resolve(false);
+
       // Guarda el avance y le pide al navegador que siga. false = no se puede.
       const pause = async () => {
         if (!thread || segment >= MAX_SEGMENTS) return false;
-        if (!(await savePending(thread.id, { messages, answer, used, iteration, segment: segment + 1, system, print }))) return false;
+        if (!(await checkpoint("paused"))) return false;
         send({ type: "continue", text: answer });
         return true;
       };
       const TOO_LONG = "El pedido es demasiado largo para terminarlo de una vez. Pedilo por partes: por ejemplo, primero el plan y después cada tramo.";
       let paused = false;
+
+      // Terminó, bien o mal: lo que haya escrito queda en la charla.
+      const close = async () => {
+        if (!thread) return;
+        if (answer.trim()) await saveMessage(thread.id, "assistant", answer, used).catch((e) => console.error("[esbirros] saveMessage", e));
+        await clearPending(thread.id).catch(() => null);
+      };
 
       try {
         if (thread) send({ type: "thread", id: thread.id });
@@ -114,6 +141,8 @@ export async function POST(request: NextRequest) {
             if (!paused) send({ type: "error", message: TOO_LONG });
             break;
           }
+
+          await checkpoint("running");
 
           const lastTurn = messages[messages.length - 1];
           if (lastTurn?.role === "assistant" && Array.isArray(lastTurn.content)) {
@@ -199,10 +228,10 @@ export async function POST(request: NextRequest) {
           messages.push({ role: "assistant", content: message.content });
         }
 
-        if (thread && answer.trim() && !paused) {
-          await saveMessage(thread.id, "assistant", answer, used).catch((e) => console.error("[esbirros] saveMessage", e));
+        if (!paused) {
+          await close();
+          send({ type: "done" });
         }
-        if (!paused) send({ type: "done" });
       } catch (e) {
         console.error("[esbirros]", e);
         const message =
@@ -211,6 +240,7 @@ export async function POST(request: NextRequest) {
             : e instanceof Anthropic.RateLimitError
               ? "Claude está limitando las consultas. Probá en un minuto."
               : "No se pudo completar el pedido.";
+        await close();
         send({ type: "error", message });
       } finally {
         if (tokens.input || tokens.output) {
@@ -222,6 +252,7 @@ export async function POST(request: NextRequest) {
             controller.close();
           } catch {}
         }
+        finished();
       }
     },
   });
@@ -237,7 +268,10 @@ export async function GET(request: NextRequest) {
   const scope = await esbirroScope(p.get("esbirro"), p.get("cliente"));
   if (!scope) return NextResponse.json({ error: "No tenés acceso a ese cliente." }, { status: 403 });
   const thread = await latestThread(scope.esbirro, scope.client.id).catch(() => null);
-  if (!thread) return NextResponse.json({ thread: null, messages: [], actions: [] });
+  if (!thread) return NextResponse.json({ thread: null, messages: [], actions: [], work: null });
+  // El trabajo se lee antes que los mensajes: si termina justo en el medio, la
+  // respuesta ya está entre los mensajes y a lo sumo se vuelve a mirar una vez más.
+  const work = await getWork(thread.id, scope.esbirro, scope.client.id).catch(() => null);
   const [messages, actions] = await Promise.all([getMessages(thread.id), threadActions(thread.id)]);
-  return NextResponse.json({ thread: { id: thread.id, title: thread.title }, messages, actions });
+  return NextResponse.json({ thread: { id: thread.id, title: thread.title }, messages, actions, work });
 }

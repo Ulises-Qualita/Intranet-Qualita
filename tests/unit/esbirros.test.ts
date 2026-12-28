@@ -67,6 +67,15 @@ describe("lecturas largas", () => {
     expect(compactWorkflow("no es json")).toBe("no es json");
   });
 
+  it("distingue un pedido en curso de uno que se cortó", async () => {
+    const { workStatus } = await import("@/lib/esbirros/pending");
+    const min = 60_000;
+    expect(workStatus({ status: "running", startedAt: 0 }, 2 * min)).toBe("running");
+    expect(workStatus({ status: "running", startedAt: 0 }, 6 * min)).toBe("paused");
+    expect(workStatus({ status: "paused", startedAt: 0 }, 2 * min)).toBe("paused");
+    expect(workStatus({ status: "paused", startedAt: 0 }, 90 * min)).toBe("old");
+  });
+
   it("al seguir con otras herramientas saca el razonamiento y deja el resto", async () => {
     const { fingerprint, withoutThinking } = await import("@/lib/esbirros/pending");
     expect(fingerprint("m", "s", [1])).not.toBe(fingerprint("m", "s", [2]));

@@ -323,4 +323,8 @@ export type EsbirroEvent =
   | { type: "done" }
   | { type: "error"; message: string };
 
+// Un pedido sin terminar, al entrar al chat. running: lo está haciendo; paused: hay que
+// pedir que siga; old: quedó a medias hace rato (se ofrece seguir).
+export type EsbirroWork = { status: "running" | "paused" | "old"; answer: string };
+
 export type EsbirroMessage = { role: "user" | "assistant"; content: string; createdAt: string };

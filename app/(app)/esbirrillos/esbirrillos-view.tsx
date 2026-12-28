@@ -9,7 +9,7 @@ import { ClientAvatar } from "@/components/client-avatar";
 import { Icon } from "@/components/icons";
 import { Busy, Loading } from "@/components/loader";
 import { NavLink } from "@/components/nav-link";
-import { connectionTool, INTRANET_SOURCES, type EsbirroAction, type EsbirroEvent, type EsbirroMessage, type EsbirroToolbox, type MemoryFile } from "@/lib/esbirros-shared";
+import { connectionTool, INTRANET_SOURCES, type EsbirroAction, type EsbirroEvent, type EsbirroMessage, type EsbirroToolbox, type EsbirroWork, type MemoryFile } from "@/lib/esbirros-shared";
 import { htmlToText, reviewFields, type ReviewField } from "@/lib/esbirros/review";
 import { ToolLogo } from "./conexiones/tool-logo";
 import { ESBIRROS, type Esbirro } from "./esbirros";
@@ -28,8 +28,9 @@ type Item =
   | { id: string; kind: "msg"; from: "bot" | "me"; text: string; chips?: string[]; greeting?: boolean }
   | { id: string; kind: "action"; action: EsbirroAction };
 
+// again: el último pedido quedó sin respuesta (retry) o a medias (resume).
 // Una charla por esbirro: al cambiar de esbirro y volver, sigue donde estaba.
-type Thread = { threadId: string | null; items: Item[]; loading: boolean; busy: boolean; activity: string | null; error: string | null };
+type Thread = { threadId: string | null; items: Item[]; loading: boolean; busy: boolean; activity: string | null; error: string | null; again: "retry" | "resume" | null };
 
 const fold = (s: string) =>
   s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
@@ -289,7 +290,16 @@ function ClientPicker({
 
 const TALK_MS = 1100;
 
-const emptyThread = (): Thread => ({ threadId: null, items: [], loading: true, busy: false, activity: null, error: null });
+const emptyThread = (): Thread => ({ threadId: null, items: [], loading: true, busy: false, activity: null, error: null, again: null });
+
+// La respuesta en curso, al volver a entrar mientras trabaja.
+const WORK_ID = "b-work";
+const STILL = "Sigue trabajando";
+const POLL_MS = 5000;
+
+// Las aprobaciones se guardan como turno del usuario para que el esbirro se entere;
+// en el chat ya las cuenta su tarjeta.
+const isNote = (m: EsbirroMessage) => m.role === "user" && /^\[(Aprobé|Rechacé) el cambio/.test(m.content);
 
 // Qué está haciendo, en palabras de la intranet (nunca el nombre de la tool).
 function activityOf(name: string) {
@@ -312,7 +322,7 @@ const greetingOf = (e: Esbirro, client: EsbClient): Item => ({
 // Mensajes y acciones guardados, en el orden en que pasaron.
 function itemsFrom(messages: EsbirroMessage[], actions: EsbirroAction[]): Item[] {
   const rows = [
-    ...messages.map((m, i) => ({ at: m.createdAt, item: { id: `m${i}`, kind: "msg" as const, from: m.role === "user" ? ("me" as const) : ("bot" as const), text: m.content } })),
+    ...messages.filter((m) => !isNote(m)).map((m, i) => ({ at: m.createdAt, item: { id: `m${i}`, kind: "msg" as const, from: m.role === "user" ? ("me" as const) : ("bot" as const), text: m.content } })),
     ...actions.map((a) => ({ at: a.createdAt, item: { id: a.id, kind: "action" as const, action: a } })),
   ];
   return rows.sort((a, b) => a.at.localeCompare(b.at)).map((r) => r.item);
@@ -338,6 +348,12 @@ function Room({
   const input = useRef<HTMLTextAreaElement>(null);
   const sending = useRef<Record<string, boolean>>({});
   const nextId = useRef(1);
+  // El trabajo sigue en el server aunque se salga del chat; acá se deja de mirar.
+  const alive = useRef(true);
+  const loadRef = useRef<(key: string, quiet?: boolean) => Promise<void>>(async () => {});
+  const runRef = useRef<(key: string, botId: string, threadId: string | null, first: Record<string, unknown>) => Promise<void>>(async () => {});
+  // Si se subió a leer, un texto nuevo no baja la charla.
+  const stick = useRef(true);
   const thread = threads[esb.key];
 
   const patch = useCallback(
@@ -346,22 +362,55 @@ function Room({
   );
 
   // Al entrar a un esbirro por primera vez, se trae su última charla con este cliente.
+  // Si hay un pedido en curso, muestra lo que lleva y vuelve a mirar hasta que termina;
+  // si quedó en pausa, lo sigue. quiet: sin pasar por "Abriendo la charla".
   const load = useCallback(
-    async (key: string) => {
+    async (key: string, quiet = false) => {
       const e = ESBIRROS.find((x) => x.key === key)!;
-      patch(key, () => emptyThread());
+      if (!quiet) patch(key, () => emptyThread());
       try {
         const res = await fetch(`/api/esbirrillos?esbirro=${key}&cliente=${client.id}`);
         const body = await res.json();
         if (!res.ok) throw new Error(body?.error ?? "No se pudo abrir la charla.");
+        if (!alive.current || sending.current[key]) return;
         const items = itemsFrom(body.messages ?? [], body.actions ?? []);
-        patch(key, (t) => ({ ...t, loading: false, threadId: body.thread?.id ?? null, items: items.length ? items : [greetingOf(e, client)] }));
+        const work = (body.work ?? null) as EsbirroWork | null;
+        const last = items[items.length - 1];
+        const unanswered = !work && last?.kind === "msg" && last.from === "me";
+        if (work?.answer.trim()) items.push({ id: WORK_ID, kind: "msg", from: "bot", text: work.answer });
+        const threadId: string | null = body.thread?.id ?? null;
+        const active = !!work && work.status !== "old";
+        patch(key, (t) => ({
+          ...t,
+          loading: false,
+          threadId,
+          items: items.length ? items : [greetingOf(e, client)],
+          busy: active,
+          activity: active ? STILL : null,
+          error: null,
+          again: unanswered ? "retry" : work?.status === "old" ? "resume" : null,
+        }));
+        if (work?.status === "running") window.setTimeout(() => alive.current && loadRef.current(key, true), POLL_MS);
+        if (work?.status === "paused") runRef.current(key, WORK_ID, threadId, { resume: true });
       } catch (err) {
+        if (!alive.current || sending.current[key]) return;
+        // Un corte de red mientras se espera no borra la charla: se vuelve a mirar.
+        if (quiet) {
+          window.setTimeout(() => alive.current && loadRef.current(key, true), POLL_MS * 2);
+          return;
+        }
         patch(key, (t) => ({ ...t, loading: false, items: [greetingOf(e, client)], error: err instanceof Error ? err.message : "No se pudo abrir la charla." }));
       }
     },
     [client, patch],
   );
+
+  useEffect(() => {
+    alive.current = true;
+    return () => {
+      alive.current = false;
+    };
+  }, []);
 
   useEffect(() => {
     if (!threads[esb.key]) load(esb.key);
@@ -371,10 +420,11 @@ function Room({
 
   useEffect(() => {
     const box = log.current;
-    if (box) box.scrollTop = box.scrollHeight;
+    if (box && stick.current) box.scrollTop = box.scrollHeight;
   }, [thread]);
 
   const pick = (key: string) => {
+    stick.current = true;
     if (!threads[key]) load(key);
     onSwitch(key);
   };
@@ -387,14 +437,11 @@ function Room({
   async function send(text: string) {
     const t = text.trim();
     const key = esb.key;
-    if (!t || sending.current[key] || !thread || thread.loading) return;
-    sending.current[key] = true;
-    const botId = `b${nextId.current++}`;
+    if (!t || sending.current[key] || !thread || thread.loading || thread.busy) return;
+    stick.current = true;
     patch(key, (th) => ({
       ...th,
-      busy: true,
-      error: null,
-      activity: null,
+      again: null,
       // Las sugerencias se usan una vez: se sacan del mensaje que las ofrecía.
       items: [
         ...th.items.map((i) => (i.kind === "msg" && i.chips ? { ...i, chips: undefined } : i)),
@@ -402,12 +449,26 @@ function Room({
       ],
     }));
     setDraft("");
+    await run(key, `b${nextId.current++}`, thread.threadId, { message: t });
+  }
+
+  // El último pedido otra vez, o seguir el que quedó a medias.
+  function again(kind: "retry" | "resume") {
+    if (sending.current[esb.key] || !thread) return;
+    stick.current = true;
+    run(esb.key, kind === "resume" ? WORK_ID : `b${nextId.current++}`, thread.threadId, { [kind]: true });
+  }
+
+  async function run(key: string, botId: string, initialThread: string | null, first: Record<string, unknown>) {
+    if (sending.current[key]) return;
+    sending.current[key] = true;
+    patch(key, (th) => ({ ...th, busy: true, error: null, again: null, activity: first.resume ? STILL : null }));
 
     // Reemplaza la respuesta por lo que quedó firme al pasar a otra pasada.
     const setText = (text: string) =>
       patch(key, (th) => ({
         ...th,
-        activity: "Sigue trabajando",
+        activity: STILL,
         items: text.trim() ? th.items.map((i) => (i.id === botId && i.kind === "msg" ? { ...i, text } : i)) : th.items.filter((i) => i.id !== botId),
       }));
 
@@ -425,19 +486,25 @@ function Room({
 
     let finished = false;
     let more = false;
-    let threadId = thread.threadId;
+    // Otra llamada ya lo está haciendo: se mira cómo viene en vez de dar error.
+    let watch = false;
+    let threadId = initialThread;
     try {
       // Un pedido largo sigue en varias pasadas: cada "continue" pide la próxima.
       do {
         const res = await fetch("/api/esbirrillos", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ esbirro: key, clientId: client.id, threadId, ...(more ? { resume: true } : { message: t }) }),
+          body: JSON.stringify({ esbirro: key, clientId: client.id, threadId, ...(more ? { resume: true } : first) }),
         });
         more = false;
         if (!res.ok || !res.body) {
           const body = await res.json().catch(() => null);
-          throw new Error(body?.error ?? `No se pudo hablar con ${esb.nick}.`);
+          if (body?.busy && !first.message) {
+            watch = true;
+            return;
+          }
+          throw new Error(body?.error ?? "No se pudo hablar con el esbirro.");
         }
         setTalking(true);
         const reader = res.body.getReader();
@@ -477,15 +544,22 @@ function Room({
         buffer += decoder.decode();
         if (buffer.trim()) handle(buffer);
       } while (more);
-      if (!finished) patch(key, (th) => ({ ...th, error: "La respuesta se cortó antes de terminar. Probá de nuevo." }));
+      // Se cortó la conexión, no necesariamente el trabajo: se mira cómo quedó.
+      if (!finished) watch = true;
     } catch (err) {
       patch(key, (th) => ({ ...th, error: err instanceof Error ? err.message : "No se pudo completar el pedido." }));
     } finally {
       sending.current[key] = false;
-      patch(key, (th) => ({ ...th, busy: false, activity: null }));
+      patch(key, (th) => ({ ...th, busy: watch, activity: watch ? STILL : null }));
+      if (watch && alive.current) loadRef.current(key, true);
       window.setTimeout(() => setTalking(false), TALK_MS);
     }
   }
+
+  useEffect(() => {
+    loadRef.current = load;
+    runRef.current = run;
+  });
 
   const decided = (a: EsbirroAction) =>
     patch(esb.key, (th) => ({ ...th, items: th.items.map((i) => (i.kind === "action" && i.action.id === a.id ? { ...i, action: a } : i)) }));
@@ -527,7 +601,15 @@ function Room({
           </div>
         </header>
 
-        <div className="esb-log q-scroll" ref={log} aria-live="polite">
+        <div
+          className="esb-log q-scroll"
+          ref={log}
+          aria-live="polite"
+          onScroll={(e) => {
+            const box = e.currentTarget;
+            stick.current = box.scrollHeight - box.scrollTop - box.clientHeight < 80;
+          }}
+        >
           {thread?.loading && <Loading rows={3}>Abriendo la charla</Loading>}
           {thread?.items.map((item) =>
             item.kind === "action" ? (
@@ -577,6 +659,14 @@ function Room({
             </div>
           )}
           {thread?.error && <p className="form-error esb-error">{thread.error}</p>}
+          {thread?.again && !thread.busy && (
+            <div className="esb-again">
+              <span>{thread.again === "retry" ? "Este pedido quedó sin respuesta." : "Este pedido quedó a medias."}</span>
+              <ActionButton icon="refresh" onClick={() => again(thread.again!)}>
+                {thread.again === "retry" ? "Volver a intentar" : "Seguir"}
+              </ActionButton>
+            </div>
+          )}
         </div>
 
         <form
@@ -587,6 +677,7 @@ function Room({
           }}
         >
           <textarea
+            className="q-scroll"
             ref={input}
             rows={1}
             value={draft}
@@ -607,7 +698,7 @@ function Room({
 
       <aside className="esb-team" aria-label="Cambiar de esbirro">
         <span className="esb-lbl">Cambiar de esbirro</span>
-        <div className="esb-tiles">
+        <div className="esb-tiles q-scroll">
           {ESBIRROS.filter((e) => e.key !== esb.key).map((e) => (
             <button
               type="button"
