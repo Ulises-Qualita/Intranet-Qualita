@@ -6,6 +6,7 @@ import Anthropic from "@anthropic-ai/sdk";
 import { after, NextResponse, type NextRequest } from "next/server";
 import { aiChoice, effortParam } from "@/lib/ai-config";
 import { addUsage, emptyTokens, recordUsage } from "@/lib/agent/usage";
+import { esbirroSpendAlerts } from "@/lib/alerts/esbirro-spend";
 import type { EsbirroEvent } from "@/lib/esbirros-shared";
 import { esbirroScope, esbirrosPaused, PAUSED } from "@/lib/esbirros/access";
 import { threadActions } from "@/lib/esbirros/actions";
@@ -252,6 +253,8 @@ export async function POST(request: NextRequest) {
             controller.close();
           } catch {}
         }
+        // Con la respuesta ya entregada: el aviso no demora el chat ni puede romperlo.
+        if (tokens.input || tokens.output) await esbirroSpendAlerts(scope.esbirro).catch((e) => console.error("[alertas] gasto de esbirro", e));
         finished();
       }
     },

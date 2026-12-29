@@ -20,7 +20,7 @@ import {
 } from "./checks";
 import { ALERTS_SETTINGS_KEY, type AlertSettings, type AlertType } from "./types";
 
-const ICON: Record<AlertType, string> = { integration: "🔌", spend: "⛔", billing: "📉", creative: "🎯", metrics: "🚨" };
+const ICON: Record<AlertType, string> = { integration: "🔌", spend: "⛔", billing: "📉", creative: "🎯", metrics: "🚨", esbirro: "💸" };
 
 type AlertRow = { key: string; type: string; active: boolean; last_sent_at: string | null };
 type Recipient = { profileId: string; chatId: number };
@@ -42,10 +42,10 @@ export async function alertRecipients(): Promise<Record<AlertType, Recipient[]>>
     const ids = chosen[type];
     return ids ? linked.filter((r) => ids.includes(r.profileId)) : linked.filter((r) => active.get(r.profileId)?.role === "admin");
   };
-  return { integration: forType("integration"), spend: forType("spend"), billing: forType("billing"), creative: forType("creative"), metrics: forType("metrics") };
+  return { integration: forType("integration"), spend: forType("spend"), billing: forType("billing"), creative: forType("creative"), metrics: forType("metrics"), esbirro: forType("esbirro") };
 }
 
-async function deliver(recipients: Recipient[], html: string): Promise<number> {
+export async function deliver(recipients: Recipient[], html: string): Promise<number> {
   let sent = 0;
   for (const r of recipients) {
     try {

@@ -31,6 +31,12 @@ export const ALERT_TYPES = [
     detail:
       "En Meta Ads o Google Ads, 4 o más de las 6 métricas principales de la solapa (gasto, costo por resultado, resultados, impresiones o clics, CTR, CPM o CPC) empeoraron en el mes hasta ayer contra los mismos días del mes anterior. El gasto nunca cuenta como malo. Desde el día 3 del mes; avisa una vez y otra cuando sale del rojo.",
   },
+  {
+    key: "esbirro",
+    label: "Gasto de un esbirro",
+    detail:
+      "Un esbirro pasó los US$ 10 de gasto en el mes, y después cada US$ 10 más (20, 30, 40…). Cada esbirro se cuenta por separado y el mes nuevo arranca de cero. Avisa en el momento, al terminar el pedido con el que lo pasó.",
+  },
 ] as const;
 
 export type AlertType = (typeof ALERT_TYPES)[number]["key"];

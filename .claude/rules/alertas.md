@@ -54,3 +54,10 @@ paths:
     sincronizadas bien hoy, con el mes anterior entero guardado y entrega en los dos
     lados. Un mensaje por cliente y plataforma con las 6 métricas (🔴/🟢/⚪, valor y
     cambio); una vez, y avisa al salir del rojo.
+  - Gasto de un esbirro (2026-12-29, pedido: "cuando se superen los 10usd, 20usd, 30usd
+    y así sucesivamente, individual por esbirro"): `lib/alerts/esbirro-spend.ts`, tipo
+    `esbirro`. Suma `cost_usd` de `intranet_agent_usage` del mes calendario (AR), como
+    Gastos. No pasa por `runAlerts`: se revisa al terminar cada pedido
+    (`app/api/esbirrillos`) y el cron reintenta en las dos corridas. Una fila por
+    escalón (`esbirro:<clave>:<mes>:<escalón>`), creada antes de mandar para no avisar
+    dos veces y borrada si no le llegó a nadie; si se saltea un escalón, va solo el más alto.

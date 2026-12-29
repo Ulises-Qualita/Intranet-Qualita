@@ -68,8 +68,8 @@ export default async function AdminAlertasPage() {
           <p className="form-error">El token de TELEGRAM_BOT_TOKEN no funciona: revisalo con @BotFather.</p>
         ) : (
           <p className="modal-lead">
-            Las alertas se revisan con la sincronización de las 6 de la mañana (todas) y de las 18 (solo integraciones), y llegan
-            por privado a cada persona vinculada.
+            Las alertas se revisan con la sincronización de las 10 de la mañana (todas) y de las 16 (solo integraciones). El gasto
+            de los esbirros se avisa en el momento. Llegan por privado a cada persona vinculada.
           </p>
         )}
       </Card>

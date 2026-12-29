@@ -5,6 +5,7 @@ import { syncAllClarityClients } from "@/lib/clarity-sync";
 import { syncAllCrmClients } from "@/lib/crm-sync";
 import { syncAllGadsClients } from "@/lib/google-ads-sync";
 import { syncAllMetaClients } from "@/lib/meta-sync";
+import { esbirroSpendAlerts } from "@/lib/alerts/esbirro-spend";
 import { runAlerts } from "@/lib/alerts/run";
 
 // Sincroniza las métricas de Meta y Google Ads, los CRM y Clarity de todos los
@@ -52,6 +53,9 @@ export async function GET(request: NextRequest) {
           console.error("[alertas]", e);
           return { ok: false, error: e instanceof Error ? e.message : "error" };
         });
+
+  // El gasto de los esbirros se avisa al terminar cada pedido; acá se reintenta lo que no salió.
+  if (params.get("alertas") !== "0") await esbirroSpendAlerts().catch((e) => console.error("[alertas] gasto de esbirro", e));
 
   const summary = (results: { ok: boolean }[]) => ({
     synced: results.filter((r) => r.ok).length,
