@@ -4582,8 +4582,6 @@ body {
 
   .esb-cat-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 12px; }
   .esb-cat-bar .dv-search { flex: 1 1 240px; max-width: 420px; }
-  .esb-cat-bar select { height: 40px; padding: 0 12px; border: 1px solid var(--line-strong); border-radius: 11px; background: var(--surface); font: inherit; font-size: 13.5px; color: var(--ink); }
-  .esb-cat-bar select:focus-visible { outline: 2px solid var(--magenta); outline-offset: 2px; }
   .esb-cats { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 16px; }
   .esb-cats button { display: inline-flex; align-items: center; gap: 7px; height: 34px; padding: 0 13px; border: 1px solid var(--line-strong); border-radius: 999px; background: var(--surface); font: inherit; font-size: 13px; font-weight: 600; color: var(--muted); cursor: pointer; transition: border-color .14s, color .14s, background .14s; }
   .esb-cats button:hover:not(:disabled) { border-color: var(--magenta); color: var(--ink); }
@@ -4670,6 +4668,7 @@ body {
   .esb-seg button.on { background: var(--surface); color: var(--navy); box-shadow: 0 1px 3px rgba(37, 40, 81, .12); }
   .esb-conn-help { font-size: 12.5px; line-height: 1.5; color: var(--muted); }
   .esb-conn-steps.plain { list-style: disc; margin: 0; }
+  .esb-via { margin: 0 0 14px; font-size: 13.5px; line-height: 1.5; color: var(--muted); }
   .esb-ways { display: grid; gap: 8px; margin-bottom: 16px; }
   .esb-way { display: flex; align-items: flex-start; gap: 11px; padding: 12px 14px; border: 1px solid var(--line-strong); border-radius: 14px; background: var(--surface); cursor: pointer; transition: border-color .14s, background .14s; }
   .esb-way:hover { border-color: var(--magenta); }
@@ -5139,7 +5138,6 @@ body {
     .video-stats dd { overflow-wrap: anywhere; }
     .esb-seg button { height: 38px; }
     .esb-cats button { height: 42px; }
-    .esb-cat-bar select { flex: 1 1 200px; height: 44px; font-size: 16px; }
     .esb-cat-bar .dv-search { max-width: none; }
     .bb-logo-tools .act-btn { max-width: 100%; height: auto; min-height: 36px; padding: 5px 9px; font-size: 11.5px; line-height: 1.2; white-space: normal; text-align: left; }
     .agent-scope button { min-height: 40px; }

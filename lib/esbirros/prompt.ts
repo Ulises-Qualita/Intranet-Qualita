@@ -35,6 +35,10 @@ function studioBlock(client: Client) {
 - La memoria de esta charla es la de Qualita: guardá ahí cómo está armado el sitio del estudio, qué se decidió y qué se probó.`;
 }
 
+// La memoria la comparte el equipo; una cuenta personal, no.
+const PERSONAL_NOTE =
+  " · es la cuenta personal de quien te escribe, no del cliente: puede tener diseños de otros clientes o propios. Buscá solo lo que te pidan y no guardes en tu memoria nada de ahí.";
+
 export function esbirroPrompt({
   esbirro,
   area,
@@ -76,7 +80,7 @@ export function esbirroPrompt({
 
   const ok = connections.filter((c) => c.checkedAt && !c.checkError);
   const conexiones = ok.length
-    ? ok.map((c) => `- ${connectionTool(c.kind).label} "${c.name}" (${c.url})${c.account ? ` · ${c.account}` : ""}`).join("\n")
+    ? ok.map((c) => `- ${connectionTool(c.kind).label} "${c.name}" (${c.url})${c.account ? ` · ${c.account}` : ""}${connectionTool(c.kind).personal ? PERSONAL_NOTE : ""}`).join("\n")
     : "Ninguna. Si te piden algo que necesita entrar a un sistema del cliente (por ejemplo su WordPress), decí que se conecta en Esbirrillos → Conexiones, eligiendo el cliente y marcándote entre los esbirros que la usan.";
 
   return `Sos ${esbirro.nick}, el ${esbirro.agent} de Qualita Studio, una agencia argentina de branding, diseño y performance. Sos uno de los "esbirrillos": agentes del equipo, uno por área, que trabajan con el criterio del cerebro de su área. El tuyo es ${area.name}: ${area.description.toLowerCase()}

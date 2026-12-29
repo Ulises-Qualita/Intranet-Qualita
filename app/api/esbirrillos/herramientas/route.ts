@@ -16,7 +16,7 @@ export async function GET(request: NextRequest) {
   const { session, esbirro, client } = scope;
 
   try {
-    const [connections, library] = await Promise.all([listConnections(client.id), librarySkills(esbirro)]);
+    const [connections, library] = await Promise.all([listConnections(client.id, session.user.id), librarySkills(esbirro)]);
     // Solo las fuentes que también puede ver la persona (como en la charla).
     const allowed = new Set(toolsFor(session.profile, { slug: client.slug }).definitions.map((d) => d.name));
     const sources = [...new Set((INTRANET_TOOLS[esbirro] ?? []).filter((t) => allowed.has(t)).map((t) => INTRANET_SOURCES[t] ?? t))];

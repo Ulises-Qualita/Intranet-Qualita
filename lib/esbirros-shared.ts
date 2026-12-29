@@ -88,7 +88,7 @@ export const intranetSources = (esbirro: string) => [...new Set((INTRANET_TOOLS[
 // otra herramienta con "MCP personalizado". Para sumar una herramienta con su
 // logo: agregarla acá, el logo en esbirrillos/conexiones/tool-logo.tsx y el valor
 // en el check de kind (SQL).
-export type ConnectionKind = "wordpress" | "n8n" | "metricool" | "meta_ads" | "semrush" | "ahrefs" | "notion" | "fireflies" | "klaviyo" | "mailchimp" | "framer" | "miro" | "slack" | "mcp";
+export type ConnectionKind = "wordpress" | "n8n" | "metricool" | "meta_ads" | "semrush" | "ahrefs" | "notion" | "fireflies" | "klaviyo" | "mailchimp" | "framer" | "miro" | "canva" | "slack" | "mcp";
 
 // Los filtros del catálogo.
 export const TOOL_CATEGORIES = [
@@ -126,6 +126,9 @@ export type ConnectionTool = {
   // No deja registrar la intranet sola: usa una app creada a mano en el servicio, con sus
   // claves en el server (ownApp en lib/esbirros/own-app.ts). why: qué mostrar si faltan.
   app?: { why: string };
+  // La cuenta es de quien la conecta: solo la usa esa persona, con cualquier cliente. La
+  // política de Canva no deja que un asistente use la cuenta de otro.
+  personal?: boolean;
   // Servidor único del servicio: no se pide la dirección y la clave solo va ahí.
   endpoint?: string;
   // Cómo manda la clave si no es "Authorization: Bearer".
@@ -338,6 +341,25 @@ export const CONNECTION_TOOLS: ConnectionTool[] = [
     invite: ["En Miro, compartí con nuestro mail los tableros con los que vamos a trabajar."],
   },
   {
+    kind: "canva",
+    category: "diseno",
+    keywords: "piezas plantillas posteos",
+    label: "Canva",
+    tagline: "Buscar, crear y editar tus diseños. Cada persona conecta su cuenta.",
+    color: "#00A3AD",
+    suggested: ["redes"],
+    auths: ["oauth"],
+    endpoint: "https://api.canva.com/connect/v1/mcp",
+    issuer: "https://www.canva.com",
+    personal: true,
+    app: { why: "Falta un paso que hace un administrador una sola vez: cargar en Vercel las claves de la app de Canva." },
+    loginSteps: [
+      "Vas a Canva, entrás con tu cuenta y aceptás el acceso.",
+      "La conexión es tuya: la usan los esbirros solo cuando les escribís vos, con cualquier cliente. Cada persona del equipo conecta la suya.",
+      "El esbirro ve todos los diseños de esa cuenta. Si es personal, también los personales.",
+    ],
+  },
+  {
     kind: "slack",
     category: "equipo",
     keywords: "chat mensajes canales conversaciones",
@@ -366,18 +388,9 @@ export const CONNECTION_TOOLS: ConnectionTool[] = [
 
 // Pedidas para el catálogo pero que hoy no se pueden conectar desde el server: se
 // muestran como pendientes, con el motivo.
-export type PendingTool = { key: "canva" | "illustrator" | "figma" | "linkedin"; category: ToolCategory; keywords?: string; label: string; why: string; color: string; suggested: string[]; instead?: ConnectionKind };
+export type PendingTool = { key: "illustrator" | "figma" | "linkedin"; category: ToolCategory; keywords?: string; label: string; why: string; color: string; suggested: string[]; instead?: ConnectionKind };
 
 export const PENDING_TOOLS: PendingTool[] = [
-  {
-    key: "canva",
-    category: "diseno",
-    keywords: "piezas plantillas posteos",
-    label: "Canva",
-    why: "Se conecta iniciando sesión, pero antes hay que crear una app de Qualita en el portal de Canva.",
-    color: "#00A3AD",
-    suggested: ["redes"],
-  },
   {
     key: "illustrator",
     category: "diseno",
@@ -401,7 +414,7 @@ export const PENDING_TOOLS: PendingTool[] = [
     category: "redes",
     keywords: "publicaciones empresa",
     label: "LinkedIn",
-    why: "LinkedIn no tiene una conexión oficial. Sus publicaciones y métricas se pueden trabajar desde Metricool, si la página está cargada ahí.",
+    why: "Publicaciones y métricas de la página, a través de Metricool.",
     color: "#0A66C2",
     suggested: ["redes"],
     instead: "metricool",
@@ -442,7 +455,8 @@ export function connectionWays(tool: ConnectionTool, current: ConnectionAuth | n
   if (tool.auths.includes("token") && (tool.kind !== "wordpress" || current === "token")) {
     ways.push({ way: "token", label: "Pegar una clave", note: "Un código que se copia de la configuración de " + service + "." });
   }
-  if (!current) ways.push({ way: "ask", label: "Pedírselo a otra persona", note: "Te armamos el mensaje con el paso a paso para mandar." });
+  // Una cuenta personal no la puede conectar otro.
+  if (!current && !tool.personal) ways.push({ way: "ask", label: "Pedírselo a otra persona", note: "Te armamos el mensaje con el paso a paso para mandar." });
   return ways;
 }
 
@@ -452,9 +466,8 @@ type Listed = { label: string; category: ToolCategory | null; keywords?: string;
 
 // Buscador y filtros del catálogo. Se busca por palabras sueltas, sin acentos, en el
 // nombre, el tema, sus palabras clave y los esbirros que la usan.
-export function matchesTool(t: Listed & { tagline?: string }, f: { query: string; category: string; esbirro: string }) {
+export function matchesTool(t: Listed & { tagline?: string }, f: { query: string; category: string }) {
   if (f.category && t.category !== f.category) return false;
-  if (f.esbirro && !t.suggested.includes(f.esbirro)) return false;
   const text = plain(
     [t.label, t.tagline, t.keywords, TOOL_CATEGORIES.find((c) => c.key === t.category)?.label, ...t.suggested.map((k) => esbirroOf(k)?.nick)].filter(Boolean).join(" "),
   );
@@ -462,6 +475,9 @@ export function matchesTool(t: Listed & { tagline?: string }, f: { query: string
 }
 
 export const connectionTool = (kind: string) => CONNECTION_TOOLS.find((t) => t.kind === kind) ?? CONNECTION_TOOLS[CONNECTION_TOOLS.length - 1];
+// Las de otra persona no se ven ni se usan.
+export const isPersonal = (kind: string) => !!CONNECTION_TOOLS.find((t) => t.kind === kind)?.personal;
+export const canUseConnection = (c: { kind: string; created_by: string | null }, userId: string) => !isPersonal(c.kind) || c.created_by === userId;
 export const isConnectionKind = (v: unknown): v is ConnectionKind => CONNECTION_TOOLS.some((t) => t.kind === v);
 export const isConnectionAuth = (v: unknown): v is ConnectionAuth => v === "none" || v === "token" || v === "basic" || v === "oauth";
 

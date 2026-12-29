@@ -52,7 +52,8 @@ describe("formas de conectar", () => {
   const ways = (kind: string, current: Parameters<typeof connectionWays>[1] = null) => connectionWays(connectionTool(kind), current).map((w) => w.way);
 
   it("ofrece varias en cada herramienta, con la más fácil primero", () => {
-    for (const t of CONNECTION_TOOLS) expect(ways(t.kind).length).toBeGreaterThan(1);
+    // Una cuenta personal (Canva) solo la conecta su dueño, entrando.
+    for (const t of CONNECTION_TOOLS) expect(ways(t.kind).length).toBeGreaterThan(t.personal ? 0 : 1);
     for (const k of ["wordpress", "n8n", "metricool", "notion", "semrush", "ahrefs"]) expect(ways(k)[0]).toBe("login");
     expect(ways("mcp")[0]).toBe("auto");
     expect(ways("meta_ads")).toEqual(["token", "ask"]);
@@ -69,7 +70,7 @@ describe("formas de conectar", () => {
 
 describe("buscador del catálogo", () => {
   const all = [...CONNECTION_TOOLS, ...PENDING_TOOLS];
-  const find = (f: Partial<Parameters<typeof matchesTool>[1]>) => all.filter((t) => matchesTool(t, { query: "", category: "", esbirro: "", ...f })).map((t) => t.label);
+  const find = (f: Partial<Parameters<typeof matchesTool>[1]>) => all.filter((t) => matchesTool(t, { query: "", category: "", ...f })).map((t) => t.label);
 
   it("encuentra por nombre, tema, para qué sirve o esbirro, sin importar acentos", () => {
     expect(find({ query: "MAILCH" })).toEqual(["Mailchimp"]);
@@ -82,7 +83,7 @@ describe("buscador del catálogo", () => {
 
   it("los filtros se combinan y todos los temas tienen herramientas", () => {
     expect(find({}).length).toBe(all.length);
-    expect(find({ category: "sitio", esbirro: "seo" })).toEqual(["WordPress"]);
+    expect(find({ category: "sitio", query: "wordpress" })).toEqual(["WordPress"]);
     for (const c of TOOL_CATEGORIES) expect(find({ category: c.key }).length).toBeGreaterThan(0);
   });
 });

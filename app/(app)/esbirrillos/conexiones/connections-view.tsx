@@ -19,6 +19,7 @@ import {
   isConnectionKind,
   matchesTool,
   PENDING_TOOLS,
+  type PendingTool,
   TOOL_CATEGORIES,
   WP_MANUAL_STEPS,
   type ConnectionAuth,
@@ -87,7 +88,7 @@ export function ConnectionsView({
   const [switching, startSwitch] = useTransition();
   // ?conectar=herramienta (el link de "Pedírselo a otra persona") abre el formulario.
   const asked = params.get("conectar");
-  const [editing, setEditing] = useState<{ kind: ConnectionKind; connection: EsbirroConnection | null } | null>(
+  const [editing, setEditing] = useState<{ kind: ConnectionKind; connection: EsbirroConnection | null; via?: PendingTool } | null>(
     isConnectionKind(asked) && !missingTable && !needsApp.includes(asked) ? { kind: asked, connection: null } : null,
   );
   // De qué herramienta volvió.
@@ -120,7 +121,11 @@ export function ConnectionsView({
         </div>
       )}
       {params.get("login") === "ok" && isConnectionKind(back) && (
-        <p className="form-ok" role="status">Listo: ya conectaste {back === "mcp" ? "la herramienta" : connectionTool(back).label} a {client.name}. Los esbirros ya la pueden usar.</p>
+        <p className="form-ok" role="status">
+          {connectionTool(back).personal
+            ? `Listo: ya conectaste tu cuenta de ${connectionTool(back).label}. Los esbirros la usan solo cuando les escribís vos.`
+            : `Listo: ya conectaste ${back === "mcp" ? "la herramienta" : connectionTool(back).label} a ${client.name}. Los esbirros ya la pueden usar.`}
+        </p>
       )}
 
       {missingTable && (
@@ -140,7 +145,7 @@ export function ConnectionsView({
         )}
       </div>
 
-      <Catalog connections={connections} esbirro={esbirro} needsApp={needsApp} disabled={missingTable} onPick={(kind) => setEditing({ kind, connection: null })} />
+      <Catalog connections={connections} esbirro={esbirro} needsApp={needsApp} disabled={missingTable} onPick={(kind, via) => setEditing({ kind, connection: connectionTool(kind).personal ? (connections.find((c) => c.kind === kind) ?? null) : null, via })} />
 
       <details className="esb-conn-block esb-conn-bases">
         <summary>
@@ -188,7 +193,7 @@ export function ConnectionsView({
       </details>
 
       {editing && (
-        <ConnectionDialog kind={editing.kind} connection={editing.connection} client={client} onClose={() => setEditing(null)} />
+        <ConnectionDialog kind={editing.kind} connection={editing.connection} via={editing.via} client={client} onClose={() => setEditing(null)} />
       )}
     </section>
   );
@@ -207,27 +212,29 @@ function Catalog({
   esbirro: string | null;
   needsApp: ConnectionKind[];
   disabled: boolean;
-  onPick: (kind: ConnectionKind) => void;
+  onPick: (kind: ConnectionKind, via?: PendingTool) => void;
 }) {
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState("");
-  const [who, setWho] = useState("");
-  const filter = { query, category, esbirro: who };
-  const filtering = !!(query.trim() || category || who);
+  const filter = { query, category };
+  const filtering = !!(query.trim() || category);
 
   const waits = (kind: ConnectionKind) => needsApp.includes(kind);
+  // Sin conexión propia, pero se llega por otra herramienta (LinkedIn por Metricool).
+  const linked = PENDING_TOOLS.filter((t) => t.instead && !waits(t.instead));
   const pending = [
-    ...CONNECTION_TOOLS.filter((t) => waits(t.kind)).map((t) => ({ ...t, key: t.kind, why: t.app!.why, instead: undefined })),
-    ...PENDING_TOOLS,
+    ...CONNECTION_TOOLS.filter((t) => waits(t.kind)).map((t) => ({ ...t, key: t.kind, why: t.app!.why })),
+    ...PENDING_TOOLS.filter((t) => !linked.includes(t)),
   ];
   // Otra herramienta va aparte: es la salida cuando no está la que se busca.
   const ready = CONNECTION_TOOLS.filter((t) => t.kind !== "mcp" && !waits(t.kind));
-  const listed = [...ready, ...pending];
+  const listed = [...ready, ...linked, ...pending];
   // Primero las del esbirro con el que se venía trabajando.
   const mine = (t: { suggested: string[] }) => Number(t.suggested.includes(esbirro ?? ""));
   const shown = ready.filter((t) => matchesTool(t, filter)).sort((a, b) => mine(b) - mine(a));
   const shownPending = pending.filter((t) => matchesTool(t, filter));
-  const total = shown.length + shownPending.length;
+  const shownLinked = linked.filter((t) => matchesTool(t, filter));
+  const total = shown.length + shownLinked.length + shownPending.length;
   // Cuántas hay en cada tema con lo demás que esté elegido.
   const count = (key: string) => listed.filter((t) => matchesTool(t, { ...filter, category: key })).length;
   const other = connectionTool("mcp");
@@ -235,7 +242,6 @@ function Catalog({
   function clear() {
     setQuery("");
     setCategory("");
-    setWho("");
   }
 
   return (
@@ -246,14 +252,6 @@ function Catalog({
           <Icon name="search" size={15} />
           <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Buscar: mail, reuniones, Notion" aria-label="Buscar una herramienta" />
         </label>
-        <select value={who} onChange={(e) => setWho(e.target.value)} aria-label="Filtrar por esbirro">
-          <option value="">Todos los esbirros</option>
-          {ESBIRROS.map((e) => (
-            <option key={e.key} value={e.key}>
-              {e.nick} · {e.area}
-            </option>
-          ))}
-        </select>
       </div>
       <div className="esb-cats" role="group" aria-label="Filtrar por tema">
         {[{ key: "", label: "Todas" }, ...TOOL_CATEGORIES].map((c) => {
@@ -292,12 +290,27 @@ function Catalog({
               <SuggestedRobots keys={t.suggested} />
               <span className="esb-tool-go">
                 <Icon name="plus" size={14} strokeWidth={2} />
-                {has ? "Conectar otra" : "Conectar"}
+                {!has ? "Conectar" : t.personal ? "Cambiar" : "Conectar otra"}
                 {has && <em>Ya conectada</em>}
               </span>
             </button>
           );
         })}
+        {shownLinked.map((t) => (
+          <button type="button" key={t.key} className="card esb-tool" disabled={disabled} onClick={() => onPick(t.instead!, t)} style={{ "--tool-c": t.color } as CSSProperties}>
+            <ToolLogo kind={t.key} />
+            <span className="esb-tool-txt">
+              <b>{t.label}</b>
+              <small>{t.why}</small>
+            </span>
+            <SuggestedRobots keys={t.suggested} />
+            <span className="esb-tool-go">
+              <Icon name="plus" size={14} strokeWidth={2} />
+              Conectar
+              {connections.some((c) => c.kind === t.instead) && <em>{connectionTool(t.instead!).label} ya conectada</em>}
+            </span>
+          </button>
+        ))}
         <button type="button" className="card esb-tool" disabled={disabled} onClick={() => onPick("mcp")} style={{ "--tool-c": other.color } as CSSProperties}>
           <ToolLogo kind="mcp" />
           <span className="esb-tool-txt">
@@ -317,13 +330,7 @@ function Catalog({
               <small>{t.why}</small>
             </span>
             <SuggestedRobots keys={t.suggested} />
-            {t.instead ? (
-              <ActionButton icon="plus" disabled={disabled} onClick={() => onPick(t.instead!)}>
-                Conectar {connectionTool(t.instead).label}
-              </ActionButton>
-            ) : (
-              <span className="esb-tool-go">Pendiente</span>
-            )}
+            <span className="esb-tool-go">Pendiente</span>
           </div>
         ))}
       </div>
@@ -497,7 +504,7 @@ function ConnectionCard({ connection: c, isAdmin, onEdit }: { connection: Esbirr
             {c.name}
             <span className="esb-conn-kind">{tool.label}</span>
           </b>
-          <small>{c.url.replace(/^https:\/\//, "")}</small>
+          <small>{tool.personal ? "Tu cuenta: solo la usás vos, con cualquier cliente" : c.url.replace(/^https:\/\//, "")}</small>
           <small className={`esb-conn-state ${state}`}>
             <i />
             {state === "idle"
@@ -731,11 +738,14 @@ function AskSomeone({ tool, client }: { tool: ConnectionTool; client: ConnClient
 function ConnectionDialog({
   kind,
   connection,
+  via,
   client,
   onClose,
 }: {
   kind: ConnectionKind;
   connection: EsbirroConnection | null;
+  // La que se tocó, si se conecta a través de esta (LinkedIn por Metricool).
+  via?: PendingTool;
   client: ConnClient;
   onClose: () => void;
 }) {
@@ -857,10 +867,10 @@ function ConnectionDialog({
       <form className="modal-card modal-form esb-conn-modal" onSubmit={submit} noValidate>
         <div className="modal-head">
           <div className="esb-conn-modal-title">
-            <ToolLogo kind={kind} size={40} />
+            <ToolLogo kind={via?.key ?? kind} size={40} />
             <div>
               <h2 id="esb-conn-title">
-                {connection ? "Editar" : "Conectar"} {kind === "mcp" ? "otra herramienta" : tool.label}
+                {connection ? "Editar" : "Conectar"} {kind === "mcp" ? "otra herramienta" : (via?.label ?? tool.label)}
               </h2>
               <small>
                 <ClientAvatar client={client} />
@@ -872,6 +882,12 @@ function ConnectionDialog({
             ×
           </button>
         </div>
+
+        {via && (
+          <p className="esb-via">
+            {via.label} no permite conectarse directo, así que se hace con {tool.label}. Entrá con la cuenta de {tool.label} que tiene cargada la página de {via.label} de {client.name}.
+          </p>
+        )}
 
         <div className="esb-ways" role="radiogroup" aria-label="Cómo la querés conectar">
           {options.map((o, i) => (

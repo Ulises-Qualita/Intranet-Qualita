@@ -122,18 +122,27 @@ paths:
     `withAuth` los renueva solo, de a una llamada por vez (`oauth_refreshing_at`), y si ya
     no se puede deja la conexión caída con "Volver a iniciar sesión". Con login, Metricool
     va con `Authorization: Bearer`, no `X-Mc-Auth`. Para sumar otra: `"oauth"` en `auths` y
-    `loginSteps`. Canva pide una app creada a mano en su portal (falta).
-  - Canva (falta su app propia), Illustrator (MCP local del programa), Figma (su MCP solo
-    acepta clientes aprobados; lista de espera) y LinkedIn (sin MCP oficial; `instead`
-    ofrece Metricool) están en `PENDING_TOOLS` como "Pendiente".
+    `loginSteps`.
+  - **Canva es personal** (pedido 2026-12-29; `ConnectionTool.personal`): su política prohíbe que
+    un asistente compartido use la cuenta de otra persona. La conexión es de `created_by`, una
+    por persona, vale con cualquier cliente (`mineOrClient`) y solo la ve, edita y usa su dueño
+    (`canUseConnection` en la lista, el agente, las aprobaciones y las acciones). No se guarda
+    nada de ahí en la memoria, que es del equipo (`PERSONAL_NOTE` del prompt). App "Qualita
+    Intranet" del portal de Canva (pública, en borrador; Outside Canva → Canva MCP) con
+    `CANVA_CLIENT_ID` / `CANVA_CLIENT_SECRET`; sin eso figura "Pendiente".
+  - Illustrator (MCP local del programa) y Figma (su MCP solo
+    acepta clientes aprobados; lista de espera) están en `PENDING_TOOLS`
+    como "Pendiente". LinkedIn también está ahí (sin MCP oficial), pero con `instead`: su
+    tarjeta dice "Conectar" y abre el formulario de Metricool con el nombre de LinkedIn y
+    una línea que lo explica. Logos en `tool-logo.tsx`: ninguna va con la inicial.
   - Fireflies, Klaviyo, Mailchimp, Framer, Miro y Slack (pedido 2026-12-28). Hace falta
     `docs/sql/2026-12-28-esbirros-mas-herramientas.sql`: el check de `kind` pasa a mirar
     solo la forma, así una herramienta nueva ya no necesita SQL. Slack no deja registrarse
     solo: app creada a mano (`docs/slack-app-manifest.json`, y prender Agents → Slack MCP
     Server) con `SLACK_CLIENT_ID` / `SLACK_CLIENT_SECRET` en Vercel (`own-app.ts`,
     `ConnectionTool.app`); sin eso figura "Pendiente".
-  - Buscador y filtros del catálogo (pedido 2026-12-28): texto, tema (`TOOL_CATEGORIES`) y
-    esbirro (`matchesTool`). Una herramienta nueva lleva `category` y `keywords` con las
+  - Buscador y filtros del catálogo (pedido 2026-12-28): texto y tema (`TOOL_CATEGORIES`),
+    con `matchesTool`; el desplegable de esbirros se quitó (pedido 2026-12-29), pero escribir su nombre los encuentra. Una herramienta nueva lleva `category` y `keywords` con las
     palabras que usaría alguien no técnico. "Otra herramienta" se ve siempre.
   - **Todas hablan MCP** (`mcp.ts`): cliente propio Streamable HTTP (initialize →
     tools/list / tools/call, JSON o SSE), no el conector MCP de la API, para poder

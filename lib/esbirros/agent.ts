@@ -35,7 +35,7 @@ export async function buildEsbirro({ session, esbirro: key, client }: { session:
   const [criteria, library, conn, memory] = await Promise.all([
     skillRow?.content ? Promise.resolve([]) : areaCriteria(key),
     librarySkills(key),
-    connectionTools(key, client.id).catch((e) => {
+    connectionTools(key, client.id, session.user.id).catch((e) => {
       console.error("[esbirros] conexiones", e);
       return { tools: [], connections: [] };
     }),
@@ -103,7 +103,7 @@ export async function buildEsbirro({ session, esbirro: key, client }: { session:
       };
     }
     try {
-      return { content: await runConnectionTool(tool.connectionId, tool.target, input) };
+      return { content: await runConnectionTool(tool.connectionId, tool.target, input, session.user.id) };
     } catch (e) {
       return { content: JSON.stringify({ error: e instanceof Error ? e.message : "No se pudo usar la conexión." }), isError: true };
     }

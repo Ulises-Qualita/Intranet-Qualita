@@ -3,8 +3,8 @@
 import { revalidatePath } from "next/cache";
 import { randomBytes } from "node:crypto";
 import { cookies, headers } from "next/headers";
-import { connectionTool, isConnectionAuth, connectionUrl, isConnectionKind } from "@/lib/esbirros-shared";
-import { clientScope, esbirroSession, isEsbirro } from "@/lib/esbirros/access";
+import { canUseConnection, connectionTool, isConnectionAuth, connectionUrl, isConnectionKind, isPersonal } from "@/lib/esbirros-shared";
+import { clientScope, esbirroSession, esbirrosPaused, isEsbirro } from "@/lib/esbirros/access";
 import { authOf, checkConnection, getConnectionRow, loginReady, needsAuth, sealSecret, type ConnectionRow } from "@/lib/esbirros/connections";
 import { OAuthError, offersLogin, startOAuth } from "@/lib/esbirros/oauth";
 import { OAUTH_CALLBACK, OAUTH_COOKIE, OAUTH_MAX_AGE, OAUTH_PATH, sealLogin, type PendingLogin } from "@/lib/esbirros/oauth-cookie";
@@ -43,8 +43,8 @@ export async function saveConnection(input: {
 
   let row: ConnectionRow | null = null;
   if (input.id) {
-    row = await getConnectionRow(input.id);
-    if (!row || row.client_id !== scope.client.id) return no("No se encontró la conexión.");
+    row = await ownRow(input.id);
+    if (!row || (!isPersonal(row.kind) && row.client_id !== scope.client.id)) return no("No se encontró la conexión.");
   }
   const kind = row?.kind ?? input.kind;
   if (!isConnectionKind(kind)) return no("Herramienta no válida.");
@@ -72,7 +72,7 @@ export async function saveConnection(input: {
   }
 
   const fields = {
-    client_id: scope.client.id,
+    client_id: row?.client_id ?? scope.client.id,
     esbirros,
     kind,
     name: String(input.name ?? "").trim().slice(0, 60) || (kind === "wordpress" ? url.hostname.replace(/^www\./, "") : tool.label),
@@ -136,7 +136,7 @@ export async function startLogin(input: {
   if (!esbirros.length) return no("Elegí al menos un esbirro que la use.");
   if (input.id) {
     const row = await ownRow(input.id);
-    if (!row || row.client_id !== scope.client.id || row.kind !== input.kind) return no("No se encontró la conexión.");
+    if (!row || (!isPersonal(row.kind) && row.client_id !== scope.client.id) || row.kind !== input.kind) return no("No se encontró la conexión.");
   }
   const raw = String(input.url ?? "").trim();
   if (!tool.endpoint && !raw) return no(wordpress ? "Falta la dirección del sitio." : "Falta la dirección.");
@@ -209,7 +209,13 @@ export async function detectAuth(clientId: string, raw: string): Promise<{ ok: t
 async function ownRow(id: string) {
   if (!/^[0-9a-f-]{36}$/i.test(String(id))) return null;
   const row = await getConnectionRow(id);
-  return row && (await clientScope(row.client_id)) ? row : null;
+  if (!row) return null;
+  // Una cuenta personal es de quien la conectó, vea o no el cliente donde lo hizo.
+  if (isPersonal(row.kind)) {
+    const session = await esbirroSession();
+    return session && !(await esbirrosPaused()) && canUseConnection(row, session.user.id) ? row : null;
+  }
+  return (await clientScope(row.client_id)) ? row : null;
 }
 
 // Qué esbirros usan la conexión (los robots de la tarjeta).

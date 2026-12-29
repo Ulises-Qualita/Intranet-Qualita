@@ -27,7 +27,7 @@ export default async function ConexionesPage({ searchParams }: { searchParams: P
   }
 
   const [connections, brains] = await Promise.all([
-    listConnections(client.id).catch(() => null),
+    listConnections(client.id, session.user.id).catch(() => null),
     Promise.all(
       ESBIRROS.map(async (e) => {
         const [skill, library] = await Promise.all([getBrainSkill(e.key).catch(() => null), librarySkills(e.key)]);

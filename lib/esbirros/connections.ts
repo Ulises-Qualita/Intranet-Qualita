@@ -3,7 +3,7 @@
 // marcados. Solo server: usa service_role (la tabla no tiene políticas), así que
 // se llama después de validar que el usuario ve ese cliente (lib/esbirros/access.ts).
 import type Anthropic from "@anthropic-ai/sdk";
-import { connectionTool, type ConnectionAuth, type ConnectionKind, type EsbirroConnection } from "../esbirros-shared";
+import { canUseConnection, CONNECTION_TOOLS, connectionTool, isPersonal, type ConnectionAuth, type ConnectionKind, type EsbirroConnection } from "../esbirros-shared";
 import { seal, unseal } from "../secret-box";
 import { createAdminClient, isMissingTable } from "../supabase/server";
 import { abilityReadsOnly, isExecutor, keepRules, runsAlone, type ToolRules } from "./review";
@@ -30,6 +30,7 @@ export type ConnectionRow = {
   info: { tools?: McpTool[]; account?: string | null; rules?: ToolRules } | null;
   checked_at: string | null;
   check_error: string | null;
+  created_by: string | null;
 };
 
 // Todas: así lo que ya está conectado sigue andando aunque falte la última migración.
@@ -59,24 +60,29 @@ export const toPublic = (r: ConnectionRow): EsbirroConnection => ({
   checkError: r.check_error,
 });
 
+// Las del cliente y las cuentas personales de esa persona (Canva), que valen con
+// cualquier cliente. Nunca las personales de otro.
+const PERSONAL = CONNECTION_TOOLS.filter((t) => t.personal).map((t) => t.kind);
+const mineOrClient = (clientId: string, userId: string) => `client_id.eq.${clientId},and(kind.in.(${PERSONAL.join(",")}),created_by.eq.${userId})`;
+
 // null = falta correr docs/sql/2026-12-18-esbirros-conexiones-por-cliente.sql.
 // (Con select * la columna que falta se nota en la fila, no en la consulta.)
-export async function listConnections(clientId: string): Promise<EsbirroConnection[] | null> {
-  const { data, error } = await createAdminClient().from(TABLE).select(COLUMNS).eq("client_id", clientId).order("created_at").returns<ConnectionRow[]>();
+export async function listConnections(clientId: string, userId: string): Promise<EsbirroConnection[] | null> {
+  const { data, error } = await createAdminClient().from(TABLE).select(COLUMNS).or(mineOrClient(clientId, userId)).order("created_at").returns<ConnectionRow[]>();
   if (error) {
     // 42703: todavía tiene la columna esbirro y no esbirros (falta la migración).
     if (isMissingTable(error) || error.code === "42703") return null;
     throw error;
   }
   if (data?.some((r) => !("esbirros" in r))) return null;
-  return (data ?? []).map(toPublic);
+  return (data ?? []).filter((r) => canUseConnection(r, userId)).map(toPublic);
 }
 
-async function rowsFor(esbirro: string, clientId: string): Promise<ConnectionRow[]> {
+async function rowsFor(esbirro: string, clientId: string, userId: string): Promise<ConnectionRow[]> {
   const { data, error } = await createAdminClient()
     .from(TABLE)
     .select(COLUMNS)
-    .eq("client_id", clientId)
+    .or(mineOrClient(clientId, userId))
     .contains("esbirros", [esbirro])
     .order("created_at")
     .returns<ConnectionRow[]>();
@@ -84,7 +90,7 @@ async function rowsFor(esbirro: string, clientId: string): Promise<ConnectionRow
     if (isMissingTable(error) || error.code === "42703") return [];
     throw error;
   }
-  return data ?? [];
+  return (data ?? []).filter((r) => canUseConnection(r, userId));
 }
 
 export async function getConnectionRow(id: string): Promise<ConnectionRow | null> {
@@ -200,8 +206,11 @@ export async function saveLogin(login: PendingLogin, got: LoginCredential): Prom
       : { username: got.username, secret_enc: sealSecret(got.password) }),
     updated_at: new Date().toISOString(),
   };
-  const { data, error } = login.connectionId
-    ? await db.from(TABLE).update(fields).eq("id", login.connectionId).eq("client_id", login.clientId).eq("kind", login.kind).select(COLUMNS).returns<ConnectionRow[]>()
+  // Una cuenta personal es una sola por persona: si ya la tenía, se actualiza esa.
+  const personal = isPersonal(login.kind);
+  const before = personal ? (await db.from(TABLE).select("id").eq("kind", login.kind).eq("created_by", login.userId).limit(1).returns<{ id: string }[]>()).data?.[0]?.id : login.connectionId;
+  const { data, error } = before
+    ? await db.from(TABLE).update(fields).eq("id", before).eq(personal ? "created_by" : "client_id", personal ? login.userId : login.clientId).eq("kind", login.kind).select(COLUMNS).returns<ConnectionRow[]>()
     : await db.from(TABLE).insert({ ...fields, client_id: login.clientId, kind: login.kind, created_by: login.userId }).select(COLUMNS).returns<ConnectionRow[]>();
   if (error || !data?.length) {
     console.error("[esbirros] saveLogin", error?.message ?? "sin fila");
@@ -300,8 +309,8 @@ async function abilityOnlyReads(r: ConnectionRow, input: Record<string, unknown>
 // Las herramientas de las conexiones del cliente que usa este esbirro y que
 // andan. Salen de la lista guardada al probarlas: la charla no abre una sesión
 // por turno. Prefijo wp_ / mcp_ (la interfaz dice "Mirando el WordPress").
-export async function connectionTools(esbirro: string, clientId: string): Promise<{ tools: ConnectionToolUse[]; connections: EsbirroConnection[] }> {
-  const rows = await rowsFor(esbirro, clientId);
+export async function connectionTools(esbirro: string, clientId: string, userId: string): Promise<{ tools: ConnectionToolUse[]; connections: EsbirroConnection[] }> {
+  const rows = await rowsFor(esbirro, clientId, userId);
   const tools: ConnectionToolUse[] = [];
   const used = new Set<string>();
   for (const r of rows) {
@@ -337,9 +346,11 @@ export function actionSummary(tool: ConnectionToolUse, input: Record<string, unk
   return `${tool.label}: ${name.replace(/[-_/]+/g, " ")}`;
 }
 
-// Corre una herramienta de una conexión (ya aprobada si escribe).
-export async function runConnectionTool(connectionId: string, target: string, input: Record<string, unknown>): Promise<string> {
+// Corre una herramienta de una conexión (ya aprobada si escribe). userId: quien la pide
+// o la aprueba; una cuenta personal solo la usa su dueño.
+export async function runConnectionTool(connectionId: string, target: string, input: Record<string, unknown>, userId: string): Promise<string> {
   const r = await getConnectionRow(connectionId);
   if (!r) throw new Error("La conexión ya no existe.");
+  if (!canUseConnection(r, userId)) throw new Error("Esa cuenta es de otra persona: solo la puede usar quien la conectó.");
   return withAuth(r, (auth) => callMcp(auth, target, input));
 }

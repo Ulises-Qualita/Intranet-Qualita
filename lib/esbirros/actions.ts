@@ -114,7 +114,7 @@ export async function decideAction(row: Row, approve: boolean, userId: string): 
   let result: string;
   try {
     if (!row.connection_id) throw new Error("La conexión ya no existe.");
-    result = await runConnectionTool(row.connection_id, row.input?.__target ?? row.tool, actionInput(row));
+    result = await runConnectionTool(row.connection_id, row.input?.__target ?? row.tool, actionInput(row), userId);
   } catch (e) {
     status = "fallida";
     result = e instanceof Error ? e.message : "No se pudo ejecutar.";
