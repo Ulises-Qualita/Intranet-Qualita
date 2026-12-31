@@ -5,7 +5,7 @@ import { ActionButton } from "@/components/actions";
 import { UserAvatar } from "@/components/user-avatar";
 import { shortDate } from "@/lib/format";
 import { deadlineOf } from "@/lib/it-gantt";
-import { type PlanChange, type PlanSort, type PlanTask, sortTasks, stepsProgress } from "@/lib/it-plan";
+import { type PlanChange, type PlanSort, type PlanTask, plainDescription, sortTasks, stepsProgress } from "@/lib/it-plan";
 import { PriorityPill, StatusPill } from "./plan-pills";
 import type { PlanMember } from "./plan-view";
 
@@ -99,7 +99,7 @@ export function PlanTable({
                     {t.title}
                   </button>
                   {/* Solo el comienzo (dos renglones); entera está en el detalle. */}
-                  {t.description && <p className="it-desc">{t.description}</p>}
+                  {t.description && <p className="it-desc">{plainDescription(t.description)}</p>}
                 </td>
                 <td data-label="Estado">
                   <StatusPill

@@ -2,6 +2,7 @@
 
 import { useSearchParams } from "next/navigation";
 import { useEffect, useOptimistic, useRef, useState, useTransition } from "react";
+import { createPortal } from "react-dom";
 import { ConfirmDialog } from "@/components/actions";
 import { Icon } from "@/components/icons";
 import { ScrollTabs } from "@/components/scroll-tabs";
@@ -174,6 +175,8 @@ export function PlanView({ tasks, members, today, ready }: { tasks: PlanTask[]; 
         )}
       </div>
 
+      {/* Atenúa todo menos el panel. No tapa los clics: la lista sigue usable. */}
+      {(open === "new" || opened) && createPortal(<div className="it-scrim" aria-hidden />, document.body)}
       {(open === "new" || opened) && (
         <PlanPanel
           key={open}

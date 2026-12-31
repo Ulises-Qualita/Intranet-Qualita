@@ -3,6 +3,7 @@ paths:
   - "**/it/**"
   - "lib/it-plan.ts"
   - "lib/it-gantt.ts"
+  - "lib/it-markdown.ts"
 ---
 
 # IT
@@ -49,6 +50,16 @@ paths:
     panel (`plan-panel.tsx`) edita, tilda pasos y
     borra; se guarda todo junto con "Guardar" y cerrar con cambios pregunta. Exige el
     `updated_at` leído: si otra persona lo cambió en el medio, avisa en lugar de pisarlo.
+  - Detalle inspirado en Notion (pedido 2026-12-31): al abrirlo, el resto se atenúa
+    (`.it-scrim`, sin capturar clics: tocar otro ticket sigue cambiando a ese y tocar el
+    fondo cierra). Título grande, propiedades en renglones con ícono (`Prop`), sin recuadros,
+    y botón para agrandar el panel.
+  - Descripción con formato (`plan-editor.tsx`, Tiptap, se baja al abrir un ticket): tres
+    tamaños de título, negrita, cursiva, subrayado, tachado, casillas, listas, cita y links;
+    también con atajos de Markdown (`# `, `- `, `[ ] `). Se guarda en **Markdown** en la misma
+    columna `description` (sin SQL; los 4000 caracteres cuentan el formato). Las viejas, de
+    texto plano, se leen igual. Extensiones y lector en `lib/it-markdown.ts`; no hay tablas:
+    quedan como texto. Donde se muestre fuera del editor, `plainDescription()`.
   - Gantt sin librerías ni arrastre: 8 px por día (`DAY_W`), semanas desde el lunes,
     barra del color del estado de inicio a fin previsto, tramo claro hasta la entrega, marca en la
     entrega, rombos en los hitos y rayado si está bloqueado, semana en curso sombreada. Sin fin previsto la barra

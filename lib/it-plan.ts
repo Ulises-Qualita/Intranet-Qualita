@@ -156,6 +156,31 @@ export function legacyFields({ start_date, end_date, milestones, ...rest }: Plan
   return start_date || end_date || milestones.length > 0 || rest.status === "testing" ? null : rest;
 }
 
+// La descripción sin las marcas del formato (se guarda en Markdown, lib/it-markdown.ts), en
+// un renglón: para mostrar el comienzo en la tabla.
+export function plainDescription(markdown: string): string {
+  const entities: Record<string, string> = { lt: "<", gt: ">", amp: "&", nbsp: " " };
+  return (
+    markdown
+      .split("\n")
+      .filter((l) => !/^\s*(-{3,}|```.*)\s*$/.test(l))
+      .map((l) => l.replace(/^\s*(>\s?)*(#{1,6}\s+|[-*+]\s+(\[[ xX]\]\s+)?)?/, ""))
+      .join(" ")
+      // Un signo escrito a mano llega con barra: se aparta para no tomarlo como formato.
+      .replace(/\\([!-/:-@[-`{-~])/g, (_, c: string) => String.fromCharCode(0xe000 + c.charCodeAt(0)))
+      .replace(/\[([^\]]+)\]\([^)\s]*\)/g, "$1")
+      .replace(/`([^`]+)`/g, "$1")
+      .replace(/\*\*(?=\S)(.+?)\*\*/g, "$1")
+      .replace(/\+\+(?=\S)(.+?)\+\+/g, "$1")
+      .replace(/~~(?=\S)(.+?)~~/g, "$1")
+      .replace(/(^|[^\w*])\*(?=\S)([^*]+)\*(?![\w*])/g, "$1$2")
+      .replace(/&(lt|gt|amp|nbsp);/g, (_, e: string) => entities[e])
+      .replace(/[\ue000-\ue07f]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xe000))
+      .replace(/\s+/g, " ")
+      .trim()
+  );
+}
+
 export function stepsProgress(steps: PlanStep[]) {
   const done = steps.filter((s) => s.done).length;
   return { done, total: steps.length, percent: steps.length ? Math.round((done / steps.length) * 100) : 0 };

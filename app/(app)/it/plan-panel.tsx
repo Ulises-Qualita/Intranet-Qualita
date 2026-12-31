@@ -1,16 +1,20 @@
 "use client";
 
-import { type RefObject, useEffect, useRef, useState, useTransition } from "react";
+import dynamic from "next/dynamic";
+import { type RefObject, useEffect, useEffectEvent, useRef, useState, useTransition } from "react";
 import { createPortal } from "react-dom";
 import { ActionButton, ConfirmDialog } from "@/components/actions";
-import { Icon } from "@/components/icons";
-import { Busy } from "@/components/loader";
+import { Icon, type IconName } from "@/components/icons";
+import { Busy, Loading } from "@/components/loader";
 import { UserAvatar } from "@/components/user-avatar";
 import { deadlineOf } from "@/lib/it-gantt";
 import { PLAN_MAX, type PlanFields, type PlanMilestone, type PlanTask, stepsProgress } from "@/lib/it-plan";
 import { deletePlanTask, savePlanTask } from "./actions";
 import { PriorityPill, StatusPill } from "./plan-pills";
 import type { PlanMember } from "./plan-view";
+
+// El editor pesa: se baja recién al abrir un ticket.
+const PlanEditor = dynamic(() => import("./plan-editor"), { ssr: false, loading: () => <Loading rows={3}>Abriendo la descripción</Loading> });
 
 const EMPTY: PlanFields = {
   title: "",
@@ -26,13 +30,30 @@ const EMPTY: PlanFields = {
 };
 
 const DATES = [
-  { key: "start_date", label: "Inicio" },
-  { key: "end_date", label: "Fin previsto" },
-  { key: "due_date", label: "Entrega" },
+  { key: "start_date", label: "Inicio", icon: "calendar" },
+  { key: "end_date", label: "Fin previsto", icon: "clock" },
+  { key: "due_date", label: "Entrega", icon: "check" },
 ] as const;
 
 // Mismo corte que "móvil" en globals.css: ahí ocupa toda la pantalla.
 const FULL_SCREEN = "(max-width: 820px), (max-width: 1000px) and (max-height: 500px)";
+
+// Lo que se puede tocar fuera del panel sin que se cierre: un ticket (cambia a ese), un
+// botón, un filtro u otro diálogo.
+const USABLE = "a, button, select, input, textarea, label, dialog, .it-row";
+
+// Un renglón de propiedades: ícono, nombre y valor.
+function Prop({ icon, label, children }: { icon: IconName; label: string; children: React.ReactNode }) {
+  return (
+    <div>
+      <span className="it-prop-name">
+        <Icon name={icon} size={16} />
+        {label}
+      </span>
+      <span className="it-prop-value">{children}</span>
+    </div>
+  );
+}
 
 // Panel de un ticket, al costado: verlo, editarlo, tildar pasos y borrarlo; sin `initial`,
 // crear uno. No es un modal (pedido 2026-12-24): la lista sigue usable al lado; solo en el
@@ -64,6 +85,7 @@ export function PlanPanel({
   const [added, setAdded] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [deleting, setDeleting] = useState(false);
+  const [wide, setWide] = useState(false);
   const [pending, startTransition] = useTransition();
 
   useEffect(() => {
@@ -98,6 +120,27 @@ export function PlanPanel({
   const close = () => {
     if (!pending) onClose();
   };
+
+  // Tocar el fondo atenuado cierra. Cuenta dónde empezó el clic: seleccionar texto y soltar
+  // afuera no es querer salir.
+  const closeOutside = useEffectEvent(close);
+  useEffect(() => {
+    let outside = false;
+    const down = (e: PointerEvent) => {
+      const el = e.target as Element;
+      outside = !!el.closest(".main, .sidebar") && !el.closest(USABLE);
+    };
+    const click = () => {
+      if (outside) closeOutside();
+      outside = false;
+    };
+    document.addEventListener("pointerdown", down);
+    document.addEventListener("click", click);
+    return () => {
+      document.removeEventListener("pointerdown", down);
+      document.removeEventListener("click", click);
+    };
+  }, []);
 
   function addStep() {
     if (form.steps.length >= PLAN_MAX.steps) return;
@@ -134,7 +177,7 @@ export function PlanPanel({
     <>
       <dialog
         ref={ref}
-        className="it-panel"
+        className={`it-panel${wide ? " wide" : ""}`}
         aria-labelledby="plan-panel-title"
         onCancel={(e) => {
           e.preventDefault();
@@ -150,6 +193,16 @@ export function PlanPanel({
         <form onSubmit={submit} noValidate>
           <header>
             <h2 id="plan-panel-title">{task ? "Ticket" : "Nuevo ticket"}</h2>
+            <button
+              type="button"
+              className="modal-close it-widen"
+              onClick={() => setWide(!wide)}
+              aria-pressed={wide}
+              aria-label="Panel ancho"
+              title={wide ? "Achicar" : "Agrandar"}
+            >
+              <Icon name="expand" size={15} />
+            </button>
             <button type="button" className="modal-close" onClick={close} disabled={pending} aria-label="Cerrar">
               ×
             </button>
@@ -169,17 +222,14 @@ export function PlanPanel({
               placeholder="Título del ticket"
             />
 
-            <div className="it-props">
-              <div>
-                <span>Estado</span>
+            <section className="it-props" aria-label="Propiedades">
+              <Prop icon="target" label="Estado">
                 <StatusPill ready={ready} value={form.status} label="Estado" onChange={(status) => set({ status })} />
-              </div>
-              <div>
-                <span>Prioridad</span>
+              </Prop>
+              <Prop icon="bolt" label="Prioridad">
                 <PriorityPill value={form.priority} label="Prioridad" onChange={(priority) => set({ priority })} />
-              </div>
-              <div>
-                <span>Responsable</span>
+              </Prop>
+              <Prop icon="users" label="Responsable">
                 <span className="it-who">
                   {assignee && <UserAvatar className="av" name={assignee.name} avatarUrl={assignee.avatarUrl} />}
                   <select aria-label="Responsable" value={form.assignee_id ?? ""} onChange={(e) => set({ assignee_id: e.target.value || null })}>
@@ -193,29 +243,27 @@ export function PlanPanel({
                       ))}
                   </select>
                 </span>
-              </div>
-            </div>
-
-            <div className="it-dates">
-              {DATES.filter((d) => ready || d.key === "due_date").map(({ key, label }) => (
-                <label key={key}>
-                  <span>{label}</span>
-                  <input type="date" value={form[key] ?? ""} onChange={(e) => set({ [key]: e.target.value || null })} />
-                </label>
+              </Prop>
+              {DATES.filter((d) => ready || d.key === "due_date").map(({ key, label, icon }) => (
+                <Prop key={key} icon={icon} label={label}>
+                  <input
+                    type="date"
+                    className={form[key] ? undefined : "empty"}
+                    aria-label={label}
+                    value={form[key] ?? ""}
+                    onChange={(e) => set({ [key]: e.target.value || null })}
+                  />
+                  {/* Cuánto falta, en la fecha contra la que se cuenta. */}
+                  {key === (form.due_date ? "due_date" : "end_date") && form[key] && limit.text && (
+                    <small className={limit.late ? "late" : undefined}>{limit.text}</small>
+                  )}
+                </Prop>
               ))}
-              {(form.due_date || form.end_date) && limit.text && <small className={limit.late ? "late" : undefined}>{limit.text}</small>}
-            </div>
+            </section>
 
-            <label className="it-block">
-              <span>Descripción</span>
-              <textarea
-                rows={4}
-                value={form.description ?? ""}
-                maxLength={PLAN_MAX.description}
-                onChange={(e) => set({ description: e.target.value || null })}
-                placeholder="Qué hay que hacer y por qué"
-              />
-            </label>
+            <section className="it-block" aria-label="Descripción">
+              <PlanEditor initial={task?.description ?? null} onChange={(description) => set({ description })} />
+            </section>
 
             <fieldset className="it-list">
               <legend>
