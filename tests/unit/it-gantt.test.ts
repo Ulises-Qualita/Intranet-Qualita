@@ -6,7 +6,7 @@ import type { PlanTask } from "@/lib/it-plan";
 const TODAY = "2026-12-24";
 const task = (over: Partial<PlanTask> = {}): PlanTask => ({
   id: "t", title: "t", description: null, status: "doing", priority: "media", assignee_id: null, start_date: null, end_date: null, due_date: null,
-  milestones: [], steps: [], updated_at: "2026-12-23T12:00:00Z", ...over,
+  milestones: [], steps: [], links: [], files: [], updated_at: "2026-12-23T12:00:00Z", ...over,
 });
 const m = (date: string, done = false) => ({ id: date, name: date, date, done });
 

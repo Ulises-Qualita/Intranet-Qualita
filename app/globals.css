@@ -4870,6 +4870,18 @@ body {
   .it-panel .it-list > div input[type="date"] { flex: 0 0 auto; padding-inline: 8px; font-size: 13px; }
   .it-list .it-check { display: flex; flex-shrink: 0; cursor: pointer; }
   .it-list .it-check input { width: 18px; height: 18px; margin: 0; accent-color: var(--magenta); }
+  /* Links y archivos del ticket. */
+  .it-attach { display: flex; flex: 1; align-items: center; gap: 9px; min-width: 0; min-height: 38px; padding: 0 12px; border: 1px solid var(--line); border-radius: 11px; font-size: 14px; color: var(--ink); }
+  a.it-attach:hover { background: var(--surface-2); border-color: var(--line-strong); }
+  a.it-attach:focus-visible { outline: 2px solid var(--magenta); outline-offset: -1px; }
+  .it-attach svg { flex-shrink: 0; color: var(--muted); }
+  .it-attach span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .it-attach small { flex-shrink: 0; font-size: 12.5px; color: var(--muted); }
+  .it-add { display: flex; align-items: center; gap: 8px; width: 100%; }
+  .it-add input { flex: 1; }
+  .it-panel .file-drop { --rim: 96px; width: 100%; min-height: 0; }
+  .it-panel .file-drop-text span { color: var(--muted); }
+  .it-panel input.file-drop-input { min-height: 0; padding: 0; }
   .it-panel .it-delete:hover { color: var(--down); border-color: var(--down); }
 
   /* Gantt. Posiciones en px desde el JSX; acá, las líneas de semana (--day), el ancho

@@ -7,7 +7,7 @@ import { ConfirmDialog } from "@/components/actions";
 import { Icon } from "@/components/icons";
 import { ScrollTabs } from "@/components/scroll-tabs";
 import { EmptyState } from "@/components/ui";
-import { PLAN_DATES_SQL, PLAN_STATUSES, type PlanChange, type PlanFilter, type PlanStatus, type PlanTask, matches, statusOf } from "@/lib/it-plan";
+import { PLAN_DATES_SQL, PLAN_FILES_SQL, PLAN_STATUSES, type PlanChange, type PlanFilter, type PlanStatus, type PlanTask, matches, statusOf } from "@/lib/it-plan";
 import { updatePlanTask } from "./actions";
 import { PlanGantt } from "./plan-gantt";
 import { PlanPanel } from "./plan-panel";
@@ -20,7 +20,20 @@ const ALL: PlanFilter = { status: "", assignee: "", showDone: false };
 // Plan de acción: los mismos datos en tabla o en Gantt (`?vista=gantt`), con los
 // mismos filtros. Lo que se cambia en la fila se ve en el momento; si no se pudo
 // guardar, vuelve a lo que tenía.
-export function PlanView({ tasks, members, today, ready }: { tasks: PlanTask[]; members: PlanMember[]; today: string; ready: boolean }) {
+export function PlanView({
+  tasks,
+  members,
+  today,
+  ready,
+  attach,
+}: {
+  tasks: PlanTask[];
+  members: PlanMember[];
+  today: string;
+  // Si ya se corrieron el SQL de fechas e hitos y el de links y archivos.
+  ready: boolean;
+  attach: boolean;
+}) {
   const gantt = useSearchParams().get("vista") === "gantt";
   const [shown, patch] = useOptimistic(tasks, (list, { id, change }: { id: string; change: PlanChange }) =>
     list.map((t) => (t.id === id ? { ...t, ...change } : t)),
@@ -150,6 +163,11 @@ export function PlanView({ tasks, members, today, ready }: { tasks: PlanTask[]; 
           tanto, lo ya cargado se ve y se edita como antes.
         </p>
       )}
+      {ready && !attach && (
+        <p className="it-sql">
+          Para adjuntar links y archivos a los tickets falta correr <code>{PLAN_FILES_SQL}</code> en Supabase.
+        </p>
+      )}
       <div role="alert">{error && <p className="form-error">{error}</p>}</div>
       <div role="status">
         {notice && (
@@ -184,6 +202,7 @@ export function PlanView({ tasks, members, today, ready }: { tasks: PlanTask[]; 
           members={members}
           today={today}
           ready={ready}
+          attach={attach}
           dirtyRef={dirtyRef}
           onClose={() => go(null)}
           onDone={() => setOpen(null)}

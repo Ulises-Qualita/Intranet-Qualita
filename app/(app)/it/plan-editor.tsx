@@ -110,6 +110,7 @@ export default function PlanEditor({ initial, onChange }: { initial: string | nu
     extensions: [...planExtensions, Placeholder.configure({ placeholder: "Qué hay que hacer y por qué" })],
     content: initial ?? "",
     contentType: "markdown",
+    immediatelyRender: false,
     editorProps: { attributes: { class: "it-doc", role: "textbox", "aria-multiline": "true", "aria-label": "Descripción" } },
     onCreate: ({ editor: e }) => setStart(e.state.doc),
     onUpdate: ({ editor: e }) => {

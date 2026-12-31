@@ -60,6 +60,12 @@ paths:
     columna `description` (sin SQL; los 4000 caracteres cuentan el formato). Las viejas, de
     texto plano, se leen igual. Extensiones y lector en `lib/it-markdown.ts`; no hay tablas:
     quedan como texto. Donde se muestre fuera del editor, `plainDescription()`.
+  - Links y archivos (pedido 2026-12-31): varios por ticket, columnas jsonb `links` y `files`
+    y bucket privado `intranet-it-files` (20 MB, objeto = id del archivo, sin políticas:
+    service_role después de `teamSession()`), `docs/sql/2026-12-31-it-plan-adjuntos.sql`. Sin
+    ese SQL no se ofrecen (`attach = false`) y el resto anda igual. Los archivos se suben
+    recién al Guardar; quitar uno o borrar el ticket los borra de Storage. Se abren por
+    `/api/it/archivos/[id]`. Links: solo http/https (`linkUrl`).
   - Gantt sin librerías ni arrastre: 8 px por día (`DAY_W`), semanas desde el lunes,
     barra del color del estado de inicio a fin previsto, tramo claro hasta la entrega, marca en la
     entrega, rombos en los hitos y rayado si está bloqueado, semana en curso sombreada. Sin fin previsto la barra

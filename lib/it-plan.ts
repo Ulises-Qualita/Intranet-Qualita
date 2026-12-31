@@ -7,6 +7,9 @@ import type { TaskPriority, TaskStatus } from "./tasks";
 export type PlanStatus = TaskStatus | "testing";
 export type PlanStep = { id: string; text: string; done: boolean };
 export type PlanMilestone = { id: string; name: string; date: string; done: boolean };
+export type PlanLink = { id: string; url: string };
+// El archivo está en PLAN_BUCKET con su id como nombre.
+export type PlanFile = { id: string; name: string; size: number };
 
 // Fechas: días de calendario "AAAA-MM-DD", nunca timestamps.
 export type PlanTask = {
@@ -22,14 +25,18 @@ export type PlanTask = {
   due_date: string | null;
   milestones: PlanMilestone[];
   steps: PlanStep[];
+  links: PlanLink[];
+  files: PlanFile[];
   updated_at: string;
 };
 
 export type PlanFields = Omit<PlanTask, "id" | "updated_at">;
 
-// SQL que crea la tabla y el que le suma fechas, hitos y "En prueba".
+// SQL que crea la tabla, el que le suma fechas, hitos y "En prueba", y el de los adjuntos.
 export const PLAN_SQL = "docs/sql/2026-12-23-it-plan.sql";
 export const PLAN_DATES_SQL = "docs/sql/2026-12-24-it-plan-fechas.sql";
+export const PLAN_FILES_SQL = "docs/sql/2026-12-31-it-plan-adjuntos.sql";
+export const PLAN_BUCKET = "intranet-it-files";
 
 export const PLAN_STATUSES: { value: PlanStatus; label: string; color: string }[] = [
   { value: "todo", label: "Pendiente", color: "#8b8aa3" },
@@ -46,12 +53,15 @@ export const PLAN_PRIORITIES: { value: TaskPriority; label: string }[] = [
   { value: "baja", label: "Baja" },
 ];
 
-export const PLAN_MAX = { title: 160, description: 4000, step: 200, steps: 50, milestone: 80, milestones: 20 };
+export const PLAN_MAX = {
+  title: 160, description: 4000, step: 200, steps: 50, milestone: 80, milestones: 20,
+  url: 2000, links: 20, files: 20, fileName: 200, fileBytes: 20 * 1024 * 1024, fileLabel: "20 MB",
+};
 
 export const isPlanStatus = (v: unknown): v is PlanStatus => PLAN_STATUSES.some((s) => s.value === v);
 const isPlanPriority = (v: unknown): v is TaskPriority => PLAN_PRIORITIES.some((p) => p.value === v);
 
-const isUuid = (v: unknown): v is string =>
+export const isUuid = (v: unknown): v is string =>
   typeof v === "string" && /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(v);
 
 // Día que exista en el calendario (2026-02-30 no) y de este siglo: un año a medio
@@ -60,6 +70,27 @@ function isDate(v: unknown): v is string {
   if (typeof v !== "string" || !/^20\d{2}-\d{2}-\d{2}$/.test(v)) return false;
   const d = new Date(`${v}T00:00:00Z`);
   return !Number.isNaN(d.getTime()) && d.toISOString().startsWith(v);
+}
+
+// El link completo, o null si no sirve. Sin "https://" se le agrega; solo http y https, para
+// que nadie guarde un "javascript:".
+export function linkUrl(raw: unknown): string | null {
+  const text = typeof raw === "string" ? raw.trim() : "";
+  if (!text || /\s/.test(text)) return null;
+  try {
+    const url = new URL(/^[a-z][a-z\d+.-]*:(?!\d)/i.test(text) ? text : `https://${text}`);
+    const ok = /^https?:$/.test(url.protocol) && (url.hostname.includes(".") || url.hostname === "localhost");
+    return ok && url.href.length <= PLAN_MAX.url ? url.href : null;
+  } catch {
+    return null;
+  }
+}
+
+// Por qué no se puede adjuntar un archivo, o null si está bien.
+export function fileError(file: { name: string; size: number }): string | null {
+  if (!(file.size > 0)) return "el archivo está vacío.";
+  if (file.size > PLAN_MAX.fileBytes) return `pasa los ${PLAN_MAX.fileLabel}.`;
+  return file.name.length > PLAN_MAX.fileName ? "el nombre es demasiado largo." : null;
 }
 
 type Dates = Pick<PlanTask, "start_date" | "end_date" | "due_date">;
@@ -127,8 +158,28 @@ export function parsePlanFields(raw: unknown): { fields: PlanFields } | { error:
   }
   if (steps.length > PLAN_MAX.steps) return { error: `Un ticket puede tener hasta ${PLAN_MAX.steps} pasos.` };
 
+  const links: PlanLink[] = [];
+  for (const l of Array.isArray(r.links) ? r.links : []) {
+    const url = linkUrl(l?.url);
+    if (!url) return { error: "Hay un link que no es válido." };
+    if (!links.some((x) => x.url === url)) links.push({ id: idFor(l.id, links), url });
+  }
+  if (links.length > PLAN_MAX.links) return { error: `Un ticket puede tener hasta ${PLAN_MAX.links} links.` };
+
+  // Acá el id no se inventa: es el nombre del archivo guardado.
+  const files: PlanFile[] = [];
+  for (const f of Array.isArray(r.files) ? r.files : []) {
+    const name = typeof f?.name === "string" ? f.name.trim() : "";
+    if (!isUuid(f?.id) || !name || typeof f.size !== "number" || fileError({ name, size: f.size })) return { error: "Hay un archivo que no es válido." };
+    if (!files.some((x) => x.id === f.id)) files.push({ id: f.id, name, size: f.size });
+  }
+  if (files.length > PLAN_MAX.files) return { error: `Un ticket puede tener hasta ${PLAN_MAX.files} archivos.` };
+
   return {
-    fields: { title, description: description || null, status: r.status, priority: r.priority, assignee_id: assignee, ...dates, milestones, steps },
+    fields: {
+      title, description: description || null, status: r.status, priority: r.priority, assignee_id: assignee,
+      ...dates, milestones, steps, links, files,
+    },
   };
 }
 
@@ -150,9 +201,14 @@ export function parsePlanChange(raw: unknown): { change: PlanChange } | { error:
   return Object.keys(change).length ? { change } : { error: "No hay nada para cambiar." };
 }
 
+// Mientras falte PLAN_FILES_SQL: la fila sin links ni archivos, o null si el ticket tiene.
+export function withoutAttachments({ links, files, ...rest }: PlanFields) {
+  return links.length > 0 || files.length > 0 ? null : rest;
+}
+
 // Mientras falte PLAN_DATES_SQL: la fila sin las columnas nuevas, para poder guardar
 // lo de siempre. null si el ticket usa algo que esa base todavía no puede guardar.
-export function legacyFields({ start_date, end_date, milestones, ...rest }: PlanFields) {
+export function legacyFields({ start_date, end_date, milestones, ...rest }: Omit<PlanFields, "links" | "files">) {
   return start_date || end_date || milestones.length > 0 || rest.status === "testing" ? null : rest;
 }
 

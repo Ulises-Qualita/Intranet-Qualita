@@ -1,23 +1,24 @@
 import { describe, expect, it } from "vitest";
-import { PLAN_MAX, type PlanTask, datesError, legacyFields, matches, parsePlanChange, parsePlanFields, sortTasks, stepsProgress } from "@/lib/it-plan";
+import { PLAN_MAX, type PlanTask, datesError, legacyFields, matches, parsePlanChange, parsePlanFields, sortTasks, stepsProgress, linkUrl, withoutAttachments } from "@/lib/it-plan";
 
 const A = "11111111-1111-4111-8111-111111111111";
 const B = "22222222-2222-4222-8222-222222222222";
 const base = {
-  title: " Tarea ", description: " ", status: "todo", priority: "media", assignee_id: "", start_date: "", end_date: "", due_date: "", milestones: [], steps: [],
+  title: " Tarea ", description: " ", status: "todo", priority: "media", assignee_id: "", start_date: "", end_date: "", due_date: "", milestones: [], steps: [], links: [], files: [],
 };
 const clean = {
-  title: "Tarea", description: null, status: "todo", priority: "media", assignee_id: null, start_date: null, end_date: null, due_date: null, milestones: [], steps: [],
+  title: "Tarea", description: null, status: "todo", priority: "media", assignee_id: null, start_date: null, end_date: null, due_date: null, milestones: [], steps: [], links: [], files: [],
 };
 const task = (id: string, over: Partial<PlanTask> = {}): PlanTask => ({
   id, title: id, description: null, status: "todo", priority: "media", assignee_id: null, start_date: null, end_date: null, due_date: null,
-  milestones: [], steps: [], updated_at: "2026-12-23T12:00:00Z", ...over,
+  milestones: [], steps: [], links: [], files: [], updated_at: "2026-12-23T12:00:00Z", ...over,
 });
 const fieldsOf = (raw: unknown) => {
   const r = parsePlanFields(raw);
   if ("error" in r) throw new Error(r.error);
   return r.fields;
 };
+const plain = (raw: unknown) => withoutAttachments(fieldsOf(raw))!;
 const ids = (list: PlanTask[]) => list.map((t) => t.id);
 
 describe("plan de acción de IT: validación", () => {
@@ -48,6 +49,26 @@ describe("plan de acción de IT: validación", () => {
     for (const b of bad) expect(parsePlanFields(b)).toHaveProperty("error");
   });
 
+  it("links: completa https, no repite y rechaza lo que no es una página", () => {
+    expect(linkUrl(" figma.com/file/x ")).toBe("https://figma.com/file/x");
+    expect(linkUrl("localhost:3000/it")).toBe("https://localhost:3000/it");
+    for (const bad of ["", "hola", "dos palabras.com", "javascript:alert(1)", "data:text/html,x", "ftp://a.com", null, `a.com/${"x".repeat(PLAN_MAX.url)}`]) {
+      expect(linkUrl(bad)).toBeNull();
+    }
+    expect(fieldsOf({ ...base, links: [{ id: A, url: "a.com" }, { id: B, url: "https://a.com/" }, { id: A, url: "b.com" }] }).links.map((l) => l.url)).toEqual(["https://a.com/", "https://b.com/"]);
+    expect(parsePlanFields({ ...base, links: [{ id: A, url: "javascript:alert(1)" }] })).toHaveProperty("error");
+  });
+
+  it("archivos: exige un id válido y el tamaño permitido", () => {
+    const f = { id: A, name: "informe.pdf", size: 10 };
+    expect(fieldsOf({ ...base, files: [{ ...f, otro: 1 }, f] }).files).toEqual([f]);
+    for (const bad of [{ ...f, id: "../x" }, { ...f, name: " " }, { ...f, size: 0 }, { ...f, size: "10" }, { ...f, size: PLAN_MAX.fileBytes + 1 }]) {
+      expect(parsePlanFields({ ...base, files: [bad] })).toHaveProperty("error");
+    }
+    expect(withoutAttachments(fieldsOf({ ...base, files: [f] }))).toBeNull();
+    expect(plain(base)).not.toHaveProperty("links");
+  });
+
   it("exige inicio <= fin previsto <= entrega entre las que estén", () => {
     const d = (start_date: string | null, end_date: string | null, due_date: string | null) => datesError({ start_date, end_date, due_date });
     expect(d("2026-12-31", "2027-01-01", "2027-01-01")).toBeNull();
@@ -71,11 +92,11 @@ describe("plan de acción de IT: validación", () => {
   });
 
   it("sin el SQL de fechas guarda lo de siempre y no pierde lo nuevo en silencio", () => {
-    const old = legacyFields(fieldsOf({ ...base, due_date: "2026-12-30" }));
+    const old = legacyFields(plain({ ...base, due_date: "2026-12-30" }));
     expect(old).toMatchObject({ title: "Tarea", due_date: "2026-12-30" });
     for (const k of ["start_date", "end_date", "milestones"]) expect(old).not.toHaveProperty(k);
     for (const over of [{ status: "testing" }, { start_date: "2026-12-01" }, { end_date: "2026-12-01" }, { milestones: [{ name: "Demo", date: "2026-12-30" }] }]) {
-      expect(legacyFields(fieldsOf({ ...base, ...over }))).toBeNull();
+      expect(legacyFields(plain({ ...base, ...over }))).toBeNull();
     }
   });
 });

@@ -8,8 +8,10 @@ import { Icon, type IconName } from "@/components/icons";
 import { Busy, Loading } from "@/components/loader";
 import { UserAvatar } from "@/components/user-avatar";
 import { deadlineOf } from "@/lib/it-gantt";
-import { PLAN_MAX, type PlanFields, type PlanMilestone, type PlanTask, stepsProgress } from "@/lib/it-plan";
-import { deletePlanTask, savePlanTask } from "./actions";
+import { PLAN_BUCKET, PLAN_MAX, type PlanFields, type PlanFile, type PlanMilestone, type PlanTask, stepsProgress } from "@/lib/it-plan";
+import { createClient } from "@/lib/supabase/client";
+import { createPlanUpload, deletePlanTask, discardPlanUploads, savePlanTask } from "./actions";
+import { type NewFile, PlanFiles, PlanLinks } from "./plan-attachments";
 import { PriorityPill, StatusPill } from "./plan-pills";
 import type { PlanMember } from "./plan-view";
 
@@ -27,6 +29,8 @@ const EMPTY: PlanFields = {
   due_date: null,
   milestones: [],
   steps: [],
+  links: [],
+  files: [],
 };
 
 const DATES = [
@@ -58,12 +62,14 @@ function Prop({ icon, label, children }: { icon: IconName; label: string; childr
 // Panel de un ticket, al costado: verlo, editarlo, tildar pasos y borrarlo; sin `initial`,
 // crear uno. No es un modal (pedido 2026-12-24): la lista sigue usable al lado; solo en el
 // celular, donde la tapa entera, retiene el foco. `ready` false = falta el SQL de fechas:
-// los campos nuevos no se ofrecen porque no se podrían guardar.
+// los campos nuevos no se ofrecen porque no se podrían guardar; `attach`, lo mismo con los
+// links y archivos.
 export function PlanPanel({
   initial,
   members,
   today,
   ready,
+  attach,
   dirtyRef,
   onClose,
   onDone,
@@ -72,6 +78,7 @@ export function PlanPanel({
   members: PlanMember[];
   today: string;
   ready: boolean;
+  attach: boolean;
   // Le dice a la pantalla si hay cambios sin guardar, para preguntar antes de salir.
   dirtyRef: RefObject<boolean>;
   onClose: () => void;
@@ -86,6 +93,9 @@ export function PlanPanel({
   const [error, setError] = useState<string | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [wide, setWide] = useState(false);
+  // Un link escrito sin agregar y los archivos elegidos, que se suben al guardar.
+  const [link, setLink] = useState("");
+  const [newFiles, setNewFiles] = useState<NewFile[]>([]);
   const [pending, startTransition] = useTransition();
 
   useEffect(() => {
@@ -105,7 +115,7 @@ export function PlanPanel({
   }, [task]);
 
   // Un paso tildado también es un cambio.
-  const changed = JSON.stringify(form) !== JSON.stringify(task ?? EMPTY);
+  const changed = JSON.stringify(form) !== JSON.stringify(task ?? EMPTY) || !!link.trim() || newFiles.length > 0;
   useEffect(() => {
     dirtyRef.current = changed;
     return () => {
@@ -155,6 +165,31 @@ export function PlanPanel({
     setAdded(id);
   }
 
+  // Sube los archivos nuevos y guarda. Si algo falla no queda nada suelto en Storage y los
+  // archivos siguen elegidos, para volver a intentar.
+  async function save(fields: PlanFields): Promise<string | null> {
+    const uploaded: PlanFile[] = [];
+    const undo = async (message: string) => {
+      if (uploaded.length) await discardPlanUploads(uploaded.map((f) => f.id)).catch(() => {});
+      return message;
+    };
+    try {
+      for (const { file } of newFiles) {
+        const signed = await createPlanUpload({ name: file.name, size: file.size });
+        if (!signed.ok) return undo(signed.error);
+        const { error: failed } = await createClient()
+          .storage.from(PLAN_BUCKET)
+          .uploadToSignedUrl(signed.id, signed.token, file, { contentType: file.type || "application/octet-stream" });
+        if (failed) return undo(`No se pudo subir “${file.name}”.`);
+        uploaded.push({ id: signed.id, name: file.name, size: file.size });
+      }
+      const result = await savePlanTask(task && { id: task.id, updatedAt: task.updated_at }, { ...fields, files: [...fields.files, ...uploaded] });
+      return result.ok ? null : undo(result.error);
+    } catch {
+      return undo("No se pudo guardar el ticket. Revisá la conexión y probá de nuevo.");
+    }
+  }
+
   function submit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     setError(null);
@@ -162,9 +197,10 @@ export function PlanPanel({
       // Un hito agregado y sin nombre se descarta, igual que un paso vacío.
       const known = new Set(task?.milestones.map((m) => m.id));
       const milestones = form.milestones.filter((m) => m.name.trim() || known.has(m.id));
-      const result = await savePlanTask(task && { id: task.id, updatedAt: task.updated_at }, { ...form, milestones });
-      if (result.ok) onDone();
-      else setError(result.error);
+      const links = link.trim() ? [...form.links, { id: crypto.randomUUID(), url: link }] : form.links;
+      const failed = await save({ ...form, milestones, links });
+      if (failed) setError(failed);
+      else onDone();
     });
   }
 
@@ -264,6 +300,13 @@ export function PlanPanel({
             <section className="it-block" aria-label="Descripción">
               <PlanEditor initial={task?.description ?? null} onChange={(description) => set({ description })} />
             </section>
+
+            {attach && (
+              <>
+                <PlanLinks links={form.links} draft={link} onDraft={setLink} onChange={(links) => set({ links })} />
+                <PlanFiles files={form.files} added={newFiles} disabled={pending} onChange={(files) => set({ files })} onAdded={setNewFiles} />
+              </>
+            )}
 
             <fieldset className="it-list">
               <legend>
@@ -376,7 +419,7 @@ export function PlanPanel({
           }}
           onClose={() => setDeleting(false)}
         >
-          Se borra <b>{task.title}</b> con sus pasos e hitos. No se puede deshacer.
+          Se borra <b>{task.title}</b> con sus pasos, hitos y archivos. No se puede deshacer.
         </ConfirmDialog>
       )}
     </>,
